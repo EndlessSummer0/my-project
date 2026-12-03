@@ -292,6 +292,33 @@ void drawText(sf::RenderTarget& t, const std::string& s, float x, float y,
     t.draw(text);
 }
 
+// Draws text word-wrapped to maxW; returns the number of lines used.
+int drawWrapped(sf::RenderTarget& t, const std::string& s, float x, float y, unsigned size, float maxW,
+                float lineH, sf::Color col, int maxLines = 3) {
+    std::string line, word;
+    int lines = 0;
+    auto flush = [&]() {
+        if (!line.empty() && lines < maxLines) drawText(t, line, x, y + lines * lineH, size, col);
+        ++lines;
+        line.clear();
+    };
+    std::size_t i = 0;
+    while (i <= s.size()) {
+        const std::size_t j = std::min(s.find(' ', i), s.size());
+        word = s.substr(i, j - i);
+        const std::string tryLine = line.empty() ? word : line + " " + word;
+        if (!line.empty() && sf::Text(tryLine, font, size).getLocalBounds().width > maxW) {
+            flush();
+            line = word;
+        } else {
+            line = tryLine;
+        }
+        i = j + 1;
+    }
+    if (!line.empty()) flush();
+    return lines;
+}
+
 void drawPanel(sf::RenderTarget& t, sf::FloatRect r, sf::Color fill = sf::Color(28, 22, 26, 235),
                sf::Color border = sf::Color(150, 115, 65)) {
     sf::RectangleShape box({r.width, r.height});
@@ -339,7 +366,7 @@ void drawBar(sf::RenderTarget& t, float x, float y, float w, float h,
 }
 
 void drawButton(sf::RenderTarget& t, const sf::FloatRect& r, const std::string& label,
-                bool hover, bool enabled = true, const std::string& sub = "") {
+                bool hover, bool enabled = true, const std::string& sub = "", unsigned size = 16) {
     const sf::Color top = !enabled ? sf::Color(55, 50, 50) : hover ? sf::Color(150, 110, 60) : sf::Color(95, 68, 44);
     const sf::Color bot = !enabled ? sf::Color(38, 34, 34) : hover ? sf::Color(100, 70, 38) : sf::Color(58, 40, 27);
     gradientRect(t, r, top, bot);
@@ -353,7 +380,7 @@ void drawButton(sf::RenderTarget& t, const sf::FloatRect& r, const std::string& 
 
     const sf::Color tc = enabled ? sf::Color::White : sf::Color(140, 135, 130);
     const float ty = sub.empty() ? r.top + r.height / 2.f - 10.f : r.top + 2.f;
-    drawText(t, label, r.left + r.width / 2.f, ty, 16, tc, true);
+    drawText(t, label, r.left + r.width / 2.f, ty, size, tc, true);
     if (!sub.empty())
         drawText(t, sub, r.left + r.width / 2.f, r.top + r.height - 17.f, 11,
                  enabled ? sf::Color(230, 200, 140) : sf::Color(200, 120, 110), true);
@@ -362,7 +389,8 @@ void drawButton(sf::RenderTarget& t, const sf::FloatRect& r, const std::string& 
 // ---------- Sound (synthesized at startup, no audio files needed) ----------
 enum class Sfx {
     Click, Swing, Hit, Crit, Hurt, Dodge, Heal, LevelUp, EnemyDie, Door, Bubble,
-    Fire, Charge, Smash, Shield, Roar, Flee, Pickup, Encounter, Victory, GameOver, Error, Count
+    Fire, Charge, Smash, Shield, Roar, Flee, Pickup, Encounter, Victory, GameOver, Error,
+    Frost, Zap, Flap, Screech, Count
 };
 
 enum Wave { Sine, Square, Saw, Noise, Triangle };
@@ -493,6 +521,12 @@ struct Audio {
                                {349, 349, 0.3f, 0.4f, Triangle}, {330, 320, 0.9f, 0.45f, Triangle}},
                               {{98, 98, 1.2f, 0.4f, Saw}, {82, 80, 0.8f, 0.4f, Saw}}});
 
+        load(Sfx::Frost,     {{{3000, 5200, 0.3f, 0.35f, Noise}}, {{1568, 1568, 0.05f, 0.25f, Triangle},
+                              {2093, 2093, 0.05f, 0.25f, Triangle}, {2637, 2637, 0.2f, 0.25f, Triangle}}});
+        load(Sfx::Zap,       {{{1800, 300, 0.18f, 0.3f, Square}}, {{900, 2400, 0.12f, 0.25f, Saw}}});
+        load(Sfx::Flap,      {{{600, 200, 0.07f, 0.4f, Noise}, {0, 0, 0.05f, 0.f, Sine}, {600, 200, 0.07f, 0.4f, Noise}}});
+        load(Sfx::Screech,   {{{1400, 2600, 0.25f, 0.25f, Saw}}, {{1500, 2800, 0.25f, 0.2f, Square}}});
+
         const std::vector<sf::Int16> m = synthMusic();
         musicBuf.loadFromSamples(m.data(), m.size(), 1, 22050);
         music.setBuffer(musicBuf);
@@ -526,42 +560,75 @@ struct Audio {
 };
 
 // ---------- Game data ----------
-enum class ClassType { Swordsman, Archer, Berserker };
+enum class ClassType { Swordsman, Archer, Berserker, Mage };
+constexpr int CLASS_COUNT = 4;
+
+// The four primary attributes. Everything else (HP, damage, defence...) is derived from them.
+enum Attr { STR, DEX, INT, CON, ATTR_COUNT };
+const char* const ATTR_NAMES[ATTR_COUNT] = {"Strength", "Dexterity", "Intelligence", "Constitution"};
+const char* const ATTR_SHORT[ATTR_COUNT] = {"STR", "DEX", "INT", "CON"};
+constexpr int POINTS_PER_LEVEL = 3;
+
+struct SkillDef {
+    const char* name;
+    const char* desc;
+    int cost, cooldown;
+};
 
 struct ClassStats {
     const char* name;
-    const char* special;
-    const char* specialDesc;
     const char* passive;
-    int maxHp, atk, def, skillCd;
+    SkillDef skills[2];
+    bool usesMana;                       // Mage uses Mana, everyone else Stamina
+    int attrs[ATTR_COUNT];               // starting attributes
+    int baseHp, baseAtk, baseMag, baseDef, baseMr, baseCrit, baseDodge;
     sf::Color color;
 };
 
-const ClassStats CLASSES[] = {
-    {"Swordsman", "Power Strike", "2x damage, 35% chance to stun", "Defend blocks 80% of damage",
-     120, 15, 7, 3, sf::Color(70, 130, 220)},
-    {"Archer", "Volley", "3 arrows, each can crit", "20% chance to dodge, more crits",
-     95, 15, 4, 3, sf::Color(80, 170, 90)},
-    {"Berserker", "Frenzy", "2.5x damage, costs 10% HP", "Rage: +50% ATK below 40% HP",
-     130, 17, 5, 2, sf::Color(200, 70, 50)},
+const ClassStats CLASSES[CLASS_COUNT] = {
+    {"Swordsman", "Defend blocks 80% of damage",
+     {{"Power Strike", "2x damage, 40% chance to stun", 12, 3},
+      {"Rally", "Heal 25% HP and cure poison, burn, weakness", 10, 4}},
+     false, {5, 3, 1, 6}, 72, 4, 0, 5, 2, 5, 3, sf::Color(70, 130, 220)},
+    {"Archer", "Attacks scale with DEX, dodges more often",
+     {{"Volley", "3 arrows, each can crit", 14, 3},
+      {"Venom Arrow", "Hit and poison the enemy for 4 turns", 8, 4}},
+     false, {3, 6, 2, 4}, 58, 1, 0, 2, 3, 8, 8, sf::Color(80, 170, 90)},
+    {"Berserker", "Rage: +50% ATK below 40% HP",
+     {{"Frenzy", "2.5x damage, costs 10% HP", 8, 2},
+      {"War Cry", "Enemy deals 30% less damage for 3 turns", 8, 4}},
+     false, {7, 2, 0, 6}, 95, 2, 0, 4, 2, 6, 3, sf::Color(200, 70, 50)},
+    {"Mage", "Spells hit Magic Res, not DEF. +3 Mana per turn",
+     {{"Fireball", "2x magic damage and burns", 12, 3},
+      {"Frost Lance", "1.3x magic damage, 45% to freeze", 10, 4}},
+     true, {1, 3, 7, 4}, 52, 2, 6, 1, 6, 5, 5, sf::Color(130, 110, 235)},
 };
 
-enum class EnemyKind { Slime, Skeleton, Lizard, Ogre, Demon, Queen };
+enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen };
+constexpr int ENEMY_KINDS = 11;
 
 struct EnemyStats {
     const char* name;
-    int hp, atk, def, count, xp;
-    bool boss;
+    int hp, atk, def, mr, xp, dodge;
+    bool magicBasic;    // basic attack is magic (uses the hero's Magic Res)
+    bool boss;          // fought alone, can't flee
+    bool final;         // beating it wins the game
     const char* ability;
+    sf::Color deathColor;
 };
 
-const EnemyStats ENEMIES[] = {
-    {"Slime",        26,  8, 0, 3, 10, false, "Ooze Regen"},
-    {"Skeleton",     38, 14, 2, 3, 15, false, "Bone Shield"},
-    {"Lizard",       52, 17, 3, 3, 22, false, "Venom Bite"},
-    {"Ogre",         82, 21, 4, 3, 30, false, "Club Smash"},
-    {"Demon",       100, 25, 5, 3, 40, false, "Hellfire Bolt"},
-    {"Demon Queen", 270, 26, 7, 1,  0, true,  "Dark Hellfire"},
+const EnemyStats ENEMIES[ENEMY_KINDS] = {
+    {"Slime",        34, 12,  0, 2, 10,  0, false, false, false, "Regenerates, acid corrodes armor", {110, 220, 90}},
+    {"Cave Bat",     28, 13,  0, 1, 11, 30, false, false, false, "Evasive, bite flurry, blood suck", {170, 120, 150}},
+    {"Skeleton",     50, 18,  3, 1, 15,  0, false, false, false, "Bone Shield", {230, 225, 200}},
+    {"Lizard",       64, 22,  3, 2, 20,  5, false, false, false, "Venom Bite", {120, 200, 90}},
+    {"Goblin Shaman",56, 22,  2, 9, 22,  0, true,  false, false, "Mends wounds, Hex of Weakness", {120, 200, 120}},
+    {"Wraith",       75, 26,  2, 7, 26, 10, true,  false, false, "Phases out (resists physical), drains life", {150, 210, 255}},
+    {"Ogre",        115, 30,  4, 2, 30,  0, false, false, false, "Club Smash (telegraphed)", {255, 150, 90}},
+    {"Stone Golem", 140, 31, 13, 0, 34,  0, false, false, false, "Harden, Quake. Weak to magic", {190, 180, 170}},
+    {"Red Dragon",  350, 28,  8, 6, 90,  0, false, true,  false, "Fire Breath, Tail Sweep, takes flight", {255, 110, 50}},
+    {"Demon",       140, 37,  5, 9, 42,  5, false, false, false, "Hellfire Bolt, Dark Pact", {255, 120, 60}},
+    {"Demon Queen", 480, 38,  8, 10, 0,  0, true,  true,  true,  "Dark Hellfire, Curse, Soul Drain", {200, 90, 255}},
 };
 
 struct Difficulty {
@@ -576,54 +643,74 @@ const Difficulty DIFFICULTIES[] = {
     {"Hard",   1.2f,  1.15f, 1.0f, 3},
 };
 
+enum class Theme { Moss, Bones, Swamp, Crypt, Hall, Forge, Lair, Hell, Throne };
+
 struct RoomDef {
     const char* title;
-    EnemyKind kind;
+    Theme theme;
+    std::array<EnemyKind, 4> enemies;
+    int count;
     sf::Color floorA, floorB, wall, ambient, torch;
     float musicPitch;
 };
 
+using EK = EnemyKind;
 const RoomDef ROOMS[] = {
-    {"Room 1: Mossy Cellar",   EnemyKind::Slime,    {52, 70, 48},  {58, 78, 54},  {58, 66, 52},
-     {75, 90, 80},  {255, 170, 90}, 1.f},
-    {"Room 2: Bone Catacombs", EnemyKind::Skeleton, {78, 74, 70},  {86, 82, 78},  {80, 76, 72},
-     {75, 75, 95},  {255, 165, 95}, 0.97f},
-    {"Room 3: Swamp Den",      EnemyKind::Lizard,   {45, 60, 55},  {50, 68, 62},  {48, 62, 58},
-     {60, 85, 85},  {220, 200, 110}, 0.95f},
-    {"Room 4: Ogre Hall",      EnemyKind::Ogre,     {90, 72, 50},  {98, 80, 57},  {92, 70, 48},
-     {95, 80, 65},  {255, 160, 80}, 0.93f},
-    {"Room 5: Hellgate",       EnemyKind::Demon,    {70, 35, 30},  {78, 40, 34},  {74, 34, 30},
-     {105, 55, 50}, {255, 110, 60}, 0.9f},
-    {"Room 6: Throne of Ash",  EnemyKind::Queen,    {50, 40, 55},  {58, 46, 63},  {56, 42, 62},
-     {70, 55, 90},  {210, 120, 255}, 0.84f},
+    {"Room 1: Mossy Cellar", Theme::Moss, {EK::Slime, EK::Bat, EK::Slime}, 3,
+     {52, 70, 48}, {58, 78, 54}, {58, 66, 52}, {75, 90, 80}, {255, 170, 90}, 1.f},
+    {"Room 2: Bone Catacombs", Theme::Bones, {EK::Skeleton, EK::Bat, EK::Skeleton, EK::Slime}, 4,
+     {78, 74, 70}, {86, 82, 78}, {80, 76, 72}, {75, 75, 95}, {255, 165, 95}, 0.98f},
+    {"Room 3: Swamp Den", Theme::Swamp, {EK::Lizard, EK::Shaman, EK::Lizard}, 3,
+     {45, 60, 55}, {50, 68, 62}, {48, 62, 58}, {60, 85, 85}, {220, 200, 110}, 0.96f},
+    {"Room 4: Haunted Crypt", Theme::Crypt, {EK::Wraith, EK::Skeleton, EK::Bat, EK::Wraith}, 4,
+     {58, 62, 74}, {64, 68, 80}, {62, 66, 78}, {60, 70, 105}, {150, 200, 255}, 0.94f},
+    {"Room 5: Ogre Hall", Theme::Hall, {EK::Ogre, EK::Shaman, EK::Ogre}, 3,
+     {90, 72, 50}, {98, 80, 57}, {92, 70, 48}, {95, 80, 65}, {255, 160, 80}, 0.93f},
+    {"Room 6: Golem Forge", Theme::Forge, {EK::Golem, EK::Lizard, EK::Golem, EK::Wraith}, 4,
+     {66, 62, 60}, {72, 68, 66}, {70, 64, 60}, {90, 75, 70}, {255, 150, 70}, 0.91f},
+    {"Room 7: Dragon's Lair", Theme::Lair, {EK::Dragon}, 1,
+     {84, 62, 46}, {92, 68, 50}, {88, 60, 46}, {105, 70, 55}, {255, 140, 60}, 0.88f},
+    {"Room 8: Hellgate", Theme::Hell, {EK::Demon, EK::Wraith, EK::Demon, EK::Shaman}, 4,
+     {70, 35, 30}, {78, 40, 34}, {74, 34, 30}, {105, 55, 50}, {255, 110, 60}, 0.9f},
+    {"Room 9: Throne of Ash", Theme::Throne, {EK::Queen}, 1,
+     {50, 40, 55}, {58, 46, 63}, {56, 42, 62}, {70, 55, 90}, {210, 120, 255}, 0.84f},
 };
-constexpr int ROOM_COUNT = 6;
-static_assert(sizeof(ROOMS) / sizeof(ROOMS[0]) == ROOM_COUNT, "room count mismatch");
+constexpr int ROOM_COUNT = static_cast<int>(sizeof(ROOMS) / sizeof(ROOMS[0]));
 
 struct Hero {
     ClassType cls;
-    int level, xp, xpNext;
-    int hp, maxHp, atk, def, potions;
+    int level, xp, xpNext, statPoints;
+    int attr[ATTR_COUNT];
+    // bonuses from loot
+    int bonusAtk, bonusMag, bonusDef, bonusMr, bonusHp, bonusMp;
+    // derived (see Game::recalcStats)
+    int maxHp, maxMp, atk, mag, def, mr, crit, dodge;
+    int hp, mp, potions;
     sf::Vector2f pos;
     float facing, walk, safeTimer, stepTimer;
     bool moving;
     // battle state
-    int skillCd;
-    int poisonTurns, poisonDmg, burnTurns, burnDmg, weakTurns;
+    int skillCd[2];
+    int poisonTurns, poisonDmg, burnTurns, burnDmg, weakTurns, sunderTurns;
     bool defending;
     int kills;
 };
 
+// What an enemy will do on its next turn. It is shown to the player in advance.
+enum class Intent { Attack, Heavy, Heal, Shield, Poison, Fire, Curse, Drain, Phase, Flurry, Sunder, Pact, Fly };
+
 struct Enemy {
     EnemyKind kind;
-    int hp, maxHp, atk, def;
+    int hp, maxHp, atk, def, mr;
     sf::Vector2f pos, dir;
     float timer;
     bool alive;
     int turn;
-    int abilityCd, abilityCd2;
-    int shieldTurns;
-    bool charging, stunned, phase2, aggro;
+    int cd[3];                       // ability cooldowns
+    Intent intent;
+    int shieldTurns, phaseTurns, flyTurns;
+    int poisonTurns, poisonDmg, burnTurns, burnDmg, weakTurns;
+    bool stunned, frozen, phase2, aggro;
     float facing, animOffset;
 };
 
@@ -642,7 +729,7 @@ struct FloatText {
     unsigned size;
 };
 
-enum class ProjKind { Arrow, Fireball, DarkOrb, Drain };
+enum class ProjKind { Arrow, Fireball, DarkOrb, Drain, Frost, Arcane, Venom };
 
 struct Projectile {
     sf::Vector2f from, to;
@@ -656,25 +743,34 @@ struct Light {
     sf::Color col;
 };
 
-enum class State { Menu, Exploring, Battle, Paused, GameOver, Victory };
+enum class State { Menu, Exploring, Battle, Paused, GameOver, Victory, Character };
 enum class BattleResult { None, Won, Lost, Fled };
 
 // ---------- Menus ----------
-const sf::FloatRect MENU_RECTS[3] = {
-    sf::FloatRect(90.f, 150.f, 620.f, 66.f),
-    sf::FloatRect(90.f, 226.f, 620.f, 66.f),
-    sf::FloatRect(90.f, 302.f, 620.f, 66.f),
+const sf::FloatRect MENU_RECTS[CLASS_COUNT] = {
+    sf::FloatRect(90.f, 134.f, 620.f, 56.f),
+    sf::FloatRect(90.f, 196.f, 620.f, 56.f),
+    sf::FloatRect(90.f, 258.f, 620.f, 56.f),
+    sf::FloatRect(90.f, 320.f, 620.f, 56.f),
 };
-const sf::FloatRect DIFF_RECT(250.f, 384.f, 300.f, 38.f);
+const sf::FloatRect DIFF_RECT(250.f, 386.f, 300.f, 36.f);
 
-constexpr int BATTLE_BUTTONS = 5;
+constexpr int BATTLE_BUTTONS = 6;
 const sf::FloatRect BATTLE_RECTS[BATTLE_BUTTONS] = {
-    sf::FloatRect(20.f,  476.f, 146.f, 38.f),
-    sf::FloatRect(172.f, 476.f, 146.f, 38.f),
-    sf::FloatRect(324.f, 476.f, 146.f, 38.f),
-    sf::FloatRect(476.f, 476.f, 146.f, 38.f),
-    sf::FloatRect(628.f, 476.f, 152.f, 38.f),
+    sf::FloatRect(14.f,  474.f, 124.f, 40.f),
+    sf::FloatRect(143.f, 474.f, 124.f, 40.f),
+    sf::FloatRect(272.f, 474.f, 124.f, 40.f),
+    sf::FloatRect(401.f, 474.f, 124.f, 40.f),
+    sf::FloatRect(530.f, 474.f, 124.f, 40.f),
+    sf::FloatRect(659.f, 474.f, 127.f, 40.f),
 };
+
+// character / level-up screen
+const sf::FloatRect CHAR_PANEL(70.f, 24.f, 660.f, 472.f);
+sf::FloatRect charMinus(int i) { return {398.f, 140.f + i * 66.f, 34.f, 34.f}; }
+sf::FloatRect charPlus(int i)  { return {478.f, 140.f + i * 66.f, 34.f, 34.f}; }
+const sf::FloatRect CHAR_OK(420.f, 438.f, 180.f, 40.f);
+const sf::FloatRect CHAR_RESET(220.f, 438.f, 180.f, 40.f);
 
 const sf::FloatRect PAUSE_RECTS[4] = {
     sf::FloatRect(300.f, 170.f, 200.f, 38.f),
@@ -684,8 +780,8 @@ const sf::FloatRect PAUSE_RECTS[4] = {
 };
 
 int digitOf(sf::Keyboard::Key k) {
-    if (k >= sf::Keyboard::Num1 && k <= sf::Keyboard::Num5)       return k - sf::Keyboard::Num1 + 1;
-    if (k >= sf::Keyboard::Numpad1 && k <= sf::Keyboard::Numpad5) return k - sf::Keyboard::Numpad1 + 1;
+    if (k >= sf::Keyboard::Num1 && k <= sf::Keyboard::Num6)       return k - sf::Keyboard::Num1 + 1;
+    if (k >= sf::Keyboard::Numpad1 && k <= sf::Keyboard::Numpad6) return k - sf::Keyboard::Numpad1 + 1;
     return 0;
 }
 
@@ -857,12 +953,171 @@ void drawQueen(sf::RenderTarget& t, RS rs, float time, bool rage) {
     t.draw(circ(1.5f, sf::Color::White, {15.8f, -24.5f}), rs);
 }
 
+void drawBat(sf::RenderTarget& t, RS rs, float time) {
+    rs.transform.translate(0.f, -6.f + std::sin(time * 6.f) * 4.f);
+    const sf::Color fur(85, 60, 80), dark(35, 22, 35), wing(110, 70, 100), membrane(150, 90, 120);
+    const float flap = std::sin(time * 18.f);
+    for (float side : {-1.f, 1.f}) {
+        RS w = rs;
+        w.transform.rotate(side * flap * 25.f);
+        t.draw(poly({{0.f, -3.f}, {side * 12.f, -12.f}, {side * 26.f, -8.f}, {side * 22.f, 0.f},
+                     {side * 16.f, -2.f}, {side * 11.f, 4.f}, {0.f, 3.f}}, membrane, dark, 1.f), w);
+        t.draw(seg({0.f, -2.f}, {side * 12.f, -12.f}, 1.6f, wing), w);
+        t.draw(seg({side * 12.f, -12.f}, {side * 26.f, -8.f}, 1.4f, wing), w);
+    }
+    t.draw(circ(8.f, fur, {0.f, 0.f}, dark, 1.2f, {1.f, 1.15f}), rs);
+    t.draw(poly({{-6.f, -6.f}, {-8.f, -15.f}, {-2.f, -8.f}}, fur, dark, 0.8f), rs);
+    t.draw(poly({{6.f, -6.f}, {8.f, -15.f}, {2.f, -8.f}}, fur, dark, 0.8f), rs);
+    for (float x : {-3.f, 3.f}) t.draw(circ(1.8f, sf::Color(255, 70, 60), {x + 1.f, -3.f}), rs);
+    t.draw(poly({{0.f, 3.f}, {2.5f, 3.f}, {1.2f, 6.f}}, sf::Color::White), rs);
+    t.draw(poly({{3.5f, 3.f}, {5.5f, 3.f}, {4.5f, 5.5f}}, sf::Color::White), rs);
+}
+
+void drawShaman(sf::RenderTarget& t, RS rs, float time) {
+    rs.transform.translate(0.f, std::sin(time * 3.f) * 1.2f);
+    const sf::Color skin(110, 160, 70), dark(45, 75, 30), robe(120, 70, 40), robeDark(60, 35, 20);
+    const float pulse = 0.5f + 0.5f * std::sin(time * 4.f);
+    t.draw(poly({{-7.f, -2.f}, {7.f, -2.f}, {12.f, 18.f}, {-12.f, 18.f}}, robe, robeDark, 1.f), rs);
+    for (float x : {-8.f, -3.f, 2.f, 7.f}) t.draw(poly({{x, 15.f}, {x + 4.f, 15.f}, {x + 2.f, 20.f}}, robeDark), rs);
+    t.draw(rect({16.f, 2.5f}, sf::Color(200, 170, 80), {0.f, 6.f}), rs);
+    for (float x : {-4.f, 0.f, 4.f}) t.draw(circ(1.4f, sf::Color(230, 225, 200), {x, 1.f}), rs);
+    t.draw(circ(8.5f, skin, {0.f, -9.f}, dark, 1.2f), rs);
+    t.draw(poly({{-6.f, -12.f}, {-17.f, -16.f}, {-7.f, -7.f}}, skin, dark, 1.f), rs);
+    t.draw(poly({{6.f, -12.f}, {17.f, -16.f}, {7.f, -7.f}}, skin, dark, 1.f), rs);
+    for (float x : {-3.f, 3.f}) t.draw(circ(1.8f, sf::Color(255, 230, 60), {x + 1.f, -10.f}), rs);
+    t.draw(rect({6.f, 1.2f}, dark, {1.f, -5.f}), rs);
+    t.draw(poly({{-1.f, -5.f}, {1.f, -5.f}, {0.f, -3.f}}, sf::Color::White), rs);
+    // skull headdress
+    t.draw(circ(4.5f, sf::Color(225, 220, 200), {0.f, -18.f}, sf::Color(110, 100, 90), 0.8f), rs);
+    for (float x : {-1.6f, 1.6f}) t.draw(circ(1.f, sf::Color(30, 25, 25), {x, -18.5f}), rs);
+    for (float a : {-40.f, 0.f, 40.f})
+        t.draw(rect({2.f, 9.f}, sf::Color(200, 60, 50), {std::sin(a * PI / 180.f) * 6.f, -23.f}, a), rs);
+    // staff with glowing gem
+    t.draw(rect({2.f, 34.f}, sf::Color(100, 70, 40), {14.f, 2.f}, 0.f, sf::Color(50, 35, 20), 0.6f), rs);
+    t.draw(circ(6.f + pulse * 2.f, sf::Color(120, 255, 140, 60), {14.f, -16.f}), rs);
+    t.draw(circ(3.2f, sf::Color(130, 255, 150), {14.f, -16.f}, sf::Color(40, 120, 60), 0.8f), rs);
+    t.draw(circ(3.5f, skin, {11.f, 2.f}, dark, 0.8f), rs);
+}
+
+void drawWraith(sf::RenderTarget& t, RS rs, float time, bool phased) {
+    rs.transform.translate(0.f, -4.f + std::sin(time * 2.5f) * 3.f);
+    const float a = phased ? 0.45f : 0.9f;
+    const sf::Color cloth = alpha(sf::Color(60, 70, 95), a), dark = alpha(sf::Color(20, 22, 35), a);
+    const sf::Color glow(150, 220, 255);
+    t.draw(circ(20.f, alpha(glow, phased ? 0.08f : 0.15f), {0.f, 0.f}), rs);
+    sf::ConvexShape tail(7);
+    const float w = std::sin(time * 4.f) * 3.f;
+    const sf::Vector2f pts[7] = {{-10.f, -10.f}, {10.f, -10.f}, {13.f, 10.f}, {8.f + w, 22.f},
+                                 {2.f, 15.f}, {-5.f - w, 23.f}, {-13.f, 10.f}};
+    for (int i = 0; i < 7; ++i) tail.setPoint(i, pts[i]);
+    tail.setFillColor(tint(cloth));
+    tail.setOutlineColor(tint(dark));
+    tail.setOutlineThickness(1.f);
+    t.draw(tail, rs);
+    // reaching arms
+    for (float side : {-1.f, 1.f}) {
+        const float reach = std::sin(time * 3.f + side) * 3.f;
+        t.draw(seg({side * 8.f, -4.f}, {side * 18.f + reach, 4.f}, 4.f, cloth), rs);
+        for (int k = -1; k <= 1; ++k)
+            t.draw(seg({side * 18.f + reach, 4.f}, {side * 22.f + reach, 6.f + k * 3.f}, 1.f, alpha(sf::Color(200, 220, 240), a)), rs);
+    }
+    t.draw(circ(10.f, cloth, {0.f, -12.f}, dark, 1.f), rs);
+    t.draw(circ(7.f, sf::Color(10, 10, 18), {1.f, -11.f}), rs);
+    const float e = 0.7f + 0.3f * std::sin(time * 6.f);
+    for (float x : {-2.f, 4.f}) {
+        t.draw(circ(2.6f, alpha(glow, 0.4f * e), {x, -12.f}), rs);
+        t.draw(circ(1.3f, sf::Color(220, 245, 255), {x, -12.f}), rs);
+    }
+}
+
+void drawGolem(sf::RenderTarget& t, RS rs, float time, bool hardened) {
+    rs.transform.translate(0.f, std::sin(time * 1.6f) * 1.f);
+    const sf::Color stone = hardened ? sf::Color(150, 150, 170) : sf::Color(130, 120, 110);
+    const sf::Color dark = shade(stone, -60), light = shade(stone, 30);
+    const sf::Color rune(255, 160, 60);
+    const float g = 0.6f + 0.4f * std::sin(time * 3.f);
+    t.draw(rect({9.f, 11.f}, dark, {-8.f, 19.f}, 0.f, shade(dark, -30), 1.f), rs);
+    t.draw(rect({9.f, 11.f}, dark, {8.f, 19.f}, 0.f, shade(dark, -30), 1.f), rs);
+    t.draw(poly({{-16.f, -10.f}, {16.f, -10.f}, {19.f, 6.f}, {12.f, 16.f}, {-12.f, 16.f}, {-19.f, 6.f}}, stone, dark, 1.6f), rs);
+    t.draw(poly({{-10.f, -6.f}, {6.f, -8.f}, {0.f, 2.f}}, light), rs);
+    t.draw(seg({-6.f, 4.f}, {2.f, 10.f}, 1.f, dark), rs);
+    t.draw(seg({8.f, -4.f}, {12.f, 6.f}, 1.f, dark), rs);
+    // glowing rune core
+    t.draw(circ(6.f, alpha(rune, 0.25f * g), {0.f, 2.f}), rs);
+    t.draw(poly({{0.f, -3.f}, {4.f, 2.f}, {0.f, 7.f}, {-4.f, 2.f}}, lerpColor(sf::Color(120, 60, 20), rune, g)), rs);
+    // arms
+    for (float side : {-1.f, 1.f}) {
+        t.draw(circ(6.f, stone, {side * 20.f, -6.f}, dark, 1.2f), rs);
+        t.draw(rect({8.f, 14.f}, stone, {side * 22.f, 5.f}, side * -8.f, dark, 1.2f), rs);
+        t.draw(circ(6.5f, light, {side * 23.f, 14.f}, dark, 1.2f), rs);
+    }
+    // head
+    t.draw(rect({13.f, 10.f}, stone, {0.f, -15.f}, 0.f, dark, 1.2f), rs);
+    t.draw(rect({9.f, 2.f}, sf::Color(30, 25, 25), {1.f, -15.f}), rs);
+    for (float x : {-2.f, 4.f}) t.draw(circ(1.3f, lerpColor(sf::Color(150, 70, 20), rune, g), {x, -15.f}), rs);
+    if (hardened)
+        for (int k = 0; k < 4; ++k)
+            t.draw(seg({-18.f + k * 11.f, -12.f}, {-14.f + k * 11.f, 14.f}, 1.f, sf::Color(220, 230, 255, 120)), rs);
+}
+
+void drawDragon(sf::RenderTarget& t, RS rs, float time, bool flying) {
+    const float hover = flying ? -10.f + std::sin(time * 4.f) * 4.f : std::sin(time * 2.f) * 1.5f;
+    rs.transform.translate(0.f, hover);
+    const sf::Color scale(175, 45, 35), dark(80, 15, 15), belly(235, 170, 90), horn(230, 220, 190), wing(130, 30, 30);
+    const float flap = std::sin(time * (flying ? 10.f : 3.f));
+    // far wing
+    {
+        RS w = rs;
+        w.transform.translate(-4.f, -8.f).rotate(-10.f + flap * (flying ? 22.f : 8.f));
+        t.draw(poly({{0.f, 0.f}, {-14.f, -26.f}, {-30.f, -22.f}, {-26.f, -8.f}, {-20.f, 2.f}}, shade(wing, -30), dark, 1.f), w);
+    }
+    // tail
+    const float sway = std::sin(time * 3.f) * 4.f;
+    t.draw(poly({{-12.f, 4.f}, {-26.f, 10.f + sway}, {-36.f, 4.f + sway}, {-26.f, 4.f + sway}, {-12.f, -2.f}}, scale, dark, 1.f), rs);
+    t.draw(poly({{-36.f, 4.f + sway}, {-42.f, 0.f + sway}, {-38.f, 8.f + sway}}, horn), rs);
+    // legs
+    t.draw(rect({7.f, 12.f}, scale, {-8.f, 16.f}, 0.f, dark, 1.f), rs);
+    t.draw(rect({7.f, 12.f}, scale, {9.f, 16.f}, 0.f, dark, 1.f), rs);
+    for (float x : {-8.f, 9.f}) t.draw(poly({{x - 4.f, 22.f}, {x + 6.f, 22.f}, {x + 3.f, 25.f}}, horn), rs);
+    // body
+    t.draw(circ(16.f, scale, {0.f, 4.f}, dark, 1.6f, {1.2f, 0.9f}), rs);
+    t.draw(circ(10.f, belly, {4.f, 8.f}, NONE, 0.f, {1.1f, 0.7f}), rs);
+    for (int k = 0; k < 4; ++k) t.draw(rect({14.f, 1.f}, shade(belly, -40), {4.f, 3.f + k * 3.5f}), rs);
+    for (float x : {-12.f, -6.f, 0.f, 6.f})
+        t.draw(poly({{x - 3.f, -8.f}, {x, -14.f}, {x + 3.f, -8.f}}, dark), rs);
+    // neck + head
+    t.draw(poly({{6.f, -6.f}, {14.f, -22.f}, {22.f, -20.f}, {16.f, 2.f}}, scale, dark, 1.f), rs);
+    t.draw(circ(8.f, scale, {20.f, -24.f}, dark, 1.2f), rs);
+    t.draw(poly({{22.f, -30.f}, {36.f, -24.f}, {36.f, -19.f}, {22.f, -18.f}}, scale, dark, 1.f), rs);
+    t.draw(rect({13.f, 1.5f}, dark, {30.f, -20.5f}), rs);
+    t.draw(circ(1.f, sf::Color::Black, {34.f, -25.f}), rs);
+    t.draw(poly({{16.f, -30.f}, {6.f, -40.f}, {20.f, -32.f}}, horn, shade(horn, -80), 0.8f), rs);
+    t.draw(poly({{20.f, -31.f}, {14.f, -42.f}, {24.f, -31.f}}, horn, shade(horn, -80), 0.8f), rs);
+    t.draw(circ(2.4f, sf::Color(255, 220, 60), {22.f, -26.f}, dark, 0.6f), rs);
+    t.draw(rect({0.8f, 3.f}, sf::Color::Black, {22.f, -26.f}), rs);
+    if (std::fmod(time, 1.6f) < 0.5f)   // smoke from the nostrils
+        t.draw(circ(2.f + std::fmod(time, 1.6f) * 6.f, sf::Color(90, 90, 90, 90), {38.f + std::fmod(time, 1.6f) * 10.f, -26.f}), rs);
+    // near wing
+    {
+        RS w = rs;
+        w.transform.translate(2.f, -8.f).rotate(10.f - flap * (flying ? 26.f : 10.f));
+        t.draw(poly({{0.f, 0.f}, {-8.f, -30.f}, {-24.f, -34.f}, {-28.f, -16.f}, {-18.f, 2.f}}, wing, dark, 1.2f), w);
+        for (sf::Vector2f tip : {sf::Vector2f(-8.f, -30.f), {-24.f, -34.f}, {-28.f, -16.f}})
+            t.draw(seg({0.f, 0.f}, tip, 1.4f, dark), w);
+    }
+}
+
 void drawEnemySprite(sf::RenderTarget& t, const RS& rs, EnemyKind k, float time, bool rage = false) {
     switch (k) {
         case EnemyKind::Slime:    drawSlime(t, rs, time);       break;
+        case EnemyKind::Bat:      drawBat(t, rs, time);         break;
         case EnemyKind::Skeleton: drawSkeleton(t, rs, time);    break;
         case EnemyKind::Lizard:   drawLizard(t, rs, time);      break;
+        case EnemyKind::Shaman:   drawShaman(t, rs, time);      break;
+        case EnemyKind::Wraith:   drawWraith(t, rs, time, rage); break;
         case EnemyKind::Ogre:     drawOgre(t, rs, time);        break;
+        case EnemyKind::Golem:    drawGolem(t, rs, time, rage); break;
+        case EnemyKind::Dragon:   drawDragon(t, rs, time, rage); break;
         case EnemyKind::Demon:    drawDemon(t, rs, time);       break;
         case EnemyKind::Queen:    drawQueen(t, rs, time, rage); break;
     }
@@ -956,6 +1211,31 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
             t.draw(circ(4.5f, skin, {11.f, 5.f}, skinDark, 1.f), rs);
             break;
         }
+        case ClassType::Mage: {
+            const sf::Color robe(90, 70, 200), dark(35, 25, 90), trim(230, 200, 90), skin(235, 200, 170);
+            const float pulse = 0.5f + 0.5f * std::sin(time * 4.f);
+            drawLegs(t, rs, walk, moving, sf::Color(60, 50, 110));
+            t.draw(poly({{-7.f, -6.f}, {7.f, -6.f}, {13.f, 16.f}, {-13.f, 16.f}}, robe, dark, 1.2f), rs);
+            t.draw(rect({26.f, 2.5f}, trim, {0.f, 15.f}), rs);
+            t.draw(rect({2.5f, 20.f}, trim, {0.f, 5.f}), rs);
+            t.draw(rect({16.f, 2.5f}, sf::Color(120, 60, 40), {0.f, 6.f}), rs);
+            t.draw(circ(7.5f, skin, {0.f, -9.f}, sf::Color(130, 90, 70), 1.f), rs);
+            t.draw(poly({{-5.f, -5.f}, {5.f, -5.f}, {0.f, 6.f}}, sf::Color(225, 225, 230)), rs);   // beard
+            t.draw(circ(1.2f, sf::Color(30, 30, 60), {1.f, -10.f}), rs);
+            t.draw(circ(1.2f, sf::Color(30, 30, 60), {4.5f, -10.f}), rs);
+            // pointy hat
+            t.draw(rect({22.f, 3.5f}, robe, {0.f, -15.f}, 0.f, dark, 1.f), rs);
+            t.draw(poly({{-8.f, -16.f}, {8.f, -16.f}, {-4.f, -34.f}}, robe, dark, 1.f), rs);
+            t.draw(circ(1.5f, trim, {-1.f, -22.f}), rs);
+            t.draw(circ(1.f, trim, {2.f, -18.5f}), rs);
+            // staff
+            t.draw(rect({2.5f, 36.f}, sf::Color(110, 75, 45), {14.f, 0.f}, 0.f, sf::Color(60, 40, 20), 0.8f), rs);
+            t.draw(circ(7.f + pulse * 2.f, sf::Color(120, 180, 255, 60), {14.f, -20.f}), rs);
+            t.draw(circ(4.f, sf::Color(150, 210, 255), {14.f, -20.f}, sf::Color(60, 90, 200), 1.f), rs);
+            t.draw(circ(1.3f, sf::Color::White, {13.f, -21.5f}), rs);
+            t.draw(circ(4.f, skin, {12.f, 4.f}, sf::Color(130, 90, 70), 0.8f), rs);
+            break;
+        }
     }
 }
 
@@ -1007,6 +1287,10 @@ struct Game {
     float enemyDeath = 0.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f, shownEnemyHp = 0.f, ghostEnemyHp = 0.f;
     int turnCount = 0;
+
+    // character screen
+    int pending[ATTR_COUNT] = {0, 0, 0, 0};
+    bool charLevelUp = false;
 
     bool lightingOk = true;
     sf::Texture softDotTex, hardDotTex;
@@ -1087,6 +1371,7 @@ struct Game {
     const RoomDef& room() const { return ROOMS[roomIdx]; }
     const EnemyStats& statsOf(const Enemy& e) const { return ENEMIES[static_cast<int>(e.kind)]; }
     const ClassStats& info() const { return CLASSES[static_cast<int>(hero.cls)]; }
+    const char* resName() const { return info().usesMana ? "MP" : "SP"; }
     const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
     float mapBottom() const { return STAGE_H; }
 
@@ -1130,6 +1415,18 @@ struct Game {
     }
 
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
+
+    static sf::Color projColor(ProjKind k) {
+        switch (k) {
+            case ProjKind::Fireball: return sf::Color(255, 150, 40);
+            case ProjKind::DarkOrb:  return sf::Color(200, 80, 255);
+            case ProjKind::Drain:    return sf::Color(255, 60, 90);
+            case ProjKind::Frost:    return sf::Color(150, 220, 255);
+            case ProjKind::Arcane:   return sf::Color(170, 140, 255);
+            case ProjKind::Venom:    return sf::Color(140, 255, 90);
+            default:                 return sf::Color(255, 240, 200);
+        }
+    }
 
     void clearEffects() {
         particles.clear();
@@ -1214,8 +1511,8 @@ struct Game {
         auto floorPt = [&]() {
             return sf::Vector2f(RF(1.3f * TILE, (MAP_W - 1.3f) * TILE), RF(1.3f * TILE, (MAP_H - 1.3f) * TILE));
         };
-        switch (roomIdx) {
-            case 0:  // moss and mushrooms
+        switch (r.theme) {
+            case Theme::Moss:  // moss and mushrooms
                 for (int i = 0; i < 16; ++i)
                     bg.draw(circ(RF(8, 20), sf::Color(70, 130, 50, 70), floorPt(), NONE, 0.f, {1.f, RF(0.5f, 0.9f)}));
                 for (int i = 0; i < 7; ++i) {
@@ -1225,7 +1522,7 @@ struct Game {
                     bg.draw(circ(1.f, sf::Color::White, p + sf::Vector2f(-2, -1)));
                 }
                 break;
-            case 1:  // bones, skulls, cobwebs
+            case Theme::Bones:  // bones, skulls, cobwebs
                 for (int i = 0; i < 12; ++i) {
                     const sf::Vector2f p = floorPt();
                     const float a = RF(0, 180);
@@ -1254,7 +1551,7 @@ struct Game {
                         }
                 }
                 break;
-            case 2:  // puddles and reeds
+            case Theme::Swamp:  // puddles and reeds
                 for (int i = 0; i < 9; ++i) {
                     const sf::Vector2f p = floorPt();
                     const float rr = RF(10, 22);
@@ -1267,7 +1564,7 @@ struct Game {
                         bg.draw(seg(p, p + sf::Vector2f(k * 4.f, -RF(10, 16)), 1.5f, sf::Color(90, 130, 60)));
                 }
                 break;
-            case 3: {  // rug, hay and barrels
+            case Theme::Hall: {  // rug, hay and barrels
                 const sf::Vector2f c(WIN_W / 2.f, DOOR_Y * TILE + TILE / 2.f);
                 bg.draw(rect({300.f, 130.f}, sf::Color(120, 35, 35), c, 0.f, sf::Color(200, 160, 70), 3.f));
                 bg.draw(rect({280.f, 110.f}, NONE, c, 0.f, sf::Color(170, 120, 50), 1.5f));
@@ -1286,7 +1583,7 @@ struct Game {
                 }
                 break;
             }
-            case 4:  // lava cracks
+            case Theme::Hell:  // lava cracks
                 for (int i = 0; i < 7; ++i) {
                     sf::Vector2f a = floorPt();
                     staticLights.push_back(Light{a, 70.f, sf::Color(120, 45, 10)});
@@ -1299,7 +1596,7 @@ struct Game {
                     }
                 }
                 break;
-            case 5: {  // carpet and throne
+            case Theme::Throne: {  // carpet and throne
                 const float cx = MAP_W / 2.f * TILE;
                 bg.draw(rect({60.f, (MAP_H - 2) * TILE * 1.f}, sf::Color(110, 20, 45), {cx, MAP_H * TILE / 2.f}, 0.f, sf::Color(220, 170, 60), 2.f));
                 for (int k = 0; k < 7; ++k)
@@ -1315,7 +1612,62 @@ struct Game {
                     staticLights.push_back(Light{{px, TILE * 2.2f}, 90.f, sf::Color(110, 40, 140)});
                 break;
             }
-            default: break;
+            case Theme::Crypt: {  // tombs, candles, ghostly mist
+                for (int i = 0; i < 5; ++i) {
+                    const sf::Vector2f p(RF(2.5f * TILE, (MAP_W - 2.5f) * TILE), (i % 2 ? 2.f : MAP_H - 2.f) * TILE);
+                    bg.draw(rect({34.f, 18.f}, sf::Color(95, 98, 110), p, 0.f, sf::Color(40, 42, 50), 2.f));
+                    bg.draw(rect({28.f, 4.f}, sf::Color(120, 124, 138), p + sf::Vector2f(0, -5)));
+                    bg.draw(rect({3.f, 10.f}, sf::Color(70, 72, 82), p + sf::Vector2f(0, 2)));
+                    bg.draw(rect({9.f, 3.f}, sf::Color(70, 72, 82), p + sf::Vector2f(0, 0)));
+                }
+                for (int i = 0; i < 8; ++i) {
+                    const sf::Vector2f p = floorPt();
+                    bg.draw(rect({4.f, 8.f}, sf::Color(230, 225, 200), p));
+                    bg.draw(circ(2.f, sf::Color(255, 220, 140), p + sf::Vector2f(0, -6)));
+                    staticLights.push_back(Light{p, 45.f, sf::Color(90, 110, 140)});
+                }
+                for (int i = 0; i < 14; ++i)
+                    bg.draw(circ(RF(14, 30), sf::Color(150, 170, 220, 18), floorPt(), NONE, 0.f, {1.6f, 0.5f}));
+                break;
+            }
+            case Theme::Forge: {  // anvils, molten channels, scrap
+                const float y = DOOR_Y * TILE + TILE / 2.f;
+                for (float yy : {y - 2.f * TILE, y + 2.f * TILE}) {
+                    bg.draw(rect({(MAP_W - 6) * TILE * 1.f, 12.f}, sf::Color(60, 30, 20), {WIN_W / 2.f, yy}, 0.f, sf::Color(40, 35, 35), 3.f));
+                    bg.draw(rect({(MAP_W - 6) * TILE * 1.f - 4.f, 6.f}, sf::Color(255, 140, 40), {WIN_W / 2.f, yy}));
+                    bg.draw(rect({(MAP_W - 6) * TILE * 1.f - 4.f, 2.f}, sf::Color(255, 230, 140), {WIN_W / 2.f, yy}));
+                    for (float x = 4.f * TILE; x < (MAP_W - 3) * TILE; x += 110.f)
+                        staticLights.push_back(Light{{x, yy}, 80.f, sf::Color(130, 60, 15)});
+                }
+                for (int i = 0; i < 3; ++i) {
+                    const sf::Vector2f p = floorPt();
+                    bg.draw(rect({30.f, 8.f}, sf::Color(60, 60, 70), p, 0.f, sf::Color(25, 25, 30), 1.5f));
+                    bg.draw(rect({14.f, 10.f}, sf::Color(50, 50, 58), p + sf::Vector2f(0, 9)));
+                    bg.draw(poly({p + sf::Vector2f(15, -4), p + sf::Vector2f(24, 0), p + sf::Vector2f(15, 4)}, sf::Color(60, 60, 70)));
+                }
+                for (int i = 0; i < 18; ++i)
+                    bg.draw(rect({RF(4, 10), RF(2, 4)}, sf::Color(R(80, 120), R(70, 90), R(60, 80)), floorPt(), RF(0, 180)));
+                break;
+            }
+            case Theme::Lair: {  // gold hoard, scorch marks, big bones
+                for (int i = 0; i < 6; ++i)
+                    bg.draw(circ(RF(18, 34), sf::Color(20, 12, 8, 90), floorPt(), NONE, 0.f, {1.f, 0.6f}));
+                for (sf::Vector2f c : {sf::Vector2f(3.f * TILE, 2.2f * TILE), {(MAP_W - 3.f) * TILE, (MAP_H - 2.2f) * TILE},
+                                       {(MAP_W - 4.f) * TILE, 2.f * TILE}}) {
+                    bg.draw(circ(34.f, sf::Color(170, 130, 40), c, sf::Color(110, 80, 20), 2.f, {1.f, 0.55f}));
+                    for (int k = 0; k < 26; ++k)
+                        bg.draw(circ(3.f, sf::Color(240, R(190, 220), 70), c + sf::Vector2f(RF(-28, 28), RF(-14, 12)), sf::Color(150, 110, 30), 0.8f));
+                    bg.draw(poly({c + sf::Vector2f(-6, -12), c + sf::Vector2f(-2, -20), c + sf::Vector2f(2, -12)}, sf::Color(220, 60, 80)));
+                    staticLights.push_back(Light{c, 70.f, sf::Color(120, 90, 20)});
+                }
+                for (int i = 0; i < 3; ++i) {  // giant ribs
+                    const sf::Vector2f p = floorPt();
+                    for (int k = 0; k < 4; ++k)
+                        bg.draw(seg(p + sf::Vector2f(k * 9.f, 0), p + sf::Vector2f(k * 9.f + 6.f, -14.f), 3.f, sf::Color(215, 205, 180)));
+                    bg.draw(seg(p + sf::Vector2f(-4, 0), p + sf::Vector2f(34, 0), 3.f, sf::Color(200, 190, 165)));
+                }
+                break;
+            }
         }
 
         // walls: brick pattern
@@ -1387,7 +1739,7 @@ struct Game {
     // ----- rooms and flow -----
     void loadRoom(int idx) {
         roomIdx = idx;
-        const EnemyStats& st = ENEMIES[static_cast<int>(room().kind)];
+        const RoomDef& rd = room();
         enemies.clear();
         staticLights.clear();
         clearEffects();
@@ -1398,9 +1750,8 @@ struct Game {
         hero.pos = sf::Vector2f(1.5f * TILE, DOOR_Y * TILE + TILE / 2.f);
         hero.facing = 1.f;
 
-        const int hp  = static_cast<int>(st.hp * diff().hpMul);
-        const int atk = static_cast<int>(std::round(st.atk * diff().atkMul));
-        for (int i = 0; i < st.count; ++i) {
+        for (int i = 0; i < rd.count; ++i) {
+            const EnemyStats& st = ENEMIES[static_cast<int>(rd.enemies[i])];
             sf::Vector2f p;
             if (st.boss) {
                 p = sf::Vector2f(MAP_W / 2.f * TILE, 2.7f * TILE);
@@ -1412,10 +1763,11 @@ struct Game {
                 }
             }
             Enemy e{};
-            e.kind = room().kind;
-            e.hp = e.maxHp = hp;
-            e.atk = atk;
+            e.kind = rd.enemies[i];
+            e.hp = e.maxHp = static_cast<int>(st.hp * diff().hpMul);
+            e.atk = static_cast<int>(std::round(st.atk * diff().atkMul));
             e.def = st.def;
+            e.mr = st.mr;
             e.pos = p;
             e.alive = true;
             e.facing = -1.f;
@@ -1424,9 +1776,32 @@ struct Game {
         }
         buildBackground();
         fade = 1.f;
-        audio.startMusic(room().musicPitch);
-        addLog(std::string("Entered ") + room().title);
-        if (st.boss) addLog("A cold voice echoes: \"Kneel, mortal.\"");
+        audio.startMusic(rd.musicPitch);
+        addLog(std::string("Entered ") + rd.title);
+        if (rd.enemies[0] == EnemyKind::Queen) addLog("A cold voice echoes: \"Kneel, mortal.\"");
+        if (rd.enemies[0] == EnemyKind::Dragon) addLog("Something huge breathes in the dark...");
+    }
+
+    // Derives every secondary stat from the four attributes, the level and loot bonuses.
+    static void deriveStats(Hero& h) {
+        const ClassStats& c = CLASSES[static_cast<int>(h.cls)];
+        const int* a = h.attr;
+        h.maxHp = c.baseHp + 8 * a[CON] + 5 * (h.level - 1) + h.bonusHp;
+        h.maxMp = (c.usesMana ? 10 + 5 * a[INT] : 14 + 3 * a[CON]) + h.bonusMp;
+        h.atk   = c.baseAtk + (h.cls == ClassType::Archer ? a[STR] + 2 * a[DEX] : 2 * a[STR] + a[DEX] / 2) + h.bonusAtk;
+        h.mag   = c.baseMag + 2 * a[INT] + h.bonusMag;
+        h.def   = c.baseDef + a[CON] / 2 + h.bonusDef;
+        h.mr    = c.baseMr + a[INT] / 2 + h.bonusMr;
+        h.crit  = std::min(60, c.baseCrit + a[DEX]);
+        h.dodge = std::min(40, c.baseDodge + a[DEX] / 2);
+    }
+
+    // Recomputes stats; any growth of max HP / MP is also added to the current value.
+    void recalcStats() {
+        const int oldHp = hero.maxHp, oldMp = hero.maxMp;
+        deriveStats(hero);
+        hero.hp = std::min(hero.maxHp, hero.hp + std::max(0, hero.maxHp - oldHp));
+        hero.mp = std::min(hero.maxMp, hero.mp + std::max(0, hero.maxMp - oldMp));
     }
 
     void startGame(ClassType c) {
@@ -1435,9 +1810,10 @@ struct Game {
         hero.cls = c;
         hero.level = 1;
         hero.xpNext = 20;
-        hero.hp = hero.maxHp = s.maxHp;
-        hero.atk = s.atk;
-        hero.def = s.def;
+        for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
+        deriveStats(hero);
+        hero.hp = hero.maxHp;
+        hero.mp = hero.maxMp;
         hero.potions = diff().potions;
         log.clear();
         turnCount = 0;
@@ -1454,16 +1830,51 @@ struct Game {
         loadRoom(roomIdx + 1);
     }
 
+    int potionHeal() const { return 25 + hero.maxHp / 5; }
+
     void usePotionExploring() {
         if (hero.potions <= 0) { addLog("You have no potions left!"); audio.play(Sfx::Error); return; }
         if (hero.hp >= hero.maxHp) { addLog("You are already at full health."); audio.play(Sfx::Error); return; }
         --hero.potions;
         const int before = hero.hp;
-        hero.hp = std::min(hero.maxHp, hero.hp + 40);
+        hero.hp = std::min(hero.maxHp, hero.hp + potionHeal());
         addLog("You drink a potion (+" + std::to_string(hero.hp - before) + " HP).");
         floatText(hero.pos + sf::Vector2f(0, -25), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120));
         burst(hero.pos, 18, sf::Color(120, 255, 140), 20.f, 60.f, 1.5f, 3.f, 0.8f, -40.f, true);
         audio.play(Sfx::Heal);
+    }
+
+    // ----- character sheet / level up -----
+    void openCharacter(bool levelUp) {
+        charLevelUp = levelUp;
+        for (int& p : pending) p = 0;
+        hasTarget = false;
+        state = State::Character;
+        audio.play(levelUp ? Sfx::Pickup : Sfx::Click);
+    }
+
+    int pendingTotal() const { return pending[0] + pending[1] + pending[2] + pending[3]; }
+
+    void addPoint(int a, int d) {
+        if (d > 0 && pendingTotal() >= hero.statPoints) { audio.play(Sfx::Error); return; }
+        if (d < 0 && pending[a] <= 0) { audio.play(Sfx::Error); return; }
+        pending[a] += d;
+        audio.play(Sfx::Click, 60.f, 0.f);
+    }
+
+    void closeCharacter(bool apply) {
+        if (apply && pendingTotal() > 0) {
+            for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] += pending[i];
+            hero.statPoints -= pendingTotal();
+            recalcStats();
+            addLog("Attributes raised. You feel stronger.");
+            burst(hero.pos, 30, sf::Color(255, 220, 100), 30.f, 120.f, 1.5f, 3.f, 1.f, -40.f, true);
+            audio.play(Sfx::LevelUp, 60.f);
+        } else {
+            audio.play(Sfx::Click);
+        }
+        for (int& p : pending) p = 0;
+        state = State::Exploring;
     }
 
     // ----- exploration -----
@@ -1568,6 +1979,15 @@ struct Game {
         return {x, ENEMY_STAGE_POS.y};
     }
 
+    // Visual "alternate form" of a sprite: phased wraith, hardened golem, flying dragon, enraged queen.
+    bool altForm(const Enemy& e) const {
+        switch (e.kind) {
+            case EnemyKind::Wraith: return e.phaseTurns > 0;
+            case EnemyKind::Golem:  return e.shieldTurns > 0;
+            default:                return e.phase2;
+        }
+    }
+
     void startBattle(int idx) {
         battleIdx = idx;
         state = State::Battle;
@@ -1581,14 +2001,25 @@ struct Game {
         endTimer = -1.f;
         result = BattleResult::None;
         heroLunge = enemyLunge = heroFlash = enemyFlash = enemyDeath = 0.f;
-        hero.skillCd = 0;
+        hero.skillCd[0] = hero.skillCd[1] = 0;
         hero.defending = false;
+        hero.mp = hero.maxMp;                  // stamina / mana is refilled before every fight
+        // fresh fight: the enemy's temporary effects are gone
+        e.shieldTurns = e.phaseTurns = e.poisonTurns = e.burnTurns = e.weakTurns = 0;
+        e.stunned = e.frozen = false;
+        for (int& c : e.cd) c = st.boss ? 1 : randInt(0, 1);
+        e.intent = Intent::Attack;
+        if (!st.boss) chooseIntent(e);
         shownHeroHp = ghostHeroHp = static_cast<float>(hero.hp);
         shownEnemyHp = ghostEnemyHp = static_cast<float>(e.hp);
-        if (st.boss) {
+        if (e.kind == EnemyKind::Queen) {
             addLog("The Demon Queen rises from her throne!");
             audio.play(Sfx::Roar);
             shake = 10.f;
+        } else if (e.kind == EnemyKind::Dragon) {
+            addLog("The Red Dragon awakens, smoke curling from its jaws!");
+            audio.play(Sfx::Roar);
+            shake = 12.f;
         } else {
             addLog("A " + std::string(st.name) + " attacks!");
             audio.play(Sfx::Encounter, 70.f);
@@ -1604,20 +2035,39 @@ struct Game {
         return static_cast<int>(a);
     }
 
+    int heroSpellPower() const {
+        float a = static_cast<float>(hero.mag);
+        if (hero.weakTurns > 0) a *= 0.7f;
+        return static_cast<int>(a);
+    }
+
+    int heroDef() const { return hero.sunderTurns > 0 ? hero.def / 2 : hero.def; }
+
     int effDef(const Enemy& e) const { return e.def + (e.shieldTurns > 0 ? 8 : 0); }
 
-    // Rolls one hero hit against the current enemy and shows it.
-    int heroHit(float mult, float delay = 0.f, bool sound = true) {
+    // Chance that a physical attack misses this enemy (bats are evasive, a flying dragon is hard to reach).
+    int enemyEvasion(const Enemy& e) const {
+        return statsOf(e).dodge + (e.kind == EnemyKind::Dragon && e.phase2 ? 25 : 0);
+    }
+
+    // Rolls one hero hit against the current enemy and shows it. Returns damage (0 = missed).
+    int heroHit(float mult, float delay = 0.f, bool sound = true, bool magic = false) {
         Enemy& e = enemies[battleIdx];
-        const int critChance = hero.cls == ClassType::Archer ? 20 : 10;
-        const bool crit = chance(critChance);
-        float a = heroAttackPower() * mult;
-        if (crit) a *= 1.6f;
-        const int dmg = dmgTo(a, effDef(e));
-        e.hp -= dmg;
         const sf::Vector2f p = ENEMY_STAGE_POS + sf::Vector2f(0.f, -50.f);
+        if (!magic && chance(enemyEvasion(e))) {
+            floatText(p, "MISS", sf::Color(200, 200, 200), 20, delay);
+            if (sound) playLater(Sfx::Dodge, delay + 0.05f);
+            return 0;
+        }
+        const bool crit = chance(hero.crit);
+        float a = (magic ? heroSpellPower() : heroAttackPower()) * mult;
+        if (crit) a *= magic ? 1.5f : 1.6f;
+        if (!magic && e.phaseTurns > 0) a *= 0.4f;     // a phased wraith barely feels weapons
+        const int dmg = dmgTo(a, magic ? e.mr : effDef(e));
+        e.hp -= dmg;
+        const sf::Color col = magic ? sf::Color(170, 200, 255) : sf::Color::White;
         if (crit) floatText(p, "CRIT " + std::to_string(dmg) + "!", sf::Color(255, 220, 60), 26, delay);
-        else      floatText(p, std::to_string(dmg), sf::Color::White, 22, delay);
+        else      floatText(p, std::to_string(dmg), col, 22, delay);
         if (sound) playLater(crit ? Sfx::Crit : Sfx::Hit, delay + 0.08f);
         return dmg;
     }
@@ -1628,58 +2078,117 @@ struct Game {
         burst(ENEMY_STAGE_POS, 16, sf::Color(255, 240, 200), 80.f, 240.f, 1.5f, 3.5f, 0.45f, 300.f, true);
     }
 
-    bool useSpecial() {
+    void shoot(ProjKind k, float delay = 0.f, float dur = 0.25f) {
+        projectiles.push_back(Projectile{HERO_STAGE_POS + sf::Vector2f(30, -10),
+                                         ENEMY_STAGE_POS + sf::Vector2f(-10.f, randFloat(-20, 10)), 0.f, dur, delay, k});
+    }
+
+    void stunEnemy(Enemy& e, bool frozen) {
+        (frozen ? e.frozen : e.stunned) = true;
+        floatText(ENEMY_STAGE_POS + sf::Vector2f(0, -90), frozen ? "FROZEN" : "STUNNED",
+                  frozen ? sf::Color(150, 230, 255) : sf::Color(150, 200, 255), 18, 0.2f);
+        if (e.intent == Intent::Heavy) addLog("Its attack is interrupted!");
+    }
+
+    // Uses one of the two class skills. Returns false if nothing happened.
+    bool useSkill(int idx) {
         Enemy& e = enemies[battleIdx];
+        const std::string name = statsOf(e).name;
         switch (hero.cls) {
-            case ClassType::Swordsman: {
-                heroLunge = 0.35f;
-                const int d = heroHit(2.f);
-                onEnemyHitFx(10.f);
-                burst(ENEMY_STAGE_POS, 24, sf::Color(140, 190, 255), 100.f, 300.f, 2.f, 4.f, 0.5f, 0.f, true);
-                std::string msg = "POWER STRIKE! " + std::to_string(d) + " damage.";
-                if (e.hp > 0 && chance(35)) {
-                    e.stunned = true;
-                    e.charging = false;
-                    msg += " Stunned!";
-                    floatText(ENEMY_STAGE_POS + sf::Vector2f(0, -90), "STUNNED", sf::Color(150, 200, 255), 18, 0.2f);
+            case ClassType::Swordsman:
+                if (idx == 0) {
+                    heroLunge = 0.35f;
+                    const int d = heroHit(2.f);
+                    onEnemyHitFx(10.f);
+                    burst(ENEMY_STAGE_POS, 24, sf::Color(140, 190, 255), 100.f, 300.f, 2.f, 4.f, 0.5f, 0.f, true);
+                    std::string msg = d > 0 ? "POWER STRIKE! " + std::to_string(d) + " damage." : "Power Strike misses!";
+                    if (d > 0 && e.hp > 0 && chance(40)) { stunEnemy(e, false); msg += " Stunned!"; }
+                    addLog(msg);
+                    audio.play(Sfx::Swing);
+                } else {
+                    const int before = hero.hp;
+                    hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp / 4);
+                    hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                    addLog("RALLY! +" + std::to_string(hero.hp - before) + " HP, ailments cured.");
+                    floatText(HERO_STAGE_POS + sf::Vector2f(0, -70), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120), 22);
+                    burst(HERO_STAGE_POS, 34, sf::Color(255, 230, 140), 30.f, 120.f, 2.f, 4.f, 1.f, -80.f, true);
+                    audio.play(Sfx::Heal);
                 }
-                addLog(msg);
-                audio.play(Sfx::Swing);
                 return true;
-            }
-            case ClassType::Archer: {
-                int total = 0;
-                for (int i = 0; i < 3; ++i) {
-                    const float delay = 0.12f * i;
-                    projectiles.push_back(Projectile{HERO_STAGE_POS + sf::Vector2f(30, 0),
-                                                     ENEMY_STAGE_POS + sf::Vector2f(-10.f, randFloat(-20, 20)),
-                                                     0.f, 0.22f, delay, ProjKind::Arrow});
-                    total += heroHit(0.8f, delay + 0.22f);
-                    playLater(Sfx::Swing, delay);
+            case ClassType::Archer:
+                if (idx == 0) {
+                    int total = 0;
+                    for (int i = 0; i < 3; ++i) {
+                        const float delay = 0.12f * i;
+                        shoot(ProjKind::Arrow, delay, 0.22f);
+                        total += heroHit(0.8f, delay + 0.22f);
+                        playLater(Sfx::Swing, delay);
+                    }
+                    enemyFlash = 0.5f;
+                    shake = std::max(shake, 6.f);
+                    addLog("VOLLEY! Three arrows deal " + std::to_string(total) + " damage.");
+                } else {
+                    shoot(ProjKind::Venom, 0.f, 0.25f);
+                    playLater(Sfx::Swing, 0.f);
+                    const int d = heroHit(1.f, 0.25f);
+                    if (d > 0) {
+                        e.poisonTurns = 4;
+                        e.poisonDmg = 3 + hero.attr[DEX];
+                        addLog("VENOM ARROW! " + std::to_string(d) + " damage, the " + name + " is poisoned.");
+                        floatText(ENEMY_STAGE_POS + sf::Vector2f(0, -90), "POISONED", sf::Color(150, 255, 90), 16, 0.3f);
+                        playLater(Sfx::Bubble, 0.3f);
+                    } else {
+                        addLog("The venom arrow misses!");
+                    }
                 }
-                enemyFlash = 0.5f;
-                shake = std::max(shake, 6.f);
-                addLog("VOLLEY! Three arrows deal " + std::to_string(total) + " damage.");
                 return true;
-            }
-            case ClassType::Berserker: {
-                const int cost = std::max(1, hero.maxHp * 10 / 100);
-                if (hero.hp <= cost) {
-                    addLog("You are too weak to use Frenzy!");
-                    audio.play(Sfx::Error);
-                    return false;
+            case ClassType::Berserker:
+                if (idx == 0) {
+                    const int cost = std::max(1, hero.maxHp * 10 / 100);
+                    if (hero.hp <= cost) {
+                        addLog("You are too weak to use Frenzy!");
+                        audio.play(Sfx::Error);
+                        return false;
+                    }
+                    hero.hp -= cost;
+                    heroFlash = 0.15f;
+                    heroLunge = 0.35f;
+                    floatText(HERO_STAGE_POS + sf::Vector2f(0, -60), "-" + std::to_string(cost), sf::Color(255, 120, 100), 16);
+                    const int d = heroHit(2.5f);
+                    onEnemyHitFx(12.f);
+                    burst(ENEMY_STAGE_POS, 30, sf::Color(255, 80, 50), 100.f, 320.f, 2.f, 4.5f, 0.55f, 200.f, true);
+                    addLog("FRENZY! You bleed " + std::to_string(cost) + " and deal " + std::to_string(d) + ".");
+                    audio.play(Sfx::Roar, 60.f);
+                } else {
+                    e.weakTurns = 3;
+                    addLog("WAR CRY! The " + name + " cowers (-30% damage).");
+                    floatText(ENEMY_STAGE_POS + sf::Vector2f(0, -90), "WEAKENED", sf::Color(255, 170, 90), 18);
+                    burst(HERO_STAGE_POS, 30, sf::Color(255, 120, 60), 60.f, 200.f, 2.f, 4.f, 0.7f, 0.f, true);
+                    shake = std::max(shake, 8.f);
+                    audio.play(Sfx::Roar);
                 }
-                hero.hp -= cost;
-                heroFlash = 0.15f;
-                heroLunge = 0.35f;
-                floatText(HERO_STAGE_POS + sf::Vector2f(0, -60), "-" + std::to_string(cost), sf::Color(255, 120, 100), 16);
-                const int d = heroHit(2.5f);
-                onEnemyHitFx(12.f);
-                burst(ENEMY_STAGE_POS, 30, sf::Color(255, 80, 50), 100.f, 320.f, 2.f, 4.5f, 0.55f, 200.f, true);
-                addLog("FRENZY! You bleed " + std::to_string(cost) + " and deal " + std::to_string(d) + ".");
-                audio.play(Sfx::Roar, 60.f);
                 return true;
-            }
+            case ClassType::Mage:
+                if (idx == 0) {
+                    shoot(ProjKind::Fireball, 0.f, 0.3f);
+                    audio.play(Sfx::Fire);
+                    const int d = heroHit(2.f, 0.3f, true, true);
+                    e.burnTurns = 3;
+                    e.burnDmg = 3 + hero.mag / 5;
+                    enemyFlash = 0.5f;
+                    shake = std::max(shake, 8.f);
+                    addLog("FIREBALL! " + std::to_string(d) + " damage, the " + name + " is burning.");
+                    floatText(ENEMY_STAGE_POS + sf::Vector2f(0, -90), "BURNING", sf::Color(255, 150, 60), 16, 0.35f);
+                } else {
+                    shoot(ProjKind::Frost, 0.f, 0.25f);
+                    audio.play(Sfx::Frost);
+                    const int d = heroHit(1.3f, 0.25f, true, true);
+                    std::string msg = "FROST LANCE! " + std::to_string(d) + " damage.";
+                    if (e.hp > 0 && chance(45)) { stunEnemy(e, true); msg += " Frozen solid!"; }
+                    enemyFlash = 0.4f;
+                    addLog(msg);
+                }
+                return true;
         }
         return false;
     }
@@ -1691,34 +2200,60 @@ struct Game {
         bool acted = false;
 
         switch (choice) {
-            case 1: {
-                heroLunge = 0.35f;
-                const int d = heroHit(1.f);
-                onEnemyHitFx(5.f);
-                addLog("You hit the " + std::string(st.name) + " for " + std::to_string(d) + ".");
-                audio.play(Sfx::Swing, 60.f);
+            case 1:
+                if (hero.cls == ClassType::Mage) {
+                    shoot(ProjKind::Arcane, 0.f, 0.2f);
+                    audio.play(Sfx::Zap, 70.f);
+                    const int d = heroHit(0.8f, 0.2f, true, true);
+                    enemyFlash = 0.4f;
+                    addLog("Arcane Bolt hits the " + std::string(st.name) + " for " + std::to_string(d) + ".");
+                } else {
+                    heroLunge = 0.35f;
+                    const int d = heroHit(1.f);
+                    if (d > 0) {
+                        onEnemyHitFx(5.f);
+                        addLog("You hit the " + std::string(st.name) + " for " + std::to_string(d) + ".");
+                    } else {
+                        addLog("The " + std::string(st.name) + " evades your attack!");
+                    }
+                    audio.play(Sfx::Swing, 60.f);
+                }
                 acted = true;
                 break;
-            }
             case 2:
-                if (hero.skillCd > 0) {
-                    addLog(std::string(info().special) + " is recharging (" + std::to_string(hero.skillCd) +
-                           (hero.skillCd == 1 ? " turn)." : " turns)."));
+            case 3: {
+                const int idx = choice - 2;
+                const SkillDef& sk = info().skills[idx];
+                if (hero.skillCd[idx] > 0) {
+                    addLog(std::string(sk.name) + " is recharging (" + std::to_string(hero.skillCd[idx]) +
+                           (hero.skillCd[idx] == 1 ? " turn)." : " turns)."));
                     audio.play(Sfx::Error);
                     return;
                 }
-                acted = useSpecial();
-                if (acted) hero.skillCd = info().skillCd;
+                if (hero.mp < sk.cost) {
+                    addLog(std::string("Not enough ") + resName() + " for " + sk.name + ". Defend to recover.");
+                    audio.play(Sfx::Error);
+                    return;
+                }
+                acted = useSkill(idx);
+                if (acted) {
+                    hero.skillCd[idx] = sk.cooldown;
+                    hero.mp -= sk.cost;
+                }
                 break;
-            case 3:
+            }
+            case 4: {
                 hero.defending = true;
-                addLog("You raise your guard.");
+                const int gain = std::min(hero.maxMp - hero.mp, 8);
+                hero.mp += gain;
+                addLog("You raise your guard" + (gain > 0 ? " and catch your breath (+" + std::to_string(gain) + " " + resName() + ")." : "."));
                 floatText(HERO_STAGE_POS + sf::Vector2f(0, -70), "GUARD", sf::Color(150, 200, 255), 18);
                 burst(HERO_STAGE_POS, 14, sf::Color(150, 200, 255), 40.f, 90.f, 2.f, 3.f, 0.6f, 0.f, true);
                 audio.play(Sfx::Shield);
                 acted = true;
                 break;
-            case 4:
+            }
+            case 5:
                 if (hero.potions <= 0) {
                     addLog("You have no potions left!");
                     audio.play(Sfx::Error);
@@ -1731,7 +2266,7 @@ struct Game {
                 } else {
                     --hero.potions;
                     const int before = hero.hp;
-                    hero.hp = std::min(hero.maxHp, hero.hp + 40);
+                    hero.hp = std::min(hero.maxHp, hero.hp + potionHeal());
                     addLog("You drink a potion (+" + std::to_string(hero.hp - before) + " HP).");
                     floatText(HERO_STAGE_POS + sf::Vector2f(0, -70), "+" + std::to_string(hero.hp - before),
                               sf::Color(110, 255, 120), 22);
@@ -1740,13 +2275,13 @@ struct Game {
                     acted = true;
                 }
                 break;
-            case 5:
+            case 6:
                 if (st.boss) {
-                    addLog("There is no escape from the Demon Queen!");
+                    addLog(std::string("There is no escape from the ") + st.name + "!");
                     audio.play(Sfx::Error);
                     return;
                 }
-                if (chance(55)) {
+                if (chance(fleeChance())) {
                     addLog("You escaped!");
                     audio.play(Sfx::Flee);
                     result = BattleResult::Fled;
@@ -1770,10 +2305,12 @@ struct Game {
         enemyDelay = ENEMY_TURN_DELAY + (hero.cls == ClassType::Archer && choice == 2 ? 0.35f : 0.f);
     }
 
+    int fleeChance() const { return std::min(85, 40 + 2 * hero.attr[DEX]); }
+
     // Returns false if the attack was dodged.
     bool damageHero(int dmg, bool canDodge = true) {
         const sf::Vector2f p = HERO_STAGE_POS + sf::Vector2f(0.f, -60.f);
-        if (canDodge && hero.cls == ClassType::Archer && chance(20)) {
+        if (canDodge && chance(hero.dodge)) {
             addLog("You dodge the attack!");
             floatText(p, "DODGE", sf::Color(180, 255, 180), 20);
             audio.play(Sfx::Dodge);
@@ -1794,164 +2331,334 @@ struct Game {
         return true;
     }
 
+    // Damage an enemy attack would do before random spread, dodge and blocking.
+    int enemyRawDamage(const Enemy& e, float mult, bool magic) const {
+        const float a = e.atk * mult * (e.weakTurns > 0 ? 0.7f : 1.f);
+        return std::max(1, static_cast<int>(std::max(a * 0.25f, a - (magic ? hero.mr : heroDef()))));
+    }
+
+    int enemyDamage(const Enemy& e, float mult, bool magic) const {
+        return std::max(1, enemyRawDamage(e, mult, magic) + randInt(-2, 2));
+    }
+
+    float heavyMult(const Enemy& e) const {
+        switch (e.kind) {
+            case EnemyKind::Skeleton: return 1.9f;
+            case EnemyKind::Ogre:     return 2.5f;
+            case EnemyKind::Golem:    return 2.3f;
+            case EnemyKind::Dragon:   return e.phase2 ? 2.6f : 2.3f;
+            default:                  return 2.2f;
+        }
+    }
+    bool heavyMagic(const Enemy& e) const { return e.kind == EnemyKind::Dragon || e.kind == EnemyKind::Queen; }
+
+    const char* heavyName(const Enemy& e) const {
+        switch (e.kind) {
+            case EnemyKind::Skeleton: return "Bone Crusher";
+            case EnemyKind::Ogre:     return "Club Smash";
+            case EnemyKind::Golem:    return "Quake";
+            case EnemyKind::Dragon:   return "Fire Breath";
+            default:                  return "Dark Hellfire";
+        }
+    }
+
+    // Picks what the enemy does next turn. The choice is shown to the player so they can react.
+    void chooseIntent(Enemy& e) {
+        const bool lowHp = e.hp < e.maxHp * 6 / 10;
+        auto ready = [&](int i, int pct) { return e.cd[i] == 0 && chance(pct); };
+        Intent in = Intent::Attack;
+        switch (e.kind) {
+            case EnemyKind::Slime:
+                if (lowHp && ready(0, 70))                         in = Intent::Heal;
+                else if (hero.sunderTurns == 0 && ready(1, 40))    in = Intent::Sunder;
+                break;
+            case EnemyKind::Bat:
+                if (e.hp < e.maxHp * 7 / 10 && ready(1, 60))       in = Intent::Drain;
+                else if (ready(0, 50))                             in = Intent::Flurry;
+                break;
+            case EnemyKind::Skeleton:
+                if (e.shieldTurns == 0 && ready(0, 55))            in = Intent::Shield;
+                else if (ready(1, 40))                             in = Intent::Heavy;
+                break;
+            case EnemyKind::Lizard:
+                if (hero.poisonTurns == 0 && ready(0, 65))         in = Intent::Poison;
+                else if (ready(1, 35))                             in = Intent::Flurry;
+                break;
+            case EnemyKind::Shaman:
+                if (lowHp && ready(0, 75))                         in = Intent::Heal;
+                else if (hero.weakTurns == 0 && ready(1, 60))      in = Intent::Curse;
+                break;
+            case EnemyKind::Wraith:
+                if (e.phaseTurns == 0 && ready(0, 55))             in = Intent::Phase;
+                else if (ready(1, 55))                             in = Intent::Drain;
+                break;
+            case EnemyKind::Ogre:
+                if (ready(0, 60))                                  in = Intent::Heavy;
+                break;
+            case EnemyKind::Golem:
+                if (e.shieldTurns == 0 && ready(0, 50))            in = Intent::Shield;
+                else if (ready(1, 55))                             in = Intent::Heavy;
+                break;
+            case EnemyKind::Dragon:
+                if (!e.phase2 && e.hp <= e.maxHp / 2)              in = Intent::Fly;
+                else if (ready(0, 60))                             in = Intent::Heavy;
+                else if (hero.sunderTurns == 0 && ready(1, 55))    in = Intent::Sunder;
+                break;
+            case EnemyKind::Demon:
+                if (ready(0, 60))                                  in = Intent::Fire;
+                else if (e.hp > e.maxHp / 2 && ready(1, 35))       in = Intent::Pact;
+                break;
+            case EnemyKind::Queen:
+                if (!e.phase2 && e.hp <= e.maxHp / 2)              in = Intent::Fly;
+                else if (ready(0, 55))                             in = Intent::Heavy;
+                else if (!e.phase2 && hero.weakTurns == 0 && ready(1, 50)) in = Intent::Curse;
+                else if (e.phase2 && ready(1, 60))                 in = Intent::Drain;
+                break;
+        }
+        e.intent = in;
+        if (in == Intent::Heavy) {
+            switch (e.kind) {
+                case EnemyKind::Ogre:     addLog("The Ogre raises its club high... (Defend!)"); break;
+                case EnemyKind::Golem:    addLog("The Golem lifts both fists... (Defend!)"); break;
+                case EnemyKind::Skeleton: addLog("The Skeleton winds up a heavy blow..."); break;
+                case EnemyKind::Dragon:   addLog("The Dragon draws a deep breath... (Defend!)"); break;
+                default:                  addLog("The Queen gathers dark fire... (Defend!)"); break;
+            }
+            audio.play(Sfx::Charge);
+        }
+    }
+
+    // Short text shown on the enemy plate describing its next move.
+    std::string intentText(const Enemy& e, sf::Color& col) const {
+        const bool mag = statsOf(e).magicBasic;
+        const std::string hit = " ~" + std::to_string(enemyRawDamage(e, 1.f, mag));
+        col = sf::Color(255, 200, 160);
+        switch (e.intent) {
+            case Intent::Attack: return std::string(mag ? "Magic attack" : "Attack") + hit;
+            case Intent::Heavy:
+                col = sf::Color(255, 90, 70);
+                return std::string(heavyName(e)) + " ~" + std::to_string(enemyRawDamage(e, heavyMult(e), heavyMagic(e))) + "  DEFEND!";
+            case Intent::Heal:   col = sf::Color(120, 255, 140); return e.kind == EnemyKind::Slime ? "Regenerate" : "Mend wounds";
+            case Intent::Shield: col = sf::Color(230, 225, 200); return e.kind == EnemyKind::Golem ? "Harden (+8 DEF)" : "Bone Shield (+8 DEF)";
+            case Intent::Poison: col = sf::Color(150, 255, 90);  return "Venom Bite" + std::string(" ~") + std::to_string(enemyRawDamage(e, 0.8f, false)) + " +poison";
+            case Intent::Fire:   col = sf::Color(255, 150, 60);  return "Hellfire ~" + std::to_string(enemyRawDamage(e, 1.3f, true)) + " +burn";
+            case Intent::Curse:  col = sf::Color(200, 130, 255); return "Hex: weaken you";
+            case Intent::Drain:  col = sf::Color(255, 90, 120);
+                return "Life Drain ~" + std::to_string(enemyRawDamage(e, e.kind == EnemyKind::Bat ? 0.9f : 1.f, e.kind != EnemyKind::Bat));
+            case Intent::Phase:  col = sf::Color(150, 210, 255); return "Phase out (weapons -60%)";
+            case Intent::Flurry: return "Flurry 3x ~" + std::to_string(enemyRawDamage(e, 0.5f, false));
+            case Intent::Sunder: col = sf::Color(255, 180, 90);
+                return std::string(e.kind == EnemyKind::Slime ? "Acid" : "Tail Sweep") + " ~" +
+                       std::to_string(enemyRawDamage(e, e.kind == EnemyKind::Slime ? 0.7f : 1.2f, false)) + " -DEF";
+            case Intent::Pact:   col = sf::Color(255, 80, 80);   return "Dark Pact (+ATK)";
+            case Intent::Fly:    col = sf::Color(255, 80, 80);   return e.kind == EnemyKind::Dragon ? "Take flight!" : "ASCEND!";
+        }
+        return "";
+    }
+
     void enemyBasicAttack(Enemy& e, float mult = 1.f) {
         enemyLunge = 0.35f;
-        const int d = dmgTo(e.atk * mult, hero.def);
-        if (damageHero(d))
-            addLog("The " + std::string(statsOf(e).name) + " attacks you!");
+        const bool mag = statsOf(e).magicBasic;
+        if (mag) projectiles.push_back(Projectile{ENEMY_STAGE_POS, HERO_STAGE_POS, 0.f, 0.25f, 0.f,
+                                                  e.kind == EnemyKind::Wraith ? ProjKind::Frost : ProjKind::DarkOrb});
+        if (damageHero(enemyDamage(e, mult, mag), !mag))
+            addLog("The " + std::string(statsOf(e).name) + (mag ? " blasts you with magic!" : " attacks you!"));
+    }
+
+    void healEnemy(Enemy& e, int amount) {
+        const int before = e.hp;
+        e.hp = std::min(e.maxHp, e.hp + amount);
+        floatText(ENEMY_STAGE_POS + sf::Vector2f(0.f, -95.f), "+" + std::to_string(e.hp - before), sf::Color(110, 255, 120), 22, 0.3f);
     }
 
     void enemyAct(Enemy& e) {
         const EnemyStats& st = statsOf(e);
         const std::string name = st.name;
         const sf::Vector2f overEnemy = ENEMY_STAGE_POS + sf::Vector2f(0.f, -95.f);
-        if (e.abilityCd > 0) --e.abilityCd;
-        if (e.abilityCd2 > 0) --e.abilityCd2;
+        const sf::Vector2f overHero = HERO_STAGE_POS + sf::Vector2f(0, -90);
 
-        // A charged attack from last turn lands now.
-        if (e.charging) {
-            e.charging = false;
-            if (e.kind == EnemyKind::Ogre) {
+        switch (e.intent) {
+            case Intent::Attack:
+                enemyBasicAttack(e);
+                break;
+            case Intent::Heavy: {
                 enemyLunge = 0.35f;
-                addLog("The Ogre SMASHES you with its club!");
-                audio.play(Sfx::Smash);
-                shake = 16.f;
-                damageHero(dmgTo(e.atk * 2.5f, hero.def));
-                burst(HERO_STAGE_POS + sf::Vector2f(0, 50), 30, sf::Color(150, 120, 90), 80.f, 250.f, 2.f, 5.f, 0.7f, 400.f);
-                e.abilityCd = 4;
-            } else {
-                addLog("DARK HELLFIRE engulfs you!");
-                projectiles.push_back(Projectile{ENEMY_STAGE_POS, HERO_STAGE_POS, 0.f, 0.3f, 0.f, ProjKind::DarkOrb});
-                audio.play(Sfx::Fire);
-                shake = 14.f;
-                if (damageHero(dmgTo(e.atk * 2.2f, hero.def))) {
-                    hero.burnTurns = 3;
-                    hero.burnDmg = 6;
-                }
-                e.abilityCd = e.phase2 ? 3 : 4;
-            }
-            return;
-        }
-
-        const bool ready = e.abilityCd == 0;
-        switch (e.kind) {
-            case EnemyKind::Slime:
-                if (ready && e.hp < e.maxHp * 6 / 10 && chance(70)) {
-                    const int heal = e.maxHp * 35 / 100;
-                    e.hp = std::min(e.maxHp, e.hp + heal);
-                    addLog("The Slime oozes and regenerates " + std::to_string(heal) + " HP!");
-                    floatText(overEnemy, "+" + std::to_string(heal), sf::Color(110, 255, 120), 22);
-                    burst(ENEMY_STAGE_POS, 24, sf::Color(120, 255, 120), 20.f, 80.f, 2.f, 4.f, 0.9f, -80.f, true);
-                    audio.play(Sfx::Bubble);
-                    e.abilityCd = 4;
-                    return;
-                }
-                break;
-            case EnemyKind::Skeleton:
-                if (ready && e.shieldTurns == 0 && chance(55)) {
-                    e.shieldTurns = 3;
-                    addLog("The Skeleton raises a Bone Shield! (+8 DEF)");
-                    floatText(overEnemy, "BONE SHIELD", sf::Color(230, 225, 200), 18);
-                    audio.play(Sfx::Shield);
-                    e.abilityCd = 5;
-                    return;
-                }
-                break;
-            case EnemyKind::Lizard:
-                if (ready && hero.poisonTurns == 0 && chance(65)) {
-                    enemyLunge = 0.35f;
-                    addLog("Venom Bite!");
-                    if (damageHero(dmgTo(e.atk * 0.8f, hero.def))) {
-                        hero.poisonTurns = 3;
-                        hero.poisonDmg = 3 + roomIdx;
-                        addLog("You are poisoned!");
-                        floatText(HERO_STAGE_POS + sf::Vector2f(0, -90), "POISONED", sf::Color(150, 255, 90), 16);
-                        audio.play(Sfx::Bubble, 60.f);
-                    }
-                    e.abilityCd = 4;
-                    return;
-                }
-                break;
-            case EnemyKind::Ogre:
-                if (ready && chance(60)) {
-                    e.charging = true;
-                    addLog("The Ogre raises its club high... (Defend!)");
-                    audio.play(Sfx::Charge);
-                    return;
-                }
-                break;
-            case EnemyKind::Demon:
-                if (ready && chance(60)) {
-                    addLog("Hellfire Bolt! It burns through your armor.");
-                    projectiles.push_back(Projectile{ENEMY_STAGE_POS, HERO_STAGE_POS, 0.f, 0.3f, 0.f, ProjKind::Fireball});
+                const bool mag = heavyMagic(e);
+                addLog(std::string(heavyName(e)) + "!");
+                if (mag) {
+                    projectiles.push_back(Projectile{ENEMY_STAGE_POS, HERO_STAGE_POS, 0.f, 0.3f, 0.f,
+                                                     e.kind == EnemyKind::Dragon ? ProjKind::Fireball : ProjKind::DarkOrb});
                     audio.play(Sfx::Fire);
-                    const int d = std::max(1, static_cast<int>(e.atk * 1.1f) - hero.def / 2 + randInt(-2, 2));
-                    if (damageHero(d)) {
-                        hero.burnTurns = 2;
-                        hero.burnDmg = 5;
-                        floatText(HERO_STAGE_POS + sf::Vector2f(0, -90), "BURNING", sf::Color(255, 150, 60), 16);
-                    }
-                    e.abilityCd = 4;
-                    return;
+                } else {
+                    audio.play(Sfx::Smash);
+                    burst(HERO_STAGE_POS + sf::Vector2f(0, 50), 30, sf::Color(150, 120, 90), 80.f, 250.f, 2.f, 5.f, 0.7f, 400.f);
                 }
+                shake = 16.f;
+                if (damageHero(enemyDamage(e, heavyMult(e), mag), e.kind != EnemyKind::Golem) && mag) {
+                    hero.burnTurns = 3;
+                    hero.burnDmg = e.kind == EnemyKind::Dragon ? 7 : 6;
+                    floatText(overHero, "BURNING", sf::Color(255, 150, 60), 16);
+                }
+                e.cd[0] = e.kind == EnemyKind::Golem || e.kind == EnemyKind::Skeleton ? 0 : (e.phase2 ? 3 : 4);
+                if (e.kind == EnemyKind::Golem || e.kind == EnemyKind::Skeleton) e.cd[1] = 4;
                 break;
-            case EnemyKind::Queen:
-                if (!e.phase2 && e.hp <= e.maxHp / 2) {
-                    e.phase2 = true;
-                    e.atk = e.atk * 5 / 4;
-                    e.abilityCd = 1;
+            }
+            case Intent::Heal: {
+                const int heal = e.maxHp * (e.kind == EnemyKind::Slime ? 30 : 25) / 100;
+                healEnemy(e, heal);
+                addLog("The " + name + (e.kind == EnemyKind::Slime ? " oozes and regenerates!" : " chants and mends its wounds!"));
+                burst(ENEMY_STAGE_POS, 24, sf::Color(120, 255, 120), 20.f, 80.f, 2.f, 4.f, 0.9f, -80.f, true);
+                audio.play(Sfx::Bubble);
+                e.cd[0] = 4;
+                break;
+            }
+            case Intent::Shield:
+                e.shieldTurns = 3;
+                addLog(e.kind == EnemyKind::Golem ? "The Golem's stone skin hardens! (+8 DEF)" : "The Skeleton raises a Bone Shield! (+8 DEF)");
+                floatText(overEnemy, e.kind == EnemyKind::Golem ? "HARDEN" : "BONE SHIELD", sf::Color(230, 225, 200), 18);
+                audio.play(Sfx::Shield);
+                e.cd[0] = 5;
+                break;
+            case Intent::Poison:
+                enemyLunge = 0.35f;
+                addLog("Venom Bite!");
+                if (damageHero(enemyDamage(e, 0.8f, false))) {
+                    hero.poisonTurns = 3;
+                    hero.poisonDmg = 3 + roomIdx;
+                    addLog("You are poisoned!");
+                    floatText(overHero, "POISONED", sf::Color(150, 255, 90), 16);
+                    audio.play(Sfx::Bubble, 60.f);
+                }
+                e.cd[0] = 4;
+                break;
+            case Intent::Fire:
+                addLog("Hellfire Bolt!");
+                projectiles.push_back(Projectile{ENEMY_STAGE_POS, HERO_STAGE_POS, 0.f, 0.3f, 0.f, ProjKind::Fireball});
+                audio.play(Sfx::Fire);
+                if (damageHero(enemyDamage(e, 1.3f, true))) {
+                    hero.burnTurns = 2;
+                    hero.burnDmg = 6;
+                    floatText(overHero, "BURNING", sf::Color(255, 150, 60), 16);
+                }
+                e.cd[0] = 4;
+                break;
+            case Intent::Curse:
+                hero.weakTurns = 3;
+                addLog(e.kind == EnemyKind::Queen ? "Curse of Weakness! Your power drops." : "The Shaman hexes you! Your power drops.");
+                floatText(overHero, "WEAKENED", sf::Color(200, 130, 255), 16);
+                burst(HERO_STAGE_POS, 26, sf::Color(170, 80, 255), 30.f, 120.f, 2.f, 4.f, 0.9f, -60.f, true);
+                audio.play(Sfx::Bubble);
+                e.cd[1] = 6;
+                break;
+            case Intent::Drain: {
+                const bool bat = e.kind == EnemyKind::Bat;
+                addLog(bat ? "The Bat sinks its fangs in and drinks!" : "Life Drain! The " + name + " feeds on your life.");
+                projectiles.push_back(Projectile{HERO_STAGE_POS, ENEMY_STAGE_POS, 0.f, 0.4f, 0.1f, ProjKind::Drain});
+                audio.play(bat ? Sfx::Screech : Sfx::Charge, 50.f);
+                enemyLunge = bat ? 0.35f : 0.f;
+                const int d = enemyDamage(e, bat ? 0.9f : 1.f, !bat);
+                const int hpBefore = hero.hp;
+                if (damageHero(d, bat)) healEnemy(e, hpBefore - hero.hp);
+                e.cd[1] = e.kind == EnemyKind::Queen ? 3 : 4;
+                break;
+            }
+            case Intent::Phase:
+                e.phaseTurns = 3;
+                addLog("The Wraith fades out of this world! (weapons -60%)");
+                floatText(overEnemy, "PHASED", sf::Color(150, 210, 255), 18);
+                burst(ENEMY_STAGE_POS, 30, sf::Color(150, 210, 255), 30.f, 120.f, 2.f, 4.f, 0.8f, -40.f, true);
+                audio.play(Sfx::Frost, 60.f);
+                e.cd[0] = 5;
+                break;
+            case Intent::Flurry: {
+                enemyLunge = 0.35f;
+                addLog(e.kind == EnemyKind::Bat ? "The Bat attacks in a frenzy!" : "The Lizard claws three times!");
+                audio.play(e.kind == EnemyKind::Bat ? Sfx::Flap : Sfx::Swing);
+                for (int i = 0; i < 3; ++i) damageHero(enemyDamage(e, 0.5f, false));
+                (e.kind == EnemyKind::Bat ? e.cd[0] : e.cd[1]) = 3;
+                break;
+            }
+            case Intent::Sunder: {
+                enemyLunge = 0.35f;
+                const bool slime = e.kind == EnemyKind::Slime;
+                addLog(slime ? "The Slime spits acid on your armor!" : "Tail Sweep! Your armor cracks.");
+                audio.play(slime ? Sfx::Bubble : Sfx::Smash);
+                if (damageHero(enemyDamage(e, slime ? 0.7f : 1.2f, false))) {
+                    hero.sunderTurns = 3;
+                    floatText(overHero, "ARMOR BROKEN", sf::Color(255, 180, 90), 16);
+                }
+                e.cd[1] = 4;
+                break;
+            }
+            case Intent::Pact: {
+                const int cost = e.maxHp / 10;
+                e.hp = std::max(1, e.hp - cost);
+                e.atk += 4;
+                addLog("The Demon makes a Dark Pact: it bleeds, but grows stronger!");
+                floatText(overEnemy, "ATK UP", sf::Color(255, 80, 80), 20);
+                burst(ENEMY_STAGE_POS, 40, sf::Color(255, 40, 40), 40.f, 160.f, 2.f, 4.f, 0.9f, -60.f, true);
+                audio.play(Sfx::Roar, 60.f);
+                e.cd[1] = 6;
+                break;
+            }
+            case Intent::Fly:
+                e.phase2 = true;
+                e.atk = e.atk * 5 / 4;
+                e.cd[0] = 1;
+                if (e.kind == EnemyKind::Dragon) {
+                    addLog("The Dragon takes to the air! Weapons will often miss.");
+                    floatText(overEnemy, "AIRBORNE", sf::Color(255, 120, 60), 26);
+                    audio.play(Sfx::Flap);
+                } else {
                     addLog("The Demon Queen ASCENDS! Her power surges!");
                     floatText(overEnemy, "ENRAGED", sf::Color(255, 70, 60), 26);
-                    burst(ENEMY_STAGE_POS, 70, sf::Color(255, 60, 60), 80.f, 380.f, 2.f, 5.f, 1.f, 0.f, true);
-                    audio.play(Sfx::Roar);
-                    shake = 18.f;
-                    flashWhite = 0.6f;
-                    return;
                 }
-                if (ready && chance(55)) {
-                    e.charging = true;
-                    addLog("The Queen gathers dark fire... (Defend!)");
-                    audio.play(Sfx::Charge);
-                    return;
-                }
-                if (!e.phase2 && e.abilityCd2 == 0 && hero.weakTurns == 0 && chance(50)) {
-                    hero.weakTurns = 3;
-                    addLog("Curse of Weakness! Your ATK drops.");
-                    floatText(HERO_STAGE_POS + sf::Vector2f(0, -90), "WEAKENED", sf::Color(200, 130, 255), 16);
-                    burst(HERO_STAGE_POS, 26, sf::Color(170, 80, 255), 30.f, 120.f, 2.f, 4.f, 0.9f, -60.f, true);
-                    audio.play(Sfx::Bubble);
-                    e.abilityCd2 = 6;
-                    return;
-                }
-                if (e.phase2 && e.abilityCd2 == 0 && chance(60)) {
-                    addLog("Soul Drain! The Queen feeds on your life.");
-                    projectiles.push_back(Projectile{HERO_STAGE_POS, ENEMY_STAGE_POS, 0.f, 0.4f, 0.1f, ProjKind::Drain});
-                    audio.play(Sfx::Charge, 50.f);
-                    const int d = dmgTo(static_cast<float>(e.atk), hero.def);
-                    if (damageHero(d, false)) {
-                        e.hp = std::min(e.maxHp, e.hp + d);
-                        floatText(overEnemy, "+" + std::to_string(d), sf::Color(110, 255, 120), 20, 0.4f);
-                    }
-                    e.abilityCd2 = 3;
-                    return;
-                }
+                burst(ENEMY_STAGE_POS, 70, sf::Color(255, 60, 60), 80.f, 380.f, 2.f, 5.f, 1.f, 0.f, true);
+                audio.play(Sfx::Roar);
+                shake = 18.f;
+                flashWhite = 0.6f;
                 break;
         }
-        enemyBasicAttack(e);
+    }
+
+    // Damage over time on the enemy. Returns true if it killed the enemy.
+    bool tickEnemyStatus(Enemy& e) {
+        const sf::Vector2f p = ENEMY_STAGE_POS + sf::Vector2f(-30.f, -40.f);
+        if (e.poisonTurns > 0) {
+            e.hp -= e.poisonDmg;
+            --e.poisonTurns;
+            floatText(p, "-" + std::to_string(e.poisonDmg), sf::Color(150, 255, 90), 18, 0.35f);
+            burst(ENEMY_STAGE_POS, 10, sf::Color(130, 230, 80), 20.f, 60.f, 2.f, 3.f, 0.8f, -60.f);
+        }
+        if (e.burnTurns > 0) {
+            e.hp -= e.burnDmg;
+            --e.burnTurns;
+            floatText(p + sf::Vector2f(0, 20), "-" + std::to_string(e.burnDmg), sf::Color(255, 150, 60), 18, 0.5f);
+            burst(ENEMY_STAGE_POS, 12, sf::Color(255, 140, 40), 20.f, 70.f, 2.f, 3.5f, 0.7f, -120.f, true);
+        }
+        if (e.weakTurns > 0) --e.weakTurns;
+        if (e.shieldTurns > 0) --e.shieldTurns;
+        if (e.phaseTurns > 0) --e.phaseTurns;
+        return e.hp <= 0;
     }
 
     void enemyTurn() {
         Enemy& e = enemies[battleIdx];
         ++e.turn;
-        if (e.stunned) {
-            e.stunned = false;
-            addLog("The " + std::string(statsOf(e).name) + " is stunned and can't act!");
+        if (e.stunned || e.frozen) {
+            addLog("The " + std::string(statsOf(e).name) + (e.frozen ? " is frozen and can't act!" : " is stunned and can't act!"));
             floatText(ENEMY_STAGE_POS + sf::Vector2f(0, -95), "...", sf::Color(150, 200, 255), 22);
+            e.stunned = e.frozen = false;
         } else {
             enemyAct(e);
         }
 
-        // end of round: damage over time and status timers
+        // end of round: damage over time, status timers, resource regen
+        if (tickEnemyStatus(e) && hero.hp > 0) {
+            addLog("The " + std::string(statsOf(e).name) + " succumbs to its wounds!");
+            winBattle();
+            return;
+        }
         const sf::Vector2f p = HERO_STAGE_POS + sf::Vector2f(30.f, -40.f);
         if (hero.poisonTurns > 0 && hero.hp > 0) {
             hero.hp -= hero.poisonDmg;
@@ -1968,8 +2675,9 @@ struct Game {
             addLog("You burn for " + std::to_string(hero.burnDmg) + " damage.");
         }
         if (hero.weakTurns > 0) --hero.weakTurns;
-        if (e.shieldTurns > 0) --e.shieldTurns;
-        if (hero.skillCd > 0) --hero.skillCd;
+        if (hero.sunderTurns > 0) --hero.sunderTurns;
+        for (int& c : hero.skillCd) if (c > 0) --c;
+        hero.mp = std::min(hero.maxMp, hero.mp + (info().usesMana ? 6 : 3));
         hero.defending = false;
 
         if (hero.hp <= 0) {
@@ -1978,67 +2686,81 @@ struct Game {
             endTimer = 1.4f;
             addLog("You collapse...");
             burst(HERO_STAGE_POS, 40, sf::Color(200, 30, 30), 40.f, 200.f, 2.f, 4.f, 1.f, 200.f);
+            return;
         }
+        for (int& c : e.cd) if (c > 0) --c;
+        chooseIntent(e);
     }
 
     void winBattle() {
         Enemy& e = enemies[battleIdx];
+        const EnemyStats& st = statsOf(e);
         e.hp = 0;
         result = BattleResult::Won;
-        endTimer = statsOf(e).boss ? 2.f : 1.1f;
+        endTimer = st.boss ? 2.f : 1.1f;
+        enemyDelay = -1.f;
         enemyDeath = 0.001f;
-        addLog("You defeated the " + std::string(statsOf(e).name) + "!");
+        addLog("You defeated the " + std::string(st.name) + "!");
         playLater(Sfx::EnemyDie, 0.15f);
-        const sf::Color c = e.kind == EnemyKind::Slime ? sf::Color(110, 220, 90)
-                          : e.kind == EnemyKind::Skeleton ? sf::Color(230, 225, 200)
-                          : e.kind == EnemyKind::Queen ? sf::Color(200, 90, 255)
-                          : sf::Color(255, 120, 60);
-        burst(ENEMY_STAGE_POS, statsOf(e).boss ? 120 : 50, c, 60.f, 320.f, 2.f, 5.f, 1.1f, 150.f, true);
-        if (statsOf(e).boss) shake = 20.f;
+        burst(ENEMY_STAGE_POS, st.boss ? 120 : 50, st.deathColor, 60.f, 320.f, 2.f, 5.f, 1.1f, 150.f, true);
+        if (st.boss) shake = 20.f;
     }
 
-    void gainXp(int amount) {
+    // Returns true if the hero gained at least one level.
+    bool gainXp(int amount) {
         hero.xp += amount;
+        bool leveled = false;
         while (hero.xp >= hero.xpNext) {
             hero.xp -= hero.xpNext;
             ++hero.level;
             hero.xpNext = 20 + 15 * (hero.level - 1);
-            hero.maxHp += 10;
-            hero.atk += 2;
-            hero.def += 1;
+            hero.statPoints += POINTS_PER_LEVEL;
+            recalcStats();
             hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * 3 / 10);
-            addLog("LEVEL UP! Lv " + std::to_string(hero.level) + "  (+10 HP, +2 ATK, +1 DEF)");
+            addLog("LEVEL UP! Lv " + std::to_string(hero.level) + "  (+" + std::to_string(POINTS_PER_LEVEL) +
+                   " attribute points, +5 HP)");
             floatText(hero.pos + sf::Vector2f(0, -45), "LEVEL UP!", sf::Color(255, 215, 80), 24, 0.3f);
             burst(hero.pos, 50, sf::Color(255, 220, 100), 40.f, 180.f, 1.5f, 3.5f, 1.2f, -40.f, true);
             playLater(Sfx::LevelUp, 0.3f);
+            leveled = true;
         }
+        return leveled;
     }
 
     void rollLoot() {
         const int roll = randInt(1, 100);
         const sf::Vector2f p = hero.pos + sf::Vector2f(0, -30);
+        const bool mage = hero.cls == ClassType::Mage;
         std::string what;
         sf::Color col(255, 255, 255);
-        if (roll <= 22) {
+        if (roll <= 14) {
             ++hero.potions;
             what = "a Potion";
             col = sf::Color(255, 110, 130);
-        } else if (roll <= 34) {
-            hero.atk += 1;
-            what = "a Whetstone (+1 ATK)";
+        } else if (roll <= 26) {
+            if (mage) { hero.bonusMag += 2; what = "an Arcane Tome (+2 Magic)"; }
+            else      { hero.bonusAtk += 2; what = "a Whetstone (+2 Attack)"; }
             col = sf::Color(255, 190, 110);
-        } else if (roll <= 46) {
-            hero.def += 1;
+        } else if (roll <= 36) {
+            hero.bonusDef += 1;
             what = "an Iron Buckle (+1 DEF)";
             col = sf::Color(150, 200, 255);
-        } else if (roll <= 54) {
-            hero.maxHp += 8;
-            hero.hp += 8;
-            what = "a Heart Gem (+8 Max HP)";
+        } else if (roll <= 44) {
+            hero.bonusHp += 10;
+            what = "a Heart Gem (+10 Max HP)";
             col = sf::Color(255, 90, 120);
+        } else if (roll <= 51) {
+            hero.bonusMr += 2;
+            what = "a Rune Charm (+2 Magic Res)";
+            col = sf::Color(190, 150, 255);
+        } else if (roll <= 57) {
+            hero.bonusMp += 6;
+            what = mage ? "a Mana Crystal (+6 Max MP)" : "a Stamina Tonic (+6 Max SP)";
+            col = sf::Color(120, 200, 255);
         } else {
             return;
         }
+        recalcStats();
         addLog("It dropped " + what + "!");
         floatText(p, "+" + what.substr(what.find(' ') + 1), col, 16, 0.9f);
         playLater(Sfx::Pickup, 0.9f);
@@ -2047,15 +2769,16 @@ struct Game {
     void finishBattle() {
         Enemy& e = enemies[battleIdx];
         const EnemyStats& st = statsOf(e);
-        hero.poisonTurns = hero.burnTurns = hero.weakTurns = 0;
+        hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
         hero.defending = false;
         clearEffects();
+        bool leveled = false;
 
         switch (result) {
             case BattleResult::Won: {
                 e.alive = false;
                 ++hero.kills;
-                if (st.boss) {
+                if (st.final) {
                     endText = "The Demon Queen has fallen. The dungeon is silent once more.";
                     state = State::Victory;
                     endScreenTime = 0.f;
@@ -2068,11 +2791,20 @@ struct Game {
                 addLog("+" + std::to_string(xp) + " XP");
                 floatText(e.pos + sf::Vector2f(0, -20), "+" + std::to_string(xp) + " XP", sf::Color(140, 220, 255), 16);
                 burst(e.pos, 30, sf::Color(255, 200, 120), 40.f, 150.f, 1.5f, 3.5f, 0.8f, 0.f, true);
-                gainXp(xp);
-                rollLoot();
+                leveled = gainXp(xp);
+                if (e.kind == EnemyKind::Dragon) {
+                    hero.potions += 2;
+                    hero.statPoints += 3;
+                    leveled = true;
+                    addLog("Dragon's hoard: 2 Potions and a Dragon Heart (+3 attribute points)!");
+                    playLater(Sfx::Pickup, 0.9f);
+                } else {
+                    rollLoot();
+                }
                 if (doorOpen()) {
-                    hero.hp = std::min(hero.maxHp, hero.hp + 20);
-                    addLog("Room cleared! +20 HP. The door is open.");
+                    const int heal = hero.maxHp / 10;
+                    hero.hp = std::min(hero.maxHp, hero.hp + heal);
+                    addLog("Room cleared! +" + std::to_string(heal) + " HP. The door is open.");
                     playLater(Sfx::Door, 0.5f);
                     burst({(MAP_W - 0.5f) * TILE, DOOR_Y * TILE + TILE / 2.f}, 40,
                           sf::Color(120, 255, 150), 30.f, 140.f, 1.5f, 3.5f, 1.2f, 0.f, true);
@@ -2099,6 +2831,7 @@ struct Game {
         }
         battleIdx = -1;
         result = BattleResult::None;
+        if (leveled && hero.statPoints > 0) openCharacter(true);
     }
 
     void updateBattle(float dt) {
@@ -2157,10 +2890,7 @@ struct Game {
             if (p.delay > 0.f) { p.delay -= dt; continue; }
             p.t += dt;
             if (p.t >= p.dur) {
-                const sf::Color c = p.kind == ProjKind::Fireball ? sf::Color(255, 150, 40)
-                                  : p.kind == ProjKind::DarkOrb  ? sf::Color(200, 80, 255)
-                                  : p.kind == ProjKind::Drain    ? sf::Color(255, 60, 90)
-                                  : sf::Color(255, 240, 200);
+                const sf::Color c = projColor(p.kind);
                 burst(p.to, p.kind == ProjKind::Arrow ? 6 : 24, c, 60.f, 220.f, 1.5f, 4.f, 0.5f, 100.f, true);
             }
         }
@@ -2185,22 +2915,23 @@ struct Game {
         const std::size_t want = 45;
         while (ambient.size() < want) {
             Particle p{};
-            if (!inDungeon || roomIdx == 4) {   // rising embers
+            const Theme th = room().theme;
+            if (!inDungeon || th == Theme::Hell || th == Theme::Forge || th == Theme::Lair) {   // rising embers
                 p.pos = inDungeon ? sf::Vector2f(randFloat(0.f, WIN_W * 1.f), randFloat(TILE, STAGE_H))
                                   : sf::Vector2f(randFloat(viewRect.left, viewRect.left + viewRect.width),
                                                  randFloat(viewRect.top, viewRect.top + viewRect.height));
                 p.vel = {randFloat(-8.f, 8.f), randFloat(-35.f, -12.f)};
                 p.col = sf::Color(255, randInt(90, 170), 40);
                 p.glow = true;
-            } else if (roomIdx == 2) {          // fireflies
+            } else if (th == Theme::Swamp) {          // fireflies
                 p.pos = {randFloat(TILE, WIN_W - TILE * 1.f), randFloat(TILE, STAGE_H - TILE)};
                 p.vel = {randFloat(-12.f, 12.f), randFloat(-12.f, 12.f)};
                 p.col = sf::Color(200, 255, 120);
                 p.glow = true;
-            } else if (roomIdx == 5) {          // dark sparks
+            } else if (th == Theme::Throne || th == Theme::Crypt) {   // dark sparks / ghost wisps
                 p.pos = {randFloat(TILE, WIN_W - TILE * 1.f), randFloat(TILE, STAGE_H - TILE)};
                 p.vel = {randFloat(-6.f, 6.f), randFloat(-20.f, -5.f)};
-                p.col = sf::Color(190, 110, 255);
+                p.col = th == Theme::Throne ? sf::Color(190, 110, 255) : sf::Color(150, 200, 255);
                 p.glow = true;
             } else {                            // dust motes
                 p.pos = {randFloat(TILE, WIN_W - TILE * 1.f), randFloat(TILE, STAGE_H - TILE)};
@@ -2275,7 +3006,7 @@ struct Game {
         switch (state) {
             case State::Menu:
                 if (k == sf::Keyboard::Escape) window.close();
-                else if (digit >= 1 && digit <= 3) startGame(static_cast<ClassType>(digit - 1));
+                else if (digit >= 1 && digit <= CLASS_COUNT) startGame(static_cast<ClassType>(digit - 1));
                 else if (k == sf::Keyboard::D || k == sf::Keyboard::Right) cycleDifficulty(1);
                 else if (k == sf::Keyboard::Left) cycleDifficulty(-1);
                 break;
@@ -2286,6 +3017,13 @@ struct Game {
             case State::Exploring:
                 if (k == sf::Keyboard::Escape || k == sf::Keyboard::P) pause();
                 else if (k == sf::Keyboard::H) usePotionExploring();
+                else if (k == sf::Keyboard::C) openCharacter(false);
+                break;
+            case State::Character:
+                if (digit >= 1 && digit <= ATTR_COUNT) addPoint(digit - 1, 1);
+                else if (k == sf::Keyboard::BackSpace) { for (int& p : pending) p = 0; audio.play(Sfx::Click); }
+                else if (k == sf::Keyboard::Enter || k == sf::Keyboard::C) closeCharacter(true);
+                else if (k == sf::Keyboard::Escape) closeCharacter(false);
                 break;
             case State::Paused:
                 if (k == sf::Keyboard::Escape || k == sf::Keyboard::P || k == sf::Keyboard::Enter) pauseAction(0);
@@ -2305,7 +3043,7 @@ struct Game {
     void onClick(sf::Vector2f p) {
         switch (state) {
             case State::Menu:
-                for (int i = 0; i < 3; ++i)
+                for (int i = 0; i < CLASS_COUNT; ++i)
                     if (MENU_RECTS[i].contains(p)) { startGame(static_cast<ClassType>(i)); return; }
                 if (DIFF_RECT.contains(p)) cycleDifficulty(1);
                 break;
@@ -2322,6 +3060,14 @@ struct Game {
             case State::Paused:
                 for (int i = 0; i < 4; ++i)
                     if (PAUSE_RECTS[i].contains(p)) { pauseAction(i); break; }
+                break;
+            case State::Character:
+                for (int i = 0; i < ATTR_COUNT; ++i) {
+                    if (charPlus(i).contains(p)) addPoint(i, 1);
+                    if (charMinus(i).contains(p)) addPoint(i, -1);
+                }
+                if (CHAR_OK.contains(p)) closeCharacter(true);
+                else if (CHAR_RESET.contains(p)) { for (int& q : pending) q = 0; audio.play(Sfx::Click); }
                 break;
             case State::GameOver:
             case State::Victory:
@@ -2414,17 +3160,23 @@ struct Game {
             for (const Projectile& p : projectiles) {
                 if (p.delay > 0.f || p.kind == ProjKind::Arrow) continue;
                 const sf::Vector2f pos = p.from + (p.to - p.from) * (p.t / p.dur);
-                addLight(lightTex, pos, 120.f, p.kind == ProjKind::Fireball ? sf::Color(200, 110, 30) : sf::Color(150, 50, 180));
+                addLight(lightTex, pos, 120.f, projColor(p.kind) * sf::Color(200, 200, 200));
             }
         } else {
             addLight(lightTex, hero.pos, 170.f, sf::Color(150, 140, 120));
             if (doorOpen())
                 addLight(lightTex, {(MAP_W - 0.5f) * TILE, DOOR_Y * TILE + TILE / 2.f}, 120.f, sf::Color(60, 200, 90));
-            for (const Enemy& e : enemies)
-                if (e.alive && e.kind == EnemyKind::Queen)
-                    addLight(lightTex, e.pos, 130.f, sf::Color(120, 40, 160));
-                else if (e.alive && e.kind == EnemyKind::Demon)
-                    addLight(lightTex, e.pos, 60.f, sf::Color(100, 30, 10));
+            for (const Enemy& e : enemies) {
+                if (!e.alive) continue;
+                switch (e.kind) {
+                    case EnemyKind::Queen:  addLight(lightTex, e.pos, 130.f, sf::Color(120, 40, 160)); break;
+                    case EnemyKind::Dragon: addLight(lightTex, e.pos, 140.f, sf::Color(140, 60, 20)); break;
+                    case EnemyKind::Demon:  addLight(lightTex, e.pos, 60.f, sf::Color(100, 30, 10)); break;
+                    case EnemyKind::Wraith: addLight(lightTex, e.pos, 60.f, sf::Color(40, 70, 110)); break;
+                    case EnemyKind::Shaman: addLight(lightTex, e.pos, 50.f, sf::Color(30, 90, 40)); break;
+                    default: break;
+                }
+            }
         }
         for (const Particle& p : particles)
             if (p.glow && p.size > 3.f) addLight(lightTex, p.pos, 30.f, alpha(p.col, 1.f) * sf::Color(120, 120, 120));
@@ -2502,11 +3254,11 @@ struct Game {
         for (int i : order) {
             const Enemy& e = enemies[i];
             const EnemyStats& st = statsOf(e);
-            const float scale = st.boss ? 1.25f : 1.f;
+            const float scale = e.kind == EnemyKind::Dragon ? 1.35f : st.boss ? 1.25f : 1.f;
             drawShadow(e.pos + sf::Vector2f(0, 15.f * scale), 13.f * scale, 4.5f * scale);
             RS rs;
             rs.transform.translate(e.pos).scale(e.facing * scale, scale);
-            drawEnemySprite(window, rs, e.kind, time + e.animOffset);
+            drawEnemySprite(window, rs, e.kind, time + e.animOffset, altForm(e));
 
             if (e.hp < e.maxHp)
                 drawBar(window, e.pos.x - 16.f, e.pos.y - 28.f * scale, 32.f, 4.f,
@@ -2603,16 +3355,34 @@ struct Game {
             const float deathF = enemyDeath > 0.f ? clamp01(enemyDeath / 0.8f) : 0.f;
             g_flash = enemyFlash > 0.f ? enemyFlash * 4.f : deathF;
             g_alpha = 1.f - deathF;
-            const float s = STAGE_SCALE * (st.boss ? 1.25f : 1.f) * (e.kind == EnemyKind::Slime ? 1.15f : 1.f) * (1.f + deathF * 0.3f);
+            const float kindScale = e.kind == EnemyKind::Slime ? 1.15f : e.kind == EnemyKind::Dragon ? 1.05f
+                                  : e.kind == EnemyKind::Bat ? 1.1f : st.boss ? 1.25f : 1.f;
+            const float s = STAGE_SCALE * kindScale * (1.f + deathF * 0.3f);
             RS rs;
             rs.transform.translate(ep).scale(-s, s);
             if (e.shieldTurns > 0)
                 window.draw(circ(26.f, sf::Color(230, 225, 200, 40), {0.f, 0.f}, sf::Color(230, 225, 200, 150), 1.f), rs);
-            if (e.charging) {
+            const bool charging = e.intent == Intent::Heavy && !e.stunned && !e.frozen && result == BattleResult::None;
+            if (charging) {
                 const float p = 0.5f + 0.5f * std::sin(time * 14.f);
                 window.draw(circ(26.f + p * 3.f, sf::Color(255, 60, 30, u8(40 + 50 * p)), {0.f, 0.f}), rs);
             }
-            drawEnemySprite(window, rs, e.kind, time + e.animOffset, e.phase2);
+            if (e.frozen) g_flash = std::max(g_flash, 0.35f);
+            drawEnemySprite(window, rs, e.kind, time + e.animOffset, altForm(e));
+            if (e.frozen) {
+                window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
+                for (int k = 0; k < 5; ++k) {
+                    const float a = k * 72.f * PI / 180.f;
+                    window.draw(poly({{std::cos(a) * 18.f, std::sin(a) * 22.f}, {std::cos(a + 0.2f) * 26.f, std::sin(a + 0.2f) * 30.f},
+                                      {std::cos(a + 0.35f) * 18.f, std::sin(a + 0.35f) * 22.f}}, sf::Color(200, 240, 255, 180)), rs);
+                }
+            }
+            if (e.poisonTurns > 0 && std::fmod(time, 0.3f) < 0.02f)
+                particles.push_back(Particle{ep + sf::Vector2f(randFloat(-30, 30), randFloat(-30, 20)), {0.f, -30.f}, 0.8f, 0.8f, 3.f, 0.f, 1.f,
+                                             sf::Color(130, 240, 80), true});
+            if (e.burnTurns > 0 && std::fmod(time, 0.15f) < 0.02f)
+                particles.push_back(Particle{ep + sf::Vector2f(randFloat(-30, 30), randFloat(-10, 30)), {0.f, -60.f}, 0.6f, 0.6f, 3.5f, 0.f, 1.f,
+                                             sf::Color(255, 140, 40), true});
             if (e.stunned)
                 for (int k = 0; k < 3; ++k) {
                     const float a = time * 4.f + k * 2.1f;
@@ -2629,6 +3399,9 @@ struct Game {
             const sf::Vector2f pos = p.from + (p.to - p.from) * f + sf::Vector2f(0.f, -std::sin(f * PI) * 30.f);
             const sf::Vector2f d = normalized(p.to - p.from);
             switch (p.kind) {
+                case ProjKind::Venom:
+                    window.draw(circ(10.f, sf::Color(120, 255, 80, 70), pos), sf::BlendAdd);
+                    [[fallthrough]];
                 case ProjKind::Arrow:
                     window.draw(seg(pos - d * 26.f, pos, 3.f, sf::Color(210, 190, 150)));
                     window.draw(poly({pos + d * 8.f, pos + sf::Vector2f(-d.y, d.x) * 4.f, pos - sf::Vector2f(-d.y, d.x) * 4.f},
@@ -2641,9 +3414,17 @@ struct Game {
                     particles.push_back(Particle{pos, {randFloat(-30, 30), randFloat(-30, 30)}, 0.3f, 0.3f, 4.f, -50.f, 0.9f,
                                                  sf::Color(255, 140, 40), true});
                     break;
+                case ProjKind::Frost:
+                    window.draw(circ(16.f, sf::Color(120, 200, 255, 80), pos), sf::BlendAdd);
+                    window.draw(poly({pos + d * 16.f, pos + sf::Vector2f(-d.y, d.x) * 5.f - d * 8.f,
+                                      pos - sf::Vector2f(-d.y, d.x) * 5.f - d * 8.f}, sf::Color(210, 245, 255)));
+                    particles.push_back(Particle{pos, {randFloat(-20, 20), randFloat(-20, 20)}, 0.4f, 0.4f, 3.f, 0.f, 0.9f,
+                                                 sf::Color(170, 230, 255), true});
+                    break;
                 case ProjKind::DarkOrb:
+                case ProjKind::Arcane:
                 case ProjKind::Drain: {
-                    const sf::Color c = p.kind == ProjKind::Drain ? sf::Color(255, 60, 100) : sf::Color(180, 70, 255);
+                    const sf::Color c = projColor(p.kind);
                     window.draw(circ(20.f, alpha(c, 0.35f), pos), sf::BlendAdd);
                     window.draw(circ(9.f, c, pos), sf::BlendAdd);
                     window.draw(circ(4.f, sf::Color(255, 230, 255), pos), sf::BlendAdd);
@@ -2662,30 +3443,44 @@ struct Game {
 
         // enemy plate (top right)
         if (battleIntro <= 0.f) {
-            const sf::FloatRect plate(470.f, 12.f, 316.f, 70.f);
+            const sf::FloatRect plate(450.f, 10.f, 336.f, 92.f);
             drawPanel(window, plate);
-            drawText(window, st.name, plate.left + 12.f, plate.top + 6.f, 17,
+            drawText(window, st.name, plate.left + 12.f, plate.top + 5.f, 17,
                      st.boss ? sf::Color(230, 150, 255) : sf::Color(255, 210, 160));
             {
-                const std::string ab = std::string("Ability: ") + st.ability;
-                sf::Text measure(ab, font, 11);
-                drawText(window, ab, plate.left + plate.width - 12.f - measure.getLocalBounds().width, plate.top + 50.f, 11,
-                         sf::Color(180, 170, 160));
+                std::string info = "DEF " + std::to_string(effDef(e)) + "  RES " + std::to_string(e.mr);
+                if (enemyEvasion(e) > 0) info += "  EVA " + std::to_string(enemyEvasion(e)) + "%";
+                sf::Text measure(info, font, 11);
+                drawText(window, info, plate.left + plate.width - 12.f - measure.getLocalBounds().width, plate.top + 9.f, 11,
+                         sf::Color(190, 180, 170));
             }
-            drawBar(window, plate.left + 12.f, plate.top + 30.f, plate.width - 24.f, 13.f, shownEnemyHp,
+            drawBar(window, plate.left + 12.f, plate.top + 28.f, plate.width - 24.f, 13.f, shownEnemyHp,
                     static_cast<float>(e.maxHp), sf::Color(210, 60, 55), ghostEnemyHp,
                     std::to_string(std::max(0, e.hp)) + " / " + std::to_string(e.maxHp));
             float ix = plate.left + 12.f;
-            if (e.phase2) drawStatusIcon(ix, plate.top + 49.f, "ENRAGED", 0, sf::Color(255, 80, 70));
-            if (e.shieldTurns > 0) drawStatusIcon(ix, plate.top + 49.f, "SHIELD", e.shieldTurns, sf::Color(230, 225, 200));
-            if (e.stunned) drawStatusIcon(ix, plate.top + 49.f, "STUNNED", 0, sf::Color(150, 200, 255));
-            if (e.charging) drawStatusIcon(ix, plate.top + 49.f, "CHARGING", 0, sf::Color(255, 110, 80));
-            if (e.abilityCd > 0) drawStatusIcon(ix, plate.top + 49.f, "CD", e.abilityCd, sf::Color(170, 160, 150));
+            const float iy = plate.top + 47.f;
+            if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? "AIRBORNE" : "ENRAGED", 0, sf::Color(255, 80, 70));
+            if (e.shieldTurns > 0) drawStatusIcon(ix, iy, "+DEF", e.shieldTurns, sf::Color(230, 225, 200));
+            if (e.phaseTurns > 0) drawStatusIcon(ix, iy, "PHASED", e.phaseTurns, sf::Color(150, 210, 255));
+            if (e.poisonTurns > 0) drawStatusIcon(ix, iy, "POISON", e.poisonTurns, sf::Color(150, 255, 90));
+            if (e.burnTurns > 0) drawStatusIcon(ix, iy, "BURN", e.burnTurns, sf::Color(255, 150, 60));
+            if (e.weakTurns > 0) drawStatusIcon(ix, iy, "WEAK", e.weakTurns, sf::Color(255, 170, 90));
+            if (e.stunned) drawStatusIcon(ix, iy, "STUNNED", 0, sf::Color(150, 200, 255));
+            if (e.frozen) drawStatusIcon(ix, iy, "FROZEN", 0, sf::Color(150, 230, 255));
 
-            if (e.charging) {
+            // intent: what the enemy will do next turn
+            if (result == BattleResult::None) {
+                sf::Color ic;
+                std::string it = intentText(e, ic);
+                if (e.stunned || e.frozen) { it = "Can't act next turn"; ic = sf::Color(150, 200, 255); }
+                const bool danger = e.intent == Intent::Heavy && !e.stunned && !e.frozen;
                 const float p = 0.5f + 0.5f * std::sin(time * 10.f);
-                drawText(window, "!! CHARGING - DEFEND !!", ENEMY_STAGE_POS.x, 100.f, 18,
-                         lerpColor(sf::Color(255, 80, 60), sf::Color(255, 220, 120), p), true);
+                drawText(window, "Next:", plate.left + 12.f, plate.top + 68.f, 13, sf::Color(170, 160, 150));
+                drawText(window, it, plate.left + 56.f, plate.top + 67.f, 14,
+                         danger ? lerpColor(ic, sf::Color(255, 230, 140), p) : ic);
+                if (danger)
+                    drawText(window, "!! " + std::string(heavyName(e)) + " incoming - DEFEND !!", ENEMY_STAGE_POS.x - 30.f, 112.f, 17,
+                             lerpColor(sf::Color(255, 80, 60), sf::Color(255, 220, 120), p), true);
             }
 
             // turn banner
@@ -2703,15 +3498,22 @@ struct Game {
     // ----- drawing: HUD -----
     void drawHeroStats(float y0) {
         drawText(window, std::string(info().name) + "   Lv " + std::to_string(hero.level), 20, y0, 16, sf::Color(235, 235, 235));
-        drawText(window, "ATK " + std::to_string(heroAttackPower()) + "  DEF " + std::to_string(hero.def), 270, y0 + 2.f, 13,
-                 hero.weakTurns > 0 ? sf::Color(200, 130, 255) : sf::Color(190, 190, 190));
+        const std::string st = info().usesMana
+            ? "MAG " + std::to_string(heroSpellPower()) + "  RES " + std::to_string(hero.mr) + "  DEF " + std::to_string(heroDef())
+            : "ATK " + std::to_string(heroAttackPower()) + "  DEF " + std::to_string(heroDef()) + "  RES " + std::to_string(hero.mr);
+        drawText(window, st, 390.f - sf::Text(st, font, 13).getLocalBounds().width, y0 + 2.f, 13,
+                 hero.weakTurns > 0 || hero.sunderTurns > 0 ? sf::Color(220, 140, 255) : sf::Color(190, 190, 190));
         const float hpVal = state == State::Battle ? shownHeroHp : static_cast<float>(hero.hp);
         const float ghost = state == State::Battle ? ghostHeroHp : -1.f;
         const float frac = static_cast<float>(hero.hp) / hero.maxHp;
         const sf::Color hpCol = frac > 0.5f ? sf::Color(70, 200, 90) : frac > 0.25f ? sf::Color(220, 180, 50) : sf::Color(220, 60, 50);
-        drawBar(window, 20, y0 + 24.f, 370, 15, hpVal, static_cast<float>(hero.maxHp), hpCol, ghost,
+        drawBar(window, 20, y0 + 22.f, 370, 14, hpVal, static_cast<float>(hero.maxHp), hpCol, ghost,
                 "HP " + std::to_string(std::max(0, hero.hp)) + " / " + std::to_string(hero.maxHp));
-        drawBar(window, 20, y0 + 43.f, 370, 5, static_cast<float>(hero.xp), static_cast<float>(hero.xpNext),
+        drawBar(window, 20, y0 + 39.f, 370, 9, static_cast<float>(hero.mp), static_cast<float>(hero.maxMp),
+                info().usesMana ? sf::Color(70, 110, 230) : sf::Color(200, 170, 60));
+        drawText(window, std::string(resName()) + " " + std::to_string(hero.mp) + "/" + std::to_string(hero.maxMp),
+                 205.f, y0 + 35.5f, 11, sf::Color(240, 240, 240), true);
+        drawBar(window, 20, y0 + 51.f, 370, 4, static_cast<float>(hero.xp), static_cast<float>(hero.xpNext),
                 sf::Color(90, 170, 255));
     }
 
@@ -2746,35 +3548,55 @@ struct Game {
         window.draw(trim);
 
         if (state == State::Battle || (state == State::Paused && pausedFrom == State::Battle)) {
-            drawHeroStats(y0 + 8.f);
+            drawHeroStats(y0 + 6.f);
             float ix = 20.f;
-            const float iy = y0 + 64.f;
+            const float iy = y0 + 66.f;
             if (hero.defending)       drawStatusIcon(ix, iy, "GUARD", 0, sf::Color(150, 200, 255));
             if (hero.poisonTurns > 0) drawStatusIcon(ix, iy, "POISON", hero.poisonTurns, sf::Color(150, 255, 90));
             if (hero.burnTurns > 0)   drawStatusIcon(ix, iy, "BURN", hero.burnTurns, sf::Color(255, 150, 60));
             if (hero.weakTurns > 0)   drawStatusIcon(ix, iy, "WEAK", hero.weakTurns, sf::Color(200, 130, 255));
+            if (hero.sunderTurns > 0) drawStatusIcon(ix, iy, "ARMOR -50%", hero.sunderTurns, sf::Color(255, 180, 90));
             if (heroRaging())         drawStatusIcon(ix, iy, "RAGE", 0, sf::Color(255, 80, 60));
-            drawText(window, std::string(info().special) + ": " + info().specialDesc, 20, y0 + 86.f, 12, sf::Color(170, 160, 150));
             drawLog(y0 + 6.f);
+
+            // tooltip for the hovered skill, otherwise a tip
+            std::string tip = "Watch the enemy's next move. Defend blocks and restores " + std::string(resName()) + ".";
+            for (int i = 0; i < 2; ++i)
+                if (hovered(BATTLE_RECTS[i + 1]))
+                    tip = std::string(info().skills[i].name) + ": " + info().skills[i].desc + "  (" +
+                          std::to_string(info().skills[i].cost) + " " + resName() + ", cd " + std::to_string(info().skills[i].cooldown) + ")";
+            drawWrapped(window, tip, 20.f, y0 + 83.f, 12, 375.f, 14.f, sf::Color(175, 165, 150), 2);
 
             const Enemy& e = enemies[battleIdx];
             const bool canAct = !busy();
-            const std::string cd = hero.skillCd > 0 ? "ready in " + std::to_string(hero.skillCd) : "ready";
-            const std::string labels[BATTLE_BUTTONS] = {"1  Attack", std::string("2  ") + info().special, "3  Defend",
-                                                        "4  Potion", "5  Flee"};
-            const std::string subs[BATTLE_BUTTONS] = {"", cd, "", "x" + std::to_string(hero.potions),
-                                                      statsOf(e).boss ? "no escape" : "55%"};
-            const bool enabled[BATTLE_BUTTONS] = {true, hero.skillCd == 0, true, hero.potions > 0, !statsOf(e).boss};
+            auto skillSub = [&](int i) {
+                if (hero.skillCd[i] > 0) return "wait " + std::to_string(hero.skillCd[i]);
+                return std::to_string(info().skills[i].cost) + " " + resName();
+            };
+            auto skillOk = [&](int i) { return hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost; };
+            const std::string labels[BATTLE_BUTTONS] = {
+                std::string("1 ") + (hero.cls == ClassType::Mage ? "Arcane Bolt" : "Attack"),
+                std::string("2 ") + info().skills[0].name, std::string("3 ") + info().skills[1].name,
+                "4 Defend", "5 Potion", "6 Flee"};
+            const std::string subs[BATTLE_BUTTONS] = {
+                "", skillSub(0), skillSub(1), "+8 " + std::string(resName()), "x" + std::to_string(hero.potions),
+                statsOf(e).boss ? "no escape" : std::to_string(fleeChance()) + "%"};
+            const bool enabled[BATTLE_BUTTONS] = {true, skillOk(0), skillOk(1), true, hero.potions > 0, !statsOf(e).boss};
             for (int i = 0; i < BATTLE_BUTTONS; ++i)
                 drawButton(window, BATTLE_RECTS[i], labels[i], canAct && hovered(BATTLE_RECTS[i]),
-                           enabled[i] && canAct, subs[i]);
+                           enabled[i] && canAct, subs[i], 14);
         } else {
             drawText(window, room().title, 20, y0 + 8.f, 18, sf::Color(230, 190, 90));
-            drawHeroStats(y0 + 36.f);
+            drawHeroStats(y0 + 34.f);
             drawText(window, "Potions: " + std::to_string(hero.potions) + " (H)    Enemies left: " +
                                  std::to_string(aliveCount()) + (doorOpen() ? "    Door: OPEN" : ""),
-                     20, y0 + 92.f, 14, doorOpen() ? sf::Color(140, 255, 160) : sf::Color(220, 220, 220));
-            drawText(window, "WASD/click: move  H: potion  Esc: pause  M: mute  F11: full", 20, y0 + 128.f, 11,
+                     20, y0 + 96.f, 14, doorOpen() ? sf::Color(140, 255, 160) : sf::Color(220, 220, 220));
+            if (hero.statPoints > 0) {
+                const float p = 0.6f + 0.4f * std::sin(time * 5.f);
+                drawText(window, std::to_string(hero.statPoints) + " attribute points to spend - press C", 20, y0 + 116.f, 13,
+                         alpha(sf::Color(255, 215, 90), p));
+            }
+            drawText(window, "WASD/click: move  H: potion  C: stats  Esc: pause  F11: full", 20, y0 + 136.f, 11,
                      sf::Color(150, 145, 140));
             drawLog(y0 + 6.f);
         }
@@ -2816,11 +3638,11 @@ struct Game {
 
     void drawMenu() {
         drawBackdrop();
-        drawTitle("DUNGEON OF THE DEMON QUEEN", 40.f, 38, sf::Color(235, 190, 90));
-        drawText(window, "Choose your hero  (click or press 1 / 2 / 3)", WIN_W / 2.f, 105.f, 17,
+        drawTitle("DUNGEON OF THE DEMON QUEEN", 34.f, 38, sf::Color(235, 190, 90));
+        drawText(window, "Choose your hero  (click or press 1 - 4)", WIN_W / 2.f, 96.f, 17,
                  sf::Color(200, 195, 190), true);
 
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < CLASS_COUNT; ++i) {
             const ClassStats& c = CLASSES[i];
             const sf::FloatRect& r = MENU_RECTS[i];
             const bool hov = hovered(r);
@@ -2834,25 +3656,102 @@ struct Game {
             window.draw(box);
 
             RS rs;
-            rs.transform.translate(r.left + 42.f, r.top + r.height / 2.f + 2.f).scale(1.45f, 1.45f);
+            rs.transform.translate(r.left + 40.f, r.top + r.height / 2.f + 4.f).scale(1.3f, 1.3f);
             drawHeroSprite(window, rs, static_cast<ClassType>(i), time * 10.f, hov, time + i);
 
-            drawText(window, std::to_string(i + 1) + ")  " + c.name, r.left + 90.f, r.top + 8.f, 20, c.color);
-            drawText(window, std::string(c.special) + ": " + c.specialDesc, r.left + 90.f, r.top + 34.f, 13,
-                     sf::Color(225, 215, 200));
-            drawText(window, std::string("Passive: ") + c.passive, r.left + 90.f, r.top + 49.f, 12, sf::Color(170, 165, 160));
-            drawText(window, "HP " + std::to_string(c.maxHp) + "   ATK " + std::to_string(c.atk) + "   DEF " + std::to_string(c.def),
-                     r.left + r.width - 175.f, r.top + 10.f, 13, sf::Color(200, 200, 200));
+            drawText(window, std::to_string(i + 1) + ")  " + c.name, r.left + 84.f, r.top + 5.f, 19, c.color);
+            drawText(window, std::string(c.skills[0].name) + "  /  " + c.skills[1].name + "   (" +
+                                 (c.usesMana ? "Mana" : "Stamina") + ")",
+                     r.left + 84.f, r.top + 28.f, 12, sf::Color(225, 215, 200));
+            drawText(window, std::string("Passive: ") + c.passive, r.left + 84.f, r.top + 41.f, 11, sf::Color(170, 165, 160));
+            std::string attrs;
+            for (int k = 0; k < ATTR_COUNT; ++k) attrs += std::string(ATTR_SHORT[k]) + " " + std::to_string(c.attrs[k]) + "  ";
+            drawText(window, attrs, r.left + r.width - 12.f - sf::Text(attrs, font, 12).getLocalBounds().width,
+                     r.top + 9.f, 12, sf::Color(200, 200, 200));
         }
 
         drawButton(window, DIFF_RECT, std::string("Difficulty:  ") + diff().name, hovered(DIFF_RECT));
         drawText(window, "D / arrows to change", WIN_W / 2.f, 426.f, 12, sf::Color(150, 145, 140), true);
         drawText(window, "Explore with WASD / arrows or the mouse. Touch a monster to fight it.",
-                 WIN_W / 2.f, 452.f, 14, sf::Color(175, 170, 165), true);
-        drawText(window, "Enemies use abilities with cooldowns - watch for charge-ups and Defend!",
-                 WIN_W / 2.f, 472.f, 14, sf::Color(175, 170, 165), true);
+                 WIN_W / 2.f, 450.f, 14, sf::Color(175, 170, 165), true);
+        drawText(window, "Every enemy shows its next move - plan around it! Spend attribute points with C.",
+                 WIN_W / 2.f, 470.f, 14, sf::Color(175, 170, 165), true);
         drawText(window, std::string("Esc: quit     F11: fullscreen / window     M: sound ") + (audio.muted ? "OFF" : "ON"),
                  WIN_W / 2.f, 496.f, 12, sf::Color(130, 125, 120), true);
+    }
+
+    // Character sheet: spend attribute points and see what they change.
+    void drawCharacter() {
+        sf::RectangleShape dim({viewRect.width, viewRect.height});
+        dim.setPosition(viewRect.left, viewRect.top);
+        dim.setFillColor(sf::Color(0, 0, 0, 150));
+        window.draw(dim);
+        const sf::FloatRect P = CHAR_PANEL;
+        drawPanel(window, P, sf::Color(26, 20, 24, 245));
+        drawTitle(charLevelUp ? "LEVEL UP!" : "CHARACTER", P.top + 10.f, 30, sf::Color(255, 210, 90));
+
+        const int left = hero.statPoints - pendingTotal();
+        drawText(window, std::string(info().name) + "  -  Level " + std::to_string(hero.level), P.left + 24.f, P.top + 60.f, 16,
+                 info().color);
+        drawText(window, "Points to spend: " + std::to_string(left), P.left + 24.f, P.top + 84.f, 16,
+                 left > 0 ? sf::Color(255, 215, 90) : sf::Color(170, 165, 160));
+
+        const bool mage = info().usesMana;
+        const std::string effects[ATTR_COUNT] = {
+            hero.cls == ClassType::Archer ? "+1 Attack" : "+2 Attack Power",
+            hero.cls == ClassType::Archer ? "+2 Attack, +1% crit, dodge, flee" : "+1% crit, +0.5% dodge, +2% flee",
+            mage ? "+2 Magic Power, +5 Mana, +0.5 Res" : "+0.5 Magic Resistance",
+            mage ? "+8 HP, +0.5 Defense" : "+8 HP, +3 Stamina, +0.5 Defense"};
+        for (int i = 0; i < ATTR_COUNT; ++i) {
+            const float y = charMinus(i).top;
+            drawText(window, ATTR_NAMES[i], P.left + 24.f, y - 2.f, 18, sf::Color(235, 225, 210));
+            drawText(window, effects[i], P.left + 24.f, y + 20.f, 12, sf::Color(165, 160, 150));
+            drawButton(window, charMinus(i), "-", hovered(charMinus(i)), pending[i] > 0, "", 24);
+            const int v = hero.attr[i] + pending[i];
+            drawText(window, std::to_string(v), charMinus(i).left + 57.f, y + 5.f, 20,
+                     pending[i] > 0 ? sf::Color(120, 255, 140) : sf::Color::White, true);
+            drawButton(window, charPlus(i), "+", hovered(charPlus(i)), left > 0, "", 24);
+            drawText(window, std::to_string(i + 1), charPlus(i).left + 44.f, y + 9.f, 12, sf::Color(130, 125, 120));
+        }
+
+        // derived stats, with the change the pending points would make
+        Hero preview = hero;
+        for (int i = 0; i < ATTR_COUNT; ++i) preview.attr[i] += pending[i];
+        deriveStats(preview);
+        const float cx = 548.f;
+        drawText(window, "Stats", cx, P.top + 84.f, 16, sf::Color(230, 190, 90));
+        struct Row { const char* name; int now, next; const char* suffix; };
+        const Row rows[] = {
+            {"Health", hero.maxHp, preview.maxHp, ""},
+            {mage ? "Mana" : "Stamina", hero.maxMp, preview.maxMp, ""},
+            {"Attack Power", hero.atk, preview.atk, ""},
+            {"Magic Power", hero.mag, preview.mag, ""},
+            {"Defense", hero.def, preview.def, ""},
+            {"Magic Res", hero.mr, preview.mr, ""},
+            {"Crit chance", hero.crit, preview.crit, "%"},
+            {"Dodge", hero.dodge, preview.dodge, "%"},
+        };
+        float ry = P.top + 112.f;
+        for (const Row& r : rows) {
+            drawText(window, r.name, cx, ry, 13, sf::Color(190, 185, 175));
+            drawText(window, std::to_string(r.next) + r.suffix, cx + 118.f, ry, 13,
+                     r.next > r.now ? sf::Color(120, 255, 140) : sf::Color::White);
+            if (r.next > r.now)
+                drawText(window, "+" + std::to_string(r.next - r.now), cx + 150.f, ry, 12, sf::Color(120, 255, 140));
+            ry += 24.f;
+        }
+        drawText(window, "Items: ATK +" + std::to_string(hero.bonusAtk) + "  MAG +" + std::to_string(hero.bonusMag) +
+                             "  DEF +" + std::to_string(hero.bonusDef),
+                 cx, ry + 6.f, 11, sf::Color(150, 145, 140));
+        drawText(window, "RES +" + std::to_string(hero.bonusMr) + "  HP +" + std::to_string(hero.bonusHp) +
+                             "  " + resName() + " +" + std::to_string(hero.bonusMp),
+                 cx, ry + 21.f, 11, sf::Color(150, 145, 140));
+
+        drawButton(window, CHAR_RESET, "Undo (Backspace)", hovered(CHAR_RESET), pendingTotal() > 0, "", 14);
+        drawButton(window, CHAR_OK, pendingTotal() > 0 ? "Confirm (Enter)" : "Close (Enter)", hovered(CHAR_OK), true, "", 14);
+        if (left > 0 && pendingTotal() == 0)
+            drawText(window, "Unspent points are kept - press C while exploring to spend them later.",
+                     WIN_W / 2.f, CHAR_PANEL.top + CHAR_PANEL.height - 82.f, 12, sf::Color(150, 145, 140), true);
     }
 
     void drawPause() {
@@ -2865,9 +3764,9 @@ struct Game {
         const std::string labels[4] = {"Resume  (Esc)", std::string("Sound: ") + (audio.muted ? "OFF" : "ON") + "  (M)",
                                        "Quit to menu  (Q)", "Exit game  (X)"};
         for (int i = 0; i < 4; ++i) drawButton(window, PAUSE_RECTS[i], labels[i], hovered(PAUSE_RECTS[i]));
-        drawText(window, "Battle: 1 Attack  2 Skill  3 Defend", WIN_W / 2.f, 362.f, 12, sf::Color(170, 165, 160), true);
-        drawText(window, "4 Potion  5 Flee", WIN_W / 2.f, 380.f, 12, sf::Color(170, 165, 160), true);
-        drawText(window, "Defend against charged attacks!", WIN_W / 2.f, 400.f, 12, sf::Color(170, 165, 160), true);
+        drawText(window, "Battle: 1 Attack  2/3 Skills  4 Defend", WIN_W / 2.f, 362.f, 12, sf::Color(170, 165, 160), true);
+        drawText(window, "5 Potion  6 Flee    C: character sheet", WIN_W / 2.f, 380.f, 12, sf::Color(170, 165, 160), true);
+        drawText(window, "Read the enemy's next move and plan!", WIN_W / 2.f, 400.f, 12, sf::Color(170, 165, 160), true);
     }
 
     void drawEnd() {
@@ -2931,6 +3830,11 @@ struct Game {
             case State::Paused:
                 drawScene(pausedFrom);
                 drawPause();
+                break;
+            case State::Character:
+                drawExploration();
+                drawHUD();
+                drawCharacter();
                 break;
         }
     }

@@ -13,15 +13,29 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 
 ## How to play
 
-- Pick a class (Swordsman, Archer or Berserker) and a difficulty (Easy / Normal / Hard).
-- Explore with **WASD / arrow keys** or by clicking the floor. Monsters chase you when you get close.
+- Pick a class and a difficulty (Easy / Normal / Hard):
+  - **Swordsman**: Power Strike (can stun) and Rally (heal and cure). Defend blocks 80%.
+  - **Archer**: Volley (3 arrows) and Venom Arrow (poisons the enemy). Dodges often.
+  - **Berserker**: Frenzy (huge hit, costs HP) and War Cry (enemy deals less damage). Rages at low HP.
+  - **Mage**: Arcane Bolt, Fireball (burns) and Frost Lance (can freeze). Spells hit Magic
+    Resistance instead of Defense, so they are great against armored monsters.
+- Explore 9 rooms with **WASD / arrow keys** or by clicking the floor. Monsters chase you when you get close.
+- Monsters: slimes, cave bats, skeletons, lizards, goblin shamans, wraiths, ogres, stone golems,
+  demons, the **Red Dragon** (mid boss) and the **Demon Queen** (final boss).
 - Touching a monster starts a turn-based battle:
-  - **1 Attack**, **2 Skill** (has a cooldown), **3 Defend**, **4 Potion**, **5 Flee**.
-  - Every enemy has its own ability with a cooldown (regenerate, bone shield, poison, charged club smash,
-    hellfire). When an enemy is **CHARGING**, Defend!
-  - The Demon Queen has two phases: below half HP she becomes enraged and starts draining your life.
-- Win fights to earn XP and level up (+HP, +ATK, +DEF). Monsters can drop potions and gear.
-- **H** drinks a potion while exploring, **Esc** pauses, **M** mutes the sound.
+  - **1 Attack**, **2 / 3 Skills**, **4 Defend**, **5 Potion**, **6 Flee**.
+  - Skills cost **Stamina** (or **Mana** for the Mage) and have cooldowns. Defend blocks damage and
+    restores 8 Stamina / Mana. Stamina and Mana refill after every fight.
+  - **Every enemy shows its next move** ("Next: ..."). Defend against heavy attacks, burst down
+    healers, use magic on golems and phased wraiths, and stun or freeze a monster to cancel its attack.
+  - Enemies have Defense, Magic Resistance and Evasion, shown on their panel.
+  - The Dragon takes flight below half HP (weapons often miss), and the Demon Queen enrages.
+- Win fights to earn XP. Each level gives **3 attribute points** that you spend yourself
+  (the level-up screen opens automatically, or press **C**):
+  - **Strength**: attack power. **Dexterity**: crit, dodge, flee chance (and the Archer's damage).
+  - **Intelligence**: magic power, mana and magic resistance. **Constitution**: health, stamina, defense.
+- Monsters can drop potions and gear (attack, defense, magic resistance, health, stamina / mana).
+- **H** drinks a potion while exploring, **C** opens the character sheet, **Esc** pauses, **M** mutes the sound.
 - **F11** or **Alt+Enter** switches between full screen and a window. The game scales to any
   screen size and keeps its shape (extra space on wider or taller screens is filled with dungeon walls).
 
