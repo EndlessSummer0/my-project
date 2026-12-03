@@ -1,0 +1,6 @@
+new VS
+
+1st $env:Path = "C:\Program Files\CodeBlocks\MinGW\bin;" + $env:Path
+then g++ -std=c++17 -O2 dungeon_sfml.cpp -o Testdungeon.exe -ISFML/include -LSFML/lib -lsfml-graphics -lsfml-window -lsfml-system
+
+but, change name of folder builds.

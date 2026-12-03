@@ -1,0 +1,9 @@
+# SFML library (download separately, see README)
+SFML/
+
+# Build outputs and runtime DLLs
+*.exe
+*.dll
+*.o
+*.obj
+build/
