@@ -23,6 +23,15 @@
 #include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
 
+// font_data.hpp holds font.otf as a byte array. If it is next to this file the
+// font is built into the program; otherwise the game loads font.otf at runtime.
+#if defined(__has_include)
+#  if __has_include("font_data.hpp")
+#    include "font_data.hpp"
+#    define DUNGEON_EMBED_FONT
+#  endif
+#endif
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -57,6 +66,8 @@ constexpr float AGGRO_RANGE       = 3.2f * TILE;
 constexpr float ENEMY_TURN_DELAY  = 0.8f;
 constexpr float BATTLE_INTRO_TIME = 0.55f;
 constexpr std::size_t MAX_LOG     = 5;
+constexpr std::size_t MAX_PARTICLES = 700;
+constexpr int LIGHT_SCALE = 2;                 // light map is rendered at 1/2 resolution   // hard cap keeps big effects cheap
 
 const sf::Vector2f HERO_STAGE_POS(220.f, 250.f);
 const sf::Vector2f ENEMY_STAGE_POS(585.f, 235.f);
@@ -97,6 +108,10 @@ sf::Color alpha(sf::Color c, float a) { c.a = u8(a * 255.f); return c; }
 sf::Font font;
 
 bool loadFont() {
+#ifdef DUNGEON_EMBED_FONT
+    // The font is compiled into the program (see font_data.hpp), so no font file is needed.
+    if (font.loadFromMemory(FONT_DATA, sizeof(FONT_DATA))) return true;
+#endif
     const char* paths[] = {
         "font.ttf",
         "font.otf",
@@ -177,16 +192,58 @@ sf::RectangleShape seg(sf::Vector2f a, sf::Vector2f b, float thick, sf::Color co
     return s;
 }
 
-// Soft radial light blob, drawn additively onto the light map.
-void addLight(sf::RenderTarget& t, sf::Vector2f c, float r, sf::Color col) {
-    constexpr int N = 28;
-    sf::VertexArray va(sf::TriangleFan, N + 2);
-    va[0] = sf::Vertex(c, col);
-    for (int i = 0; i <= N; ++i) {
-        const float a = static_cast<float>(i) / N * 2.f * PI;
-        va[i + 1] = sf::Vertex(c + sf::Vector2f(std::cos(a) * r, std::sin(a) * r), sf::Color::Black);
+// ---------- Batched soft sprites ----------
+// Lights and particles are drawn as textured quads that share one small
+// texture, so hundreds of them cost a single draw call instead of one each.
+constexpr float DOT_SIZE = 64.f;
+// The textures are owned by Game (globals holding GPU resources can crash at
+// program exit); these pointers just let the helpers below reach them.
+const sf::Texture* g_softDot = nullptr;   // white, alpha falls off smoothly from the centre
+const sf::Texture* g_hardDot = nullptr;   // white, crisp anti-aliased circle
+
+void createDotTextures(sf::Texture& softTex, sf::Texture& hardTex) {
+    const unsigned n = static_cast<unsigned>(DOT_SIZE);
+    sf::Image soft, hard;
+    soft.create(n, n, sf::Color::Transparent);
+    hard.create(n, n, sf::Color::Transparent);
+    for (unsigned y = 0; y < n; ++y) {
+        for (unsigned x = 0; x < n; ++x) {
+            const float dx = (x + 0.5f) / n * 2.f - 1.f, dy = (y + 0.5f) / n * 2.f - 1.f;
+            const float d = std::sqrt(dx * dx + dy * dy);
+            const float f = clamp01(1.f - d);
+            soft.setPixel(x, y, sf::Color(255, 255, 255, u8(255.f * f * f)));
+            hard.setPixel(x, y, sf::Color(255, 255, 255, u8(255.f * clamp01((1.f - d) * n / 2.f))));
+        }
     }
-    t.draw(va, sf::BlendAdd);
+    softTex.loadFromImage(soft);
+    hardTex.loadFromImage(hard);
+    softTex.setSmooth(true);
+    hardTex.setSmooth(true);
+    g_softDot = &softTex;
+    g_hardDot = &hardTex;
+}
+
+// Appends a quad of radius r centred on c, textured with a whole dot texture.
+void pushDot(sf::VertexArray& va, sf::Vector2f c, float r, sf::Color col) {
+    va.append(sf::Vertex(c + sf::Vector2f(-r, -r), col, {0.f, 0.f}));
+    va.append(sf::Vertex(c + sf::Vector2f(r, -r), col, {DOT_SIZE, 0.f}));
+    va.append(sf::Vertex(c + sf::Vector2f(r, r), col, {DOT_SIZE, DOT_SIZE}));
+    va.append(sf::Vertex(c + sf::Vector2f(-r, r), col, {0.f, DOT_SIZE}));
+}
+
+sf::VertexArray g_lightBatch(sf::Quads);
+
+// Queues a soft radial light; flushLights draws all queued lights at once.
+void addLight(sf::RenderTarget&, sf::Vector2f c, float r, sf::Color col) {
+    col.a = 255;
+    pushDot(g_lightBatch, c, r, col);
+}
+
+void flushLights(sf::RenderTarget& t) {
+    RS rs(sf::BlendAdd);
+    rs.texture = g_softDot;
+    t.draw(g_lightBatch, rs);
+    g_lightBatch.clear();
 }
 
 // Vertical gradient rectangle.
@@ -927,12 +984,37 @@ struct Game {
     float shownHeroHp = 0.f, ghostHeroHp = 0.f, shownEnemyHp = 0.f, ghostEnemyHp = 0.f;
     int turnCount = 0;
 
+    bool lightingOk = true;
+    sf::Texture softDotTex, hardDotTex;
+
     Game() {
         window.setFramerateLimit(60);
-        bgTex.create(WIN_W, MAP_H * TILE);
-        lightTex.create(WIN_W, MAP_H * TILE);
+        createDotTextures(softDotTex, hardDotTex);
+        if (!bgTex.create(WIN_W, MAP_H * TILE))
+            std::cerr << "Warning: could not create the background texture.\n";
+        // The light map is soft, so half resolution looks the same and costs 4x less.
+        lightingOk = lightTex.create(WIN_W / LIGHT_SCALE, MAP_H * TILE / LIGHT_SCALE);
+        if (lightingOk) {
+            lightTex.setSmooth(true);
+            lightTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
+        }
+        particles.reserve(MAX_PARTICLES);
+        setWindowIcon();
         audio.init();
         audio.startMusic(1.f);
+    }
+
+    // Draws the Swordsman into a small image and uses it as the window/taskbar icon.
+    void setWindowIcon() {
+        sf::RenderTexture rt;
+        if (!rt.create(64, 64)) return;
+        rt.clear(sf::Color::Transparent);
+        RS rs;
+        rs.transform.translate(30.f, 36.f).scale(1.9f, 1.9f);
+        drawHeroSprite(rt, rs, ClassType::Swordsman, 0.f, false, 0.f);
+        rt.display();
+        const sf::Image img = rt.getTexture().copyToImage();
+        window.setIcon(64, 64, img.getPixelsPtr());
     }
 
     // ----- lookups -----
@@ -966,6 +1048,7 @@ struct Game {
     // ----- effects -----
     void burst(sf::Vector2f pos, int count, sf::Color col, float spMin, float spMax, float sizeMin,
                float sizeMax, float life, float gravity = 0.f, bool glow = false, float drag = 0.9f) {
+        count = std::min(count, static_cast<int>(MAX_PARTICLES) - static_cast<int>(particles.size()));
         for (int i = 0; i < count; ++i) {
             const float a = randFloat(0.f, 2.f * PI);
             const float sp = randFloat(spMin, spMax);
@@ -1225,6 +1308,7 @@ struct Game {
         ambient.clear();
         hasTarget = false;
         battleIdx = -1;
+        state = State::Exploring;
         hero.pos = sf::Vector2f(1.5f * TILE, DOOR_Y * TILE + TILE / 2.f);
         hero.facing = 1.f;
 
@@ -2153,27 +2237,29 @@ struct Game {
     }
 
     // ----- drawing: shared -----
+    // All particles of one kind go into a single vertex array and one draw call.
+    sf::VertexArray particleBatch{sf::Quads};
+    sf::VertexArray haloBatch{sf::Quads};
+
     void drawParticles(const std::vector<Particle>& ps, bool glowPass) {
+        particleBatch.clear();
+        haloBatch.clear();
         for (const Particle& p : ps) {
             if (p.glow != glowPass) continue;
             const float f = clamp01(p.life / p.maxLife);
             const float a = std::min(1.f, f * 2.f) * (std::min(1.f, (p.maxLife - p.life) * 4.f) * 0.5f + 0.5f);
             sf::Color c = p.col;
             c.a = u8(c.a * a);
-            sf::CircleShape s(p.size * (0.4f + 0.6f * f), 8);
-            s.setOrigin(s.getRadius(), s.getRadius());
-            s.setPosition(p.pos);
-            s.setFillColor(c);
-            if (glowPass) {
-                window.draw(s, sf::BlendAdd);
-                sf::CircleShape h(s.getRadius() * 2.5f, 10);
-                h.setOrigin(h.getRadius(), h.getRadius());
-                h.setPosition(p.pos);
-                h.setFillColor(alpha(c, a * 0.25f));
-                window.draw(h, sf::BlendAdd);
-            } else {
-                window.draw(s);
-            }
+            const float r = p.size * (0.4f + 0.6f * f);
+            pushDot(particleBatch, p.pos, r, c);
+            if (glowPass) pushDot(haloBatch, p.pos, r * 3.f, alpha(c, a * 0.45f));
+        }
+        RS rs(glowPass ? sf::BlendAdd : sf::BlendAlpha);
+        rs.texture = g_hardDot;
+        window.draw(particleBatch, rs);
+        if (glowPass) {
+            rs.texture = g_softDot;
+            window.draw(haloBatch, rs);
         }
     }
 
@@ -2212,6 +2298,10 @@ struct Game {
     // Builds the light map: ambient room colour plus additive light sources.
     void renderLights(bool battle) {
         const RoomDef& r = room();
+        if (!lightingOk) {   // no render-texture support: simple darkening instead
+            gradientRect(window, {0.f, 0.f, WIN_W * 1.f, STAGE_H}, sf::Color(0, 0, 0, 60), sf::Color(0, 0, 0, 90));
+            return;
+        }
         lightTex.clear(battle ? shade(r.ambient, -25) : r.ambient);
         for (int i = 0; i < static_cast<int>(torches.size()); ++i) {
             const float f = torchFlicker(i);
@@ -2241,8 +2331,10 @@ struct Game {
         }
         for (const Particle& p : particles)
             if (p.glow && p.size > 3.f) addLight(lightTex, p.pos, 30.f, alpha(p.col, 1.f) * sf::Color(120, 120, 120));
+        flushLights(lightTex);
         lightTex.display();
         sf::Sprite s(lightTex.getTexture());
+        s.setScale(static_cast<float>(LIGHT_SCALE), static_cast<float>(LIGHT_SCALE));
         window.draw(s, sf::BlendMultiply);
     }
 
@@ -2687,6 +2779,7 @@ struct Game {
                 drawHUD();
                 break;
             case State::Battle:
+                if (battleIdx < 0 || battleIdx >= static_cast<int>(enemies.size())) break;
                 drawBattleStage();
                 drawHUD();
                 break;
@@ -2713,7 +2806,7 @@ struct Game {
         if (state == State::Paused) return;
         time += dt;
         if (state == State::Exploring) updateExploring(dt);
-        if (state == State::Battle) updateBattle(dt);
+        if (state == State::Battle && battleIdx >= 0) updateBattle(dt);
         if (state == State::GameOver || state == State::Victory) endScreenTime += dt;
         updateEffects(dt);
     }

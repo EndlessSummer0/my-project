@@ -4,6 +4,12 @@ A small dungeon game written in C++ with [SFML](https://www.sfml-dev.org/), all 
 
 This project is still in progress and will keep improving.
 
+## Download (Windows)
+
+A ready-to-play build is in [`release/DungeonOfTheDemonQueen-windows.zip`](release/DungeonOfTheDemonQueen-windows.zip).
+Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It is a single file: SFML, the sound library
+(OpenAL) and the font are all built into it, so no DLLs are needed.
+
 ## How to play
 
 - Pick a class (Swordsman, Archer or Berserker) and a difficulty (Easy / Normal / Hard).
@@ -24,7 +30,10 @@ so no image or audio files are needed.
 | File | What it is |
 |------|------------|
 | `dungeon_sfml.cpp` | The whole game |
-| `font.otf` | Font used for in-game text |
+| `font_data.hpp` | `font.otf` as a C++ byte array, so the font is built into the program |
+| `tools/embed_font.cpp` | Small C++ tool that regenerates `font_data.hpp` from a font file |
+| `font.otf` | Font used for in-game text (only needed if `font_data.hpp` is missing) |
+| `release/` | Ready-to-play Windows build |
 | `_command.txt` | My personal build notes |
 | `.vscode/` | VS Code settings |
 
@@ -44,7 +53,18 @@ so no image or audio files are needed.
    - from `SFML/bin`: `sfml-graphics-2.dll`, `sfml-window-2.dll`, `sfml-system-2.dll`,
      `sfml-audio-2.dll`, `openal32.dll` (needed for sound)
    - from your MinGW `bin`: `libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`
-   - `font.otf`
+
+### Fewer DLLs: static build
+
+The SFML download also contains static libraries (the ones ending in `-s`). Linking them makes an
+exe that only needs `openal32.dll` next to it:
+
+```powershell
+g++ -std=c++17 -O2 -DSFML_STATIC dungeon_sfml.cpp -o Dungeon.exe -ISFML/include -LSFML/lib -lsfml-graphics-s -lsfml-window-s -lsfml-audio-s -lsfml-system-s -lopenal32 -lFLAC -lvorbisenc -lvorbisfile -lvorbis -logg -lfreetype -lopengl32 -lwinmm -lgdi32 -static -mwindows
+```
+
+`-mwindows` hides the black console window. The exe in `release/` was built the same way,
+but with OpenAL also compiled in statically, so it needs no DLLs at all.
 
 ## Building on Linux / macOS
 
@@ -53,4 +73,5 @@ g++ -std=c++17 -O2 dungeon_sfml.cpp -o dungeon -lsfml-graphics -lsfml-window -ls
 ./dungeon
 ```
 
-The SFML library, `.dll` and `.exe` files are not stored in this repo (see `.gitignore`).
+The SFML library, `.dll` and `.exe` files are not stored in this repo (see `.gitignore`);
+the Windows build is shipped as a zip in `release/`.
