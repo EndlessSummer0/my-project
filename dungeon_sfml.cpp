@@ -67,7 +67,8 @@ constexpr float ENEMY_TURN_DELAY  = 0.8f;
 constexpr float BATTLE_INTRO_TIME = 0.55f;
 constexpr std::size_t MAX_LOG     = 5;
 constexpr std::size_t MAX_PARTICLES = 700;
-constexpr int LIGHT_SCALE = 2;                 // light map is rendered at 1/2 resolution   // hard cap keeps big effects cheap
+constexpr int LIGHT_SCALE = 2;
+constexpr int BG_SCALE = 2;                    // room background is pre-rendered at 2x for sharp full screen                 // light map is rendered at 1/2 resolution   // hard cap keeps big effects cheap
 
 const sf::Vector2f HERO_STAGE_POS(220.f, 250.f);
 const sf::Vector2f ENEMY_STAGE_POS(585.f, 235.f);
@@ -257,12 +258,22 @@ void gradientRect(sf::RenderTarget& t, sf::FloatRect r, sf::Color top, sf::Color
 }
 
 // ---------- Text and UI helpers ----------
+// The game is laid out at 800x520 and scaled up to fill the screen. Text is
+// rasterised at the real screen size (then scaled back down) so it stays sharp.
+float g_textScale = 1.f;
+
+sf::Text makeText(const std::string& s, unsigned size) {
+    sf::Text text(s, font, static_cast<unsigned>(std::round(size * g_textScale)));
+    text.setScale(1.f / g_textScale, 1.f / g_textScale);
+    return text;
+}
+
 void drawText(sf::RenderTarget& t, const std::string& s, float x, float y,
               unsigned size, sf::Color col = sf::Color::White, bool centered = false) {
-    sf::Text text(s, font, size);
+    sf::Text text = makeText(s, size);
     text.setFillColor(col);
     text.setOutlineColor(sf::Color(0, 0, 0, col.a));
-    text.setOutlineThickness(size >= 20 ? 2.f : 1.f);
+    text.setOutlineThickness((size >= 20 ? 2.f : 1.f) * g_textScale);
     if (centered) {
         const sf::FloatRect b = text.getLocalBounds();
         text.setOrigin(std::round(b.left + b.width / 2.f), 0.f);
@@ -940,8 +951,9 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
 
 // ---------- Game ----------
 struct Game {
-    sf::RenderWindow window{sf::VideoMode(WIN_W, WIN_H), "Dungeon of the Demon Queen",
-                            sf::Style::Titlebar | sf::Style::Close};
+    sf::RenderWindow window;
+    sf::View gameView;          // maps the 800x520 game area onto the window, with black bars if needed
+    bool fullscreen = true;
     sf::Clock frameClock;
     Audio audio;
 
@@ -988,10 +1000,15 @@ struct Game {
     sf::Texture softDotTex, hardDotTex;
 
     Game() {
-        window.setFramerateLimit(60);
+        createWindow(fullscreen);
         createDotTextures(softDotTex, hardDotTex);
-        if (!bgTex.create(WIN_W, MAP_H * TILE))
+        // The room background is pre-rendered at 2x so it stays crisp when scaled to full screen.
+        if (bgTex.create(WIN_W * BG_SCALE, MAP_H * TILE * BG_SCALE)) {
+            bgTex.setSmooth(true);
+            bgTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
+        } else {
             std::cerr << "Warning: could not create the background texture.\n";
+        }
         // The light map is soft, so half resolution looks the same and costs 4x less.
         lightingOk = lightTex.create(WIN_W / LIGHT_SCALE, MAP_H * TILE / LIGHT_SCALE);
         if (lightingOk) {
@@ -999,9 +1016,39 @@ struct Game {
             lightTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
         }
         particles.reserve(MAX_PARTICLES);
-        setWindowIcon();
         audio.init();
         audio.startMusic(1.f);
+    }
+
+    // Opens the window either fullscreen (desktop resolution) or as a large window.
+    void createWindow(bool fs) {
+        fullscreen = fs;
+        const sf::VideoMode desktop = sf::VideoMode::getDesktopMode();
+        if (fs) {
+            window.create(desktop, "Dungeon of the Demon Queen", sf::Style::Fullscreen);
+        } else {
+            // biggest size that fits comfortably on the desktop, keeping the game's shape
+            const float k = std::max(1.f, std::min(desktop.width * 0.85f / WIN_W, desktop.height * 0.85f / WIN_H));
+            window.create(sf::VideoMode(static_cast<unsigned>(WIN_W * k), static_cast<unsigned>(WIN_H * k)),
+                          "Dungeon of the Demon Queen", sf::Style::Default);
+        }
+        window.setFramerateLimit(60);
+        window.setKeyRepeatEnabled(false);
+        setWindowIcon();
+        updateView();
+    }
+
+    void toggleFullscreen() { createWindow(!fullscreen); }
+
+    // Scales the game to the window size without stretching it (letterboxing).
+    void updateView() {
+        const sf::Vector2u size = window.getSize();
+        const float sx = static_cast<float>(size.x) / WIN_W, sy = static_cast<float>(size.y) / WIN_H;
+        const float scale = std::min(sx, sy);
+        const float vw = WIN_W * scale / size.x, vh = WIN_H * scale / size.y;
+        gameView = sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, WIN_H * 1.f));
+        gameView.setViewport(sf::FloatRect((1.f - vw) / 2.f, (1.f - vh) / 2.f, vw, vh));
+        g_textScale = std::clamp(scale, 1.f, 4.f);
     }
 
     // Draws the Swordsman into a small image and uses it as the window/taskbar icon.
@@ -1025,7 +1072,7 @@ struct Game {
     float mapBottom() const { return STAGE_H; }
 
     sf::Vector2f mouse() const {
-        return window.mapPixelToCoords(sf::Mouse::getPosition(window), window.getDefaultView());
+        return window.mapPixelToCoords(sf::Mouse::getPosition(window), gameView);
     }
     bool hovered(const sf::FloatRect& r) const { return r.contains(mouse()); }
 
@@ -2143,7 +2190,10 @@ struct Game {
                 break;
             case sf::Event::MouseButtonPressed:
                 if (ev.mouseButton.button == sf::Mouse::Left)
-                    onClick(window.mapPixelToCoords({ev.mouseButton.x, ev.mouseButton.y}, window.getDefaultView()));
+                    onClick(window.mapPixelToCoords({ev.mouseButton.x, ev.mouseButton.y}, gameView));
+                break;
+            case sf::Event::Resized:
+                updateView();
                 break;
             default:
                 break;
@@ -2174,6 +2224,12 @@ struct Game {
 
     void onKey(sf::Keyboard::Key k) {
         if (k == sf::Keyboard::M) { audio.toggleMute(); return; }
+        if (k == sf::Keyboard::F11 ||
+            (k == sf::Keyboard::Enter && (sf::Keyboard::isKeyPressed(sf::Keyboard::LAlt) ||
+                                          sf::Keyboard::isKeyPressed(sf::Keyboard::RAlt)))) {
+            toggleFullscreen();
+            return;
+        }
         const int digit = digitOf(k);
         switch (state) {
             case State::Menu:
@@ -2268,14 +2324,14 @@ struct Game {
             if (f.delay > 0.f) continue;
             const float a = clamp01(f.life * 2.f);
             const float pop = 1.f + std::max(0.f, f.life - 0.9f) * 2.f;
-            sf::Text t(f.text, font, f.size);
+            sf::Text t = makeText(f.text, f.size);
             const sf::FloatRect b = t.getLocalBounds();
             t.setOrigin(b.left + b.width / 2.f, b.top + b.height / 2.f);
             t.setPosition(f.pos);
-            t.setScale(pop, pop);
+            t.setScale(pop / g_textScale, pop / g_textScale);
             t.setFillColor(alpha(f.col, a));
             t.setOutlineColor(sf::Color(0, 0, 0, u8(255 * a)));
-            t.setOutlineThickness(2.f);
+            t.setOutlineThickness(2.f * g_textScale);
             window.draw(t);
         }
     }
@@ -2339,7 +2395,7 @@ struct Game {
     }
 
     sf::View shakenView() const {
-        sf::View v = window.getDefaultView();
+        sf::View v = gameView;
         if (shake > 0.f) v.move(randFloat(-shake, shake) * 0.6f, randFloat(-shake, shake) * 0.6f);
         return v;
     }
@@ -2405,7 +2461,9 @@ struct Game {
 
     void drawExploration() {
         window.setView(shakenView());
-        window.draw(sf::Sprite(bgTex.getTexture()));
+        sf::Sprite bgSprite(bgTex.getTexture());
+        bgSprite.setScale(1.f / BG_SCALE, 1.f / BG_SCALE);
+        window.draw(bgSprite);
         drawDoor();
         drawParticles(particles, false);
         drawParticles(ambient, false);
@@ -2422,7 +2480,7 @@ struct Game {
         drawParticles(ambient, true);
         drawParticles(particles, true);
         drawTexts();
-        window.setView(window.getDefaultView());
+        window.setView(gameView);
     }
 
     // ----- drawing: battle stage -----
@@ -2441,6 +2499,7 @@ struct Game {
         window.setView(shakenView());
 
         sf::Sprite bg(bgTex.getTexture());
+        bg.setScale(1.f / BG_SCALE, 1.f / BG_SCALE);
         bg.setColor(sf::Color(140, 140, 140));
         window.draw(bg);
         gradientRect(window, {0.f, 0.f, WIN_W * 1.f, STAGE_H}, sf::Color(0, 0, 0, 170), sf::Color(0, 0, 0, 40));
@@ -2528,7 +2587,7 @@ struct Game {
         drawParticles(particles, true);
         drawParticles(particles, false);
         drawTexts();
-        window.setView(window.getDefaultView());
+        window.setView(gameView);
 
         // enemy plate (top right)
         if (battleIntro <= 0.f) {
@@ -2636,7 +2695,7 @@ struct Game {
             drawText(window, "Potions: " + std::to_string(hero.potions) + " (H)    Enemies left: " +
                                  std::to_string(aliveCount()) + (doorOpen() ? "    Door: OPEN" : ""),
                      20, y0 + 92.f, 14, doorOpen() ? sf::Color(140, 255, 160) : sf::Color(220, 220, 220));
-            drawText(window, "Move: WASD / arrows / click    H: potion    Esc: pause    M: mute", 20, y0 + 128.f, 12,
+            drawText(window, "WASD/click: move  H: potion  Esc: pause  M: mute  F11: full", 20, y0 + 128.f, 11,
                      sf::Color(150, 145, 140));
             drawLog(y0 + 6.f);
         }
@@ -2665,12 +2724,12 @@ struct Game {
     void drawTitle(const std::string& s, float y, unsigned size, sf::Color col) {
         const float p = 0.5f + 0.5f * std::sin(time * 2.f);
         drawText(window, s, WIN_W / 2.f, y + 3.f, size, sf::Color(0, 0, 0, 150), true);
-        sf::Text glow(s, font, size);
+        sf::Text glow = makeText(s, size);
         const sf::FloatRect b = glow.getLocalBounds();
         glow.setOrigin(b.left + b.width / 2.f, 0.f);
         glow.setPosition(WIN_W / 2.f, y);
         glow.setFillColor(NONE);
-        glow.setOutlineThickness(5.f + p * 2.f);
+        glow.setOutlineThickness((5.f + p * 2.f) * g_textScale);
         glow.setOutlineColor(alpha(col, 0.18f));
         window.draw(glow, sf::BlendAdd);
         drawText(window, s, WIN_W / 2.f, y, size, col, true);
@@ -2713,7 +2772,7 @@ struct Game {
                  WIN_W / 2.f, 452.f, 14, sf::Color(175, 170, 165), true);
         drawText(window, "Enemies use abilities with cooldowns - watch for charge-ups and Defend!",
                  WIN_W / 2.f, 472.f, 14, sf::Color(175, 170, 165), true);
-        drawText(window, std::string("Esc: quit     M: sound ") + (audio.muted ? "OFF" : "ON"),
+        drawText(window, std::string("Esc: quit     F11: fullscreen / window     M: sound ") + (audio.muted ? "OFF" : "ON"),
                  WIN_W / 2.f, 496.f, 12, sf::Color(130, 125, 120), true);
     }
 
@@ -2795,7 +2854,9 @@ struct Game {
     }
 
     void draw() {
-        window.clear(sf::Color(18, 14, 16));
+        window.clear(sf::Color::Black);   // also paints the letterbox bars
+        window.setView(gameView);
+        window.draw(rect({WIN_W * 1.f, WIN_H * 1.f}, sf::Color(18, 14, 16), {WIN_W / 2.f, WIN_H / 2.f}));
         drawScene(state);
         drawOverlays();
         window.display();
