@@ -257,6 +257,16 @@ void gradientRect(sf::RenderTarget& t, sf::FloatRect r, sf::Color top, sf::Color
     t.draw(va);
 }
 
+// Horizontal gradient rectangle.
+void hGradientRect(sf::RenderTarget& t, sf::FloatRect r, sf::Color left, sf::Color right) {
+    sf::VertexArray va(sf::Quads, 4);
+    va[0] = sf::Vertex({r.left, r.top}, left);
+    va[1] = sf::Vertex({r.left + r.width, r.top}, right);
+    va[2] = sf::Vertex({r.left + r.width, r.top + r.height}, right);
+    va[3] = sf::Vertex({r.left, r.top + r.height}, left);
+    t.draw(va);
+}
+
 // ---------- Text and UI helpers ----------
 // The game is laid out at 800x520 and scaled up to fill the screen. Text is
 // rasterised at the real screen size (then scaled back down) so it stays sharp.
@@ -952,7 +962,9 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
 // ---------- Game ----------
 struct Game {
     sf::RenderWindow window;
-    sf::View gameView;          // maps the 800x520 game area onto the window, with black bars if needed
+    sf::View gameView;          // maps the game area onto the window, filling the whole screen
+    sf::FloatRect viewRect{0.f, 0.f, WIN_W * 1.f, WIN_H * 1.f};   // everything visible, in game units
+    sf::RenderTexture wallTex;  // repeating brick pattern used to fill the screen margins
     bool fullscreen = true;
     sf::Clock frameClock;
     Audio audio;
@@ -1015,6 +1027,11 @@ struct Game {
             lightTex.setSmooth(true);
             lightTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
         }
+        if (wallTex.create(2 * TILE * BG_SCALE, 2 * TILE * BG_SCALE)) {
+            wallTex.setView(sf::View(sf::FloatRect(0.f, 0.f, 2.f * TILE, 2.f * TILE)));
+            wallTex.setRepeated(true);
+            wallTex.setSmooth(true);
+        }
         particles.reserve(MAX_PARTICLES);
         audio.init();
         audio.startMusic(1.f);
@@ -1040,14 +1057,16 @@ struct Game {
 
     void toggleFullscreen() { createWindow(!fullscreen); }
 
-    // Scales the game to the window size without stretching it (letterboxing).
+    // Scales the game to fill the whole window without stretching it. The 800x520 game
+    // area stays in the centre; any extra space on the sides (wide screens) or above and
+    // below (tall screens) becomes a margin that is filled with walls / background art.
     void updateView() {
         const sf::Vector2u size = window.getSize();
         const float sx = static_cast<float>(size.x) / WIN_W, sy = static_cast<float>(size.y) / WIN_H;
         const float scale = std::min(sx, sy);
-        const float vw = WIN_W * scale / size.x, vh = WIN_H * scale / size.y;
-        gameView = sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, WIN_H * 1.f));
-        gameView.setViewport(sf::FloatRect((1.f - vw) / 2.f, (1.f - vh) / 2.f, vw, vh));
+        const float vw = size.x / scale, vh = size.y / scale;   // visible area in game units
+        viewRect = sf::FloatRect(-(vw - WIN_W) / 2.f, -(vh - WIN_H) / 2.f, vw, vh);
+        gameView = sf::View(viewRect);
         g_textScale = std::clamp(scale, 1.f, 4.f);
     }
 
@@ -1326,6 +1345,26 @@ struct Game {
                 }
             }
         }
+        // repeating brick tile (2x2 wall tiles) for the screen margins
+        wallTex.clear(shade(r.wall, -30));
+        for (int row = 0; row < 8; ++row) {
+            const float off = row % 2 ? 0.f : 10.f;
+            for (float bx = -off; bx < 2.f * TILE; bx += 20.f) {
+                const float l = std::max(bx, 0.f), rgt = std::min(bx + 19.f, 2.f * TILE);
+                if (rgt <= l) continue;
+                const sf::Color bc = shade(r.wall, R(-8, 10));
+                sf::RectangleShape b({rgt - l, 9.f});
+                b.setPosition(l, row * 10.f);
+                b.setFillColor(bc);
+                wallTex.draw(b);
+                sf::RectangleShape h({rgt - l, 1.f});
+                h.setPosition(l, row * 10.f);
+                h.setFillColor(shade(bc, 22));
+                wallTex.draw(h);
+            }
+        }
+        wallTex.display();
+
         // darker inner edge of the wall ring gives a bit of depth
         sf::RectangleShape edge({(MAP_W - 2) * TILE * 1.f, (MAP_H - 2) * TILE * 1.f});
         edge.setPosition(TILE, TILE);
@@ -2147,7 +2186,9 @@ struct Game {
         while (ambient.size() < want) {
             Particle p{};
             if (!inDungeon || roomIdx == 4) {   // rising embers
-                p.pos = {randFloat(0.f, WIN_W * 1.f), inDungeon ? randFloat(TILE, STAGE_H) : randFloat(0.f, WIN_H * 1.f)};
+                p.pos = inDungeon ? sf::Vector2f(randFloat(0.f, WIN_W * 1.f), randFloat(TILE, STAGE_H))
+                                  : sf::Vector2f(randFloat(viewRect.left, viewRect.left + viewRect.width),
+                                                 randFloat(viewRect.top, viewRect.top + viewRect.height));
                 p.vel = {randFloat(-8.f, 8.f), randFloat(-35.f, -12.f)};
                 p.col = sf::Color(255, randInt(90, 170), 40);
                 p.glow = true;
@@ -2400,6 +2441,34 @@ struct Game {
         return v;
     }
 
+    // Fills the parts of the screen outside the 800-wide room with more wall, fading to dark.
+    void drawWallMargins(float brightness) {
+        const sf::FloatRect v = viewRect;
+        const sf::Color tintCol(u8(255 * brightness), u8(255 * brightness), u8(255 * brightness));
+        auto wallArea = [&](sf::FloatRect a) {
+            if (a.width <= 0.f || a.height <= 0.f) return;
+            sf::RectangleShape r({a.width, a.height});
+            r.setPosition(a.left, a.top);
+            r.setTexture(&wallTex.getTexture());
+            r.setTextureRect(sf::IntRect(static_cast<int>(std::floor(a.left * BG_SCALE)), static_cast<int>(std::floor(a.top * BG_SCALE)),
+                                         static_cast<int>(a.width * BG_SCALE), static_cast<int>(a.height * BG_SCALE)));
+            r.setFillColor(tintCol);
+            window.draw(r);
+        };
+        const float pad = 30.f;   // overdraw so screen shake never shows a gap
+        const float left = v.left - pad, right = v.left + v.width + pad, top = v.top - pad;
+        wallArea({left, top, -left, STAGE_H - top});                       // left side
+        wallArea({WIN_W * 1.f, top, right - WIN_W, STAGE_H - top});        // right side
+        wallArea({0.f, top, WIN_W * 1.f, -top});                           // above the room
+        // fade towards the screen edges so the eye stays on the room
+        if (v.left < 0.f) {
+            hGradientRect(window, {left, top, -left, STAGE_H - top}, sf::Color(0, 0, 0, 200), sf::Color(0, 0, 0, 60));
+            hGradientRect(window, {WIN_W * 1.f, top, right - WIN_W, STAGE_H - top}, sf::Color(0, 0, 0, 60), sf::Color(0, 0, 0, 200));
+        }
+        if (v.top < 0.f)
+            gradientRect(window, {left, top, right - left, -top}, sf::Color(0, 0, 0, 200), sf::Color(0, 0, 0, 60));
+    }
+
     // ----- drawing: exploration -----
     void drawDoor() {
         const float x = (MAP_W - 1) * TILE, y = DOOR_Y * TILE;
@@ -2461,6 +2530,7 @@ struct Game {
 
     void drawExploration() {
         window.setView(shakenView());
+        drawWallMargins(0.75f);
         sf::Sprite bgSprite(bgTex.getTexture());
         bgSprite.setScale(1.f / BG_SCALE, 1.f / BG_SCALE);
         window.draw(bgSprite);
@@ -2497,6 +2567,7 @@ struct Game {
         const Enemy& e = enemies[battleIdx];
         const EnemyStats& st = statsOf(e);
         window.setView(shakenView());
+        drawWallMargins(0.5f);
 
         sf::Sprite bg(bgTex.getTexture());
         bg.setScale(1.f / BG_SCALE, 1.f / BG_SCALE);
@@ -2660,9 +2731,17 @@ struct Game {
 
     void drawHUD() {
         const float y0 = mapBottom();
-        gradientRect(window, {0.f, y0, WIN_W * 1.f, HUD_H * 1.f}, sf::Color(40, 30, 32), sf::Color(20, 15, 17));
-        sf::RectangleShape trim({WIN_W * 1.f, 3.f});
-        trim.setPosition(0.f, y0);
+        const float hl = viewRect.left, hw = viewRect.width;
+        const float hudBottom = std::max(WIN_H * 1.f, viewRect.top + viewRect.height);
+        gradientRect(window, {hl, y0, hw, HUD_H * 1.f}, sf::Color(40, 30, 32), sf::Color(20, 15, 17));
+        if (hudBottom > WIN_H) {
+            sf::RectangleShape below({hw, hudBottom - WIN_H});
+            below.setPosition(hl, WIN_H * 1.f);
+            below.setFillColor(sf::Color(20, 15, 17));
+            window.draw(below);
+        }
+        sf::RectangleShape trim({hw, 3.f});
+        trim.setPosition(hl, y0);
         trim.setFillColor(sf::Color(150, 115, 65));
         window.draw(trim);
 
@@ -2703,7 +2782,7 @@ struct Game {
 
     // ----- drawing: screens -----
     void drawBackdrop() {
-        gradientRect(window, {0.f, 0.f, WIN_W * 1.f, WIN_H * 1.f}, sf::Color(30, 16, 24), sf::Color(8, 6, 10));
+        gradientRect(window, viewRect, sf::Color(30, 16, 24), sf::Color(8, 6, 10));
         addLightless();
         drawParticles(ambient, true);
     }
@@ -2777,7 +2856,8 @@ struct Game {
     }
 
     void drawPause() {
-        sf::RectangleShape dim({WIN_W * 1.f, WIN_H * 1.f});
+        sf::RectangleShape dim({viewRect.width, viewRect.height});
+        dim.setPosition(viewRect.left, viewRect.top);
         dim.setFillColor(sf::Color(0, 0, 0, 160));
         window.draw(dim);
         drawPanel(window, {260.f, 90.f, 280.f, 340.f});
@@ -2817,12 +2897,14 @@ struct Game {
 
     void drawOverlays() {
         if (fade > 0.f) {
-            sf::RectangleShape r({WIN_W * 1.f, WIN_H * 1.f});
+            sf::RectangleShape r({viewRect.width, viewRect.height});
+            r.setPosition(viewRect.left, viewRect.top);
             r.setFillColor(sf::Color(0, 0, 0, u8(255 * fade)));
             window.draw(r);
         }
         if (flashWhite > 0.f) {
-            sf::RectangleShape r({WIN_W * 1.f, WIN_H * 1.f});
+            sf::RectangleShape r({viewRect.width, viewRect.height});
+            r.setPosition(viewRect.left, viewRect.top);
             r.setFillColor(sf::Color(255, 255, 255, u8(200 * flashWhite)));
             window.draw(r);
         }
@@ -2854,9 +2936,8 @@ struct Game {
     }
 
     void draw() {
-        window.clear(sf::Color::Black);   // also paints the letterbox bars
+        window.clear(sf::Color(18, 14, 16));
         window.setView(gameView);
-        window.draw(rect({WIN_W * 1.f, WIN_H * 1.f}, sf::Color(18, 14, 16), {WIN_W / 2.f, WIN_H / 2.f}));
         drawScene(state);
         drawOverlays();
         window.display();
