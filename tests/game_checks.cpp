@@ -71,6 +71,11 @@ void checkClassUnlocks(Game& game) {
     finish(2, 0, false);
     assert(!game.classUnlocked(static_cast<int>(ClassType::Samurai)));
     finish(2, 0, true);
+    for (int cls = 0; cls < CLASS_COUNT; ++cls)
+        assert(game.classUnlocked(cls) == (cls < HARD_CLASS_END));
+    finish(ESCALATION_DIFFICULTY, 1, false);
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
+    finish(ESCALATION_DIFFICULTY, 0, true);
     for (int cls = 0; cls < CLASS_COUNT; ++cls) assert(game.classUnlocked(cls));
 
     // Prior versions did not record a persistent best Story win field.
@@ -80,12 +85,16 @@ void checkClassUnlocks(Game& game) {
     writeFile(PROFILE_FILE, "ach " + std::to_string(1u << ACH_HARD) + "\n");
     game.loadProfile();
     assert(game.profile.bestStoryWin == 2);
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
+    writeFile(PROFILE_FILE, "scores 3500 12 0 3 0 8 1\n");
+    game.loadProfile();
+    assert(game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
 }
 
 void checkNewClassSkills(Game& game) {
     game.difficulty = 2;
     game.mode = 0;
-    for (int cls = NORMAL_CLASS_END; cls < CLASS_COUNT; ++cls) {
+    for (int cls = NORMAL_CLASS_END; cls < HARD_CLASS_END; ++cls) {
         const auto type = static_cast<ClassType>(cls);
         game.state = State::Menu;
         game.startFromMenu(cls);
@@ -151,6 +160,132 @@ void checkOpeningSkillLock(Game& game) {
     }
 }
 
+void checkEscalationHeroSkills(Game& game) {
+    auto prepare = [&](ClassType cls) {
+        game.difficulty = ESCALATION_DIFFICULTY;
+        game.mode = 0;
+        game.state = State::Menu;
+        game.startFromMenu(static_cast<int>(cls));
+        assert(game.loadRun() && game.hero.cls == cls);
+        assert(game.hero.equip[SLOT_WEAPON].kind == game.info().weapon);
+        for (int f = 0; f < WALK_FRAMES; ++f) {
+            assert(g_art.walkPic(cls, f));
+            assert(g_art.stepPic(cls, f));
+        }
+        for (int pose = HF_IDLE; pose < HERO_FRAMES; ++pose) {
+            assert(g_art.heroPic(cls, pose));
+            if (pose != HF_IDLE)
+                for (int f = 0; f < POSE_INBETWEENS; ++f) assert(g_art.transitionPic(cls, pose, f));
+        }
+        game.startBattle(0);
+        game.battleIntro = 0.f;
+        game.hero.dodge = 0;
+        game.foes().assign(2, game.makeEnemy(EnemyKind::Slime, false, ELITE_NONE));
+        for (auto& foe : game.foes()) { foe.hp = foe.maxHp = 300; foe.atk = 1; }
+        game.targetIdx = 0;
+    };
+    auto finishTurn = [&] {
+        for (int frame = 0; frame < 160 && game.busy(); ++frame) game.update(1.f / 60.f);
+        assert(!game.busy() && game.result == BattleResult::None);
+    };
+
+    prepare(ClassType::MartialArtist);
+    game.battleAction(4);
+    finishTurn();
+    assert(game.classCombat.crane);
+    game.battleAction(1);
+    finishTurn();
+    assert(!game.classCombat.crane && !game.skillsLocked());
+    game.battleAction(3);
+    assert(game.classCombat.counterReady);
+    const int fistTargetHp = game.foes()[0].hp;
+    assert(game.damageHero(5, false, 0, false));
+    assert(!game.classCombat.counterReady && game.foes()[0].hp < fistTargetHp);
+
+    prepare(ClassType::Necromancer);
+    game.foes()[0].hp = 1;
+    const int kills = game.hero.kills;
+    game.battleAction(1);
+    finishTurn();
+    assert(game.hero.kills == kills + 1 && game.classCombat.bones == 2);
+    game.battleAction(4);
+    finishTurn();
+    const int skeletonTargetHp = game.foes()[1].hp;
+    game.battleAction(2);
+    assert(game.classCombat.bones == 1 && game.classCombat.skeletonTurns == 2);
+    assert(game.foes()[1].hp < skeletonTargetHp && game.hero.kills == kills + 1);
+    finishTurn();
+    game.battleAction(3);
+    assert(game.classCombat.skeletonTurns == 0 && game.classCombat.bones == 1);
+    assert(game.hero.barrier == game.hero.maxHp * 35 / 100);
+
+    prepare(ClassType::Runesmith);
+    game.battleAction(1);
+    finishTurn();
+    game.battleAction(4);
+    finishTurn();
+    assert(game.classCombat.strikeRunes == 1 && game.classCombat.guardRunes == 1);
+    game.battleAction(3);
+    assert(game.classCombat.guardRunes == 0 && game.hero.barrier == game.hero.maxHp / 5);
+    const int mirrorTargetHp = game.foes()[0].hp;
+    game.damageHero(6, false, 0, false);
+    assert(game.foes()[0].hp == mirrorTargetHp - 3 && game.classCombat.mirrorPercent == 0);
+    game.damageHero(6, false, 0, false);
+    assert(game.foes()[0].hp == mirrorTargetHp - 3);
+    finishTurn();
+    game.battleAction(2);
+    assert(game.classCombat.strikeRunes == 0 && game.foes()[0].hp < mirrorTargetHp - 3);
+}
+
+void checkMotionCycles(Game& game) {
+    static_assert(MOTION_FRAMES == 12);
+    auto checkClip = [](const MotionCycle& cycle) {
+        assert(cycle.front().gesture == 0.f && cycle.back().gesture == 0.f);
+        float peak = 0.f;
+        for (int i = 1; i < MOTION_FRAMES - 1; ++i) {
+            const auto exact = sampleMotion(cycle, i / static_cast<float>(MOTION_FRAMES - 1));
+            assert(std::abs(exact.gesture - cycle[i].gesture) < 0.0001f);
+            peak = std::max(peak, exact.gesture);
+        }
+        assert(std::abs(peak - 1.f) < 0.0001f);
+    };
+    for (int cls = 0; cls < CLASS_COUNT; ++cls) {
+        const auto type = static_cast<ClassType>(cls);
+        for (int skill = 0; skill < 2; ++skill) {
+            checkClip(heroSkillMotion(type, skill));
+            game.newRun(type);
+            game.startBattle(0);
+            game.battleIntro = 0.f;
+            game.turnCount = Game::FIRST_SKILL_TURN - 1;
+            game.foes().assign(1, game.makeEnemy(EnemyKind::Ogre, false, ELITE_NONE));
+            game.battleAction(skill + 2);
+            assert(game.heroPoseSkill && game.heroSkillIndex == skill);
+        }
+    }
+
+    sf::RenderTexture art;
+    assert(art.create(128, 128));
+    RS transform;
+    transform.transform.translate(64.f, 62.f).scale(1.6f, 1.6f);
+    for (int enemy = 0; enemy < ENEMY_KINDS; ++enemy) {
+        const auto kind = static_cast<EnemyKind>(enemy);
+        for (int action = 0; action <= static_cast<int>(Intent::Fly); ++action)
+            checkClip(enemySkillMotion(kind, static_cast<Intent>(action)));
+        std::vector<unsigned long long> keys;
+        for (int frame = 0; frame < MOTION_FRAMES; ++frame) {
+            art.clear(sf::Color::Transparent);
+            drawEnemySprite(art, transform, kind, 0.f, false, frame * (2.f * PI / MOTION_FRAMES), 1.f);
+            art.display();
+            const auto pixels = art.getTexture().copyToImage();
+            const auto* bytes = pixels.getPixelsPtr();
+            unsigned long long key = 0;
+            for (unsigned i = 0; i < 128 * 128 * 4; ++i) key = key * 1099511628211ULL + bytes[i];
+            assert(key != 0 && std::find(keys.begin(), keys.end(), key) == keys.end());
+            keys.push_back(key);
+        }
+    }
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -166,7 +301,9 @@ int main() {
     checkOptions(game, true);
     checkClassUnlocks(game);
     checkNewClassSkills(game);
+    checkEscalationHeroSkills(game);
     checkOpeningSkillLock(game);
+    checkMotionCycles(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {
@@ -290,11 +427,14 @@ int main() {
         game.updateBattle(0.02f);
         assert(game.hero.hp == hp && game.pendingEnemyImpact == 0);
         const float travel = game.actTimer;
+        const float visualDuration = game.foes()[0].actionDuration;
+        assert(std::abs(travel / visualDuration - 0.6f) < 0.001f);
         game.updateBattle(travel / 2.f);
         assert(game.hero.hp == hp);
         game.updateBattle(travel / 2.f + 0.001f);
         assert(game.hero.hp < hp && game.pendingEnemyImpact == -1);
         assert(game.foes()[0].turn == 1);
+        assert(game.foes()[0].actionMotion > 0.f && game.foes()[0].actionMotion < visualDuration * 0.41f);
     }
 
     rng.seed(41);

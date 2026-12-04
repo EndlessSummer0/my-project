@@ -4,7 +4,7 @@
 #include "battle.hpp"
 
 // ---------- Screen layouts (shared by input and drawing) ----------
-sf::FloatRect menuCard(int i) { return {44.f + (i % 3) * 240.f, 108.f + (i / 3) * 68.f, 232.f, 62.f}; }
+sf::FloatRect menuCard(int i) { return {44.f + (i % 3) * 240.f, 100.f + (i / 3) * 53.f, 232.f, 48.f}; }
 const sf::FloatRect MENU_SEL[3] = {{88.f, 318.f, 200.f, 34.f}, {300.f, 318.f, 200.f, 34.f}, {512.f, 318.f, 200.f, 34.f}};
 sf::FloatRect menuButton(int i) { return {88.f + i * 158.f, 362.f, 148.f, 34.f}; }
 sf::FloatRect optionRow(int i) { return {170.f, 112.f + i * 46.f, 460.f, 38.f}; }
@@ -192,10 +192,11 @@ void Game::openOptions(State from) {
 
 bool Game::classUnlocked(int cls) const {
     return cls >= 0 && cls < CLASS_COUNT &&
-           (cls < STARTER_CLASS_COUNT || profile.bestStoryWin >= (cls < NORMAL_CLASS_END ? 1 : 2));
+           profile.bestStoryWin >= classUnlockDifficulty(cls);
 }
 
 const char* classUnlockHint(int cls) {
+    if (cls >= HARD_CLASS_END) return T("Win Story on Infinite Escalation");
     return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
 }
 
@@ -902,7 +903,8 @@ void Game::drawWorld() {
                 RS rs;
                 rs.transform.translate(m.pos + off).scale(m.facing * 0.72f, 0.72f);
                 drawShadow(m.pos + off + sf::Vector2f(0, 11.f), 9.f, 3.f);
-                drawEnemySprite(window, rs, f.kind, time + m.animOffset + 1.3f * (shown + 1), false);
+                drawEnemySprite(window, rs, f.kind, time + m.animOffset + 1.3f * (shown + 1), false,
+                                m.walkPhase + 1.1f * (shown + 1), m.walkWeight);
                 ++shown;
             }
             drawShadow(m.pos + sf::Vector2f(0, 15.f * scale), 13.f * scale, 4.5f * scale);
@@ -912,7 +914,7 @@ void Game::drawWorld() {
             }
             RS rs;
             rs.transform.translate(m.pos).scale(m.facing * scale, scale);
-            drawEnemySprite(window, rs, lead.kind, time + m.animOffset, false);
+            drawEnemySprite(window, rs, lead.kind, time + m.animOffset, false, m.walkPhase, m.walkWeight);
             if (lead.hp < lead.maxHp)
                 drawBar(window, m.pos.x - 16.f, m.pos.y - 28.f * scale, 32.f, 4.f,
                         static_cast<float>(lead.hp), static_cast<float>(lead.maxHp), sf::Color(220, 70, 60));
@@ -1027,6 +1029,13 @@ void Game::drawBattleStage() {
         if (foes()[i].death < 1.f) platform(foeBase(i) + sf::Vector2f(0, 23.f * foeScale(i)), foeCount() > 1 ? 62.f : 90.f);
     drawParticles(ambient, false);
 
+    if (classCombat.skeletonTurns > 0) {
+        RS summon;
+        summon.transform.translate(SKELETON_STAGE_POS).scale(1.75f, 1.75f);
+        drawShadow(SKELETON_STAGE_POS + sf::Vector2f(0.f, 30.f), 26.f, 6.f);
+        drawEnemySprite(window, summon, EnemyKind::Skeleton, time);
+    }
+
     // hero
     {
         const sf::Vector2f hp = heroStagePos();
@@ -1044,7 +1053,7 @@ void Game::drawBattleStage() {
                                          1.2f, 1.2f, randFloat(8.f, 16.f), 0.f, 1.f, sf::Color(150, 150, 165, 90), false});
         const float pp = heroPose != Pose::Idle ? clamp01(heroPoseT / heroPoseDur) : 0.f;
         g_heroSkillPose = heroPoseSkill;
-        drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging(), heroPose, pp);
+        drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging(), heroPose, pp, heroSkillIndex);
         g_heroSkillPose = false;
         g_flash = 0.f;
         g_alpha = 1.f;
@@ -1079,40 +1088,14 @@ void Game::drawBattleStage() {
         if (e.frozen) g_flash = std::max(g_flash, 0.35f);
         RS body = rs;
         if (e.actionMotion > 0.f && e.alive) {
-            const float p = 1.f - e.actionMotion / 0.45f;
-            const float pulse = std::sin(p * PI);
-            switch (e.animatedIntent) {
-                case Intent::Heavy:
-                    if (heavyMagic(e)) body.transform.scale(1.f + pulse * 0.05f, 1.f + pulse * 0.08f, 0.f, 16.f);
-                    else body.transform.rotate(swingAngle(p, -13.f, 21.f), {0.f, 16.f});
-                    break;
-                case Intent::Flurry:
-                    body.transform.rotate(7.f * pulse * std::sin(p * 6.f * PI), {0.f, 16.f});
-                    break;
-                case Intent::Poison:
-                case Intent::Sunder:
-                    body.transform.scale(1.f + pulse * 0.14f, 1.f - pulse * 0.1f, 0.f, 16.f);
-                    break;
-                case Intent::Phase:
-                case Intent::Fly:
-                    body.transform.translate(0.f, -7.f * pulse);
-                    break;
-                case Intent::Heal:
-                case Intent::Curse:
-                case Intent::Pact:
-                case Intent::Fire:
-                case Intent::Drain:
-                    body.transform.rotate(-7.f * pulse, {0.f, 16.f});
-                    break;
-                case Intent::Shield:
-                    body.transform.scale(1.f + 0.06f * pulse, 1.f - 0.08f * pulse, 0.f, 16.f);
-                    break;
-                case Intent::Attack:
-                    body.transform.rotate((statsOf(e).magicBasic ? -5.f : 10.f) * pulse, {0.f, 16.f});
-                    break;
-            }
+            const float p = 1.f - e.actionMotion / e.actionDuration;
+            const auto motion = sampleMotion(enemySkillMotion(e.kind, e.animatedIntent), p);
+            body.transform.translate(motion.x, motion.y).rotate(motion.angle, {0.f, 16.f})
+                          .scale(1.f + motion.stretch, 1.f - motion.stretch * 0.65f, 0.f, 16.f);
         }
-        drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e));
+        const float lungePhase = clamp01(1.f - e.lunge / 0.35f);
+        drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
+                        lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f);
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
             for (int k = 0; k < 5; ++k) {
@@ -1227,6 +1210,7 @@ void Game::drawFoePlate(const Enemy& e) {
     float ix = plate.left + 12.f;
     const float iy = plate.top + 64.f;
     if (e.elite >= 0) drawStatusIcon(ix, iy, T(ELITE_NAMES[e.elite]), 0, sf::Color(255, 210, 90));
+    if (e.graveMarked) drawStatusIcon(ix, iy, T("MARKED"), 0, sf::Color(175, 150, 205));
     if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? T("AIRBORNE") : T("ENRAGED"), 0, sf::Color(255, 80, 70));
     if (e.shieldTurns > 0) drawStatusIcon(ix, iy, "+DEF", e.shieldTurns, sf::Color(230, 225, 200));
     if (e.phaseTurns > 0) drawStatusIcon(ix, iy, T("PHASED"), e.phaseTurns, sf::Color(150, 210, 255));
@@ -1325,12 +1309,18 @@ void Game::drawBattleButtons(float y0) {
     }
     bool boss = false;
     for (const Enemy& e : foes()) boss = boss || (e.alive && statsOf(e).boss);
+    auto extraSkillCostMet = [&](int i) {
+        if (hero.cls != ClassType::Necromancer) return true;
+        if (i == 0 && classCombat.skeletonTurns > 0) return false;
+        return classCombat.bones > 0 || (i == 1 && classCombat.skeletonTurns > 0);
+    };
     auto skillSub = [&](int i) {
         if (skillsLocked()) return F("Turn {0}", FIRST_SKILL_TURN);
         if (hero.skillCd[i] > 0) return F("wait {0}", hero.skillCd[i]);
+        if (!extraSkillCostMet(i)) return std::string(T(classCombat.skeletonTurns > 0 ? "Skeleton active" : "Need Bone"));
         return std::to_string(info().skills[i].cost) + " " + T(resName());
     };
-    auto skillOk = [&](int i) { return !skillsLocked() && hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost; };
+    auto skillOk = [&](int i) { return !skillsLocked() && hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost && extraSkillCostMet(i); };
     int items = 0;
     for (int c : hero.cons) items += c;
     const std::string labels[BATTLE_BUTTONS] = {
@@ -1381,6 +1371,16 @@ void Game::drawHUD() {
         if (hero.burnTurns > 0)   drawStatusIcon(ix, iy, T("BURN"), hero.burnTurns, sf::Color(255, 150, 60));
         if (hero.weakTurns > 0)   drawStatusIcon(ix, iy, T("WEAK"), hero.weakTurns, sf::Color(200, 130, 255));
         if (hero.sunderTurns > 0) drawStatusIcon(ix, iy, T("ARMOR -50%"), hero.sunderTurns, sf::Color(255, 180, 90));
+        if (hero.cls == ClassType::MartialArtist)
+            drawStatusIcon(ix, iy, T(classCombat.crane ? "CRANE" : "TIGER"), 0, info().color);
+        if (hero.cls == ClassType::Necromancer) {
+            drawStatusIcon(ix, iy, F("BONES {0}", classCombat.bones), 0, info().color);
+            if (classCombat.skeletonTurns > 0) drawStatusIcon(ix, iy, T("SKELETON"), classCombat.skeletonTurns, info().color);
+        }
+        if (hero.cls == ClassType::Runesmith) {
+            drawStatusIcon(ix, iy, F("STRIKE {0}", classCombat.strikeRunes), 0, info().color);
+            drawStatusIcon(ix, iy, F("GUARD {0}", classCombat.guardRunes), 0, info().color);
+        }
         if (heroRaging())         drawStatusIcon(ix, iy, T("RAGE"), 0, sf::Color(255, 80, 60));
         drawLog(y0 + 6.f);
         drawBattleButtons(y0);
@@ -1470,26 +1470,26 @@ void Game::drawMenu() {
         const bool unlocked = classUnlocked(i);
         drawCard(window, r, foc, unlocked);
         RS rs;
-        const float scale = g_art.heroPic(static_cast<ClassType>(i), HF_IDLE) ? 1.2f : 0.9f;
+        const float scale = g_art.heroPic(static_cast<ClassType>(i), HF_IDLE) ? 0.95f : 0.9f;
         rs.transform.translate(r.left + 29.f, r.top + r.height / 2.f + 4.f).scale(scale, scale);
         g_alpha = unlocked ? 1.f : 0.45f;
         drawHeroSprite(window, rs, static_cast<ClassType>(i), time * 10.f, foc && unlocked, time + i);
         g_alpha = 1.f;
         const bool won = profile.classWins & (1u << i);
-        const auto title = std::to_string(i + 1) + ") " + T(c.name) + (won ? " *" : "");
-        drawTextFit(window, title, r.left + 66.f, r.top + 5.f, 17, r.width - 75.f,
+        const auto title = (i < 9 ? std::to_string(i + 1) + ") " : std::string()) + T(c.name) + (won ? " *" : "");
+        drawTextFit(window, title, r.left + 66.f, r.top + 3.f, 16, r.width - 75.f,
                     unlocked ? c.color : sf::Color(165, 160, 158));
         if (!unlocked) {
-            drawTextFit(window, classUnlockHint(i), r.left + 66.f, r.top + 28.f, 11, r.width - 75.f,
+            drawTextFit(window, classUnlockHint(i), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f,
                         sf::Color(194, 175, 145));
             continue;
         }
-        drawTextFit(window, std::string(T(c.skills[0].name)) + " / " + T(c.skills[1].name), r.left + 66.f, r.top + 28.f,
+        drawTextFit(window, std::string(T(c.skills[0].name)) + " / " + T(c.skills[1].name), r.left + 66.f, r.top + 20.f,
                     11, r.width - 75.f, sf::Color(225, 215, 200));
         std::string attrs;
         for (int k = 0; k < ATTR_COUNT; ++k)
             attrs += std::string(T(ATTR_SHORT[k])) + " " + std::to_string(c.attrs[k]) + "  ";
-        drawTextFit(window, attrs, r.left + 66.f, r.top + 44.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
+        drawTextFit(window, attrs, r.left + 66.f, r.top + 33.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
     }
 
     const std::string sel[3] = {F("Difficulty: {0}", T(diff().name)), F("Mode: {0}", T(MODE_NAMES[mode])),

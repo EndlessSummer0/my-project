@@ -37,7 +37,8 @@ constexpr int POSE_INBETWEENS = 4;
 enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT, HF_FOCUS, HF_GUARD };
 
 struct Art {
-    static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade"};
+    static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
+                                                "martial_artist", "necromancer", "runesmith"};
     static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
 
     ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
@@ -221,7 +222,9 @@ void drawIcon(sf::RenderTarget& t, const ArtPic& p, sf::Vector2f c, float size, 
 int itemIcon(const Item& it) {
     if (!it.valid()) return -1;
     if (it.slot == SLOT_WEAPON) {
-        if (it.kind == W_LANCE) return ICON_STAFF;
+        if (it.kind == W_LANCE || it.kind == W_BONE_WAND) return ICON_STAFF;
+        if (it.kind == W_RUNE_HAMMER) return ICON_MACE;
+        if (it.kind == W_FISTS) return ICON_ARMOR_LIGHT;
         if (it.kind == W_KATANA || it.kind == W_SPELLSWORD) return ICON_SWORD;
         return ICON_SWORD + std::clamp(it.kind, 0, static_cast<int>(W_MACE));
     }
