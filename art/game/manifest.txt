@@ -458,3 +458,4 @@ pose_runesmith_guard_0 65 153 0.25 17.0
 pose_runesmith_guard_1 64 153 0.25 17.0
 pose_runesmith_guard_2 64 154 0.25 17.0
 pose_runesmith_guard_3 66 154 0.25 17.0
+prop_altar 90.00 159.0 0.29444 18.0

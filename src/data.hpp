@@ -238,13 +238,23 @@ const ThemeDef THEMES[THEME_COUNT] = {
 };
 
 // ---------- Map ----------
-enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss };
-constexpr int NODE_TYPES = 6;
-const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss"};
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar };
+constexpr int NODE_TYPES = 7;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar"};
 const char* const NODE_DESCS[NODE_TYPES] = {
     "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
     "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
-    "A treasure chest... hopefully just a chest.", "A powerful foe awaits."};
+    "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
+    "Make one bargain or walk away."};
+
+enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE, ALTAR_BARGAINS };
+enum class AltarTrial { None, Dragons, Might };
+constexpr int ALTAR_TRIAL_BOOST = 25;
+constexpr int ALTAR_TRIAL_POINTS = 6;
+constexpr int BLOOD_OATH_HP_PERCENT = 15;
+constexpr int bloodOathHpCost(int maxHp) { return maxHp * BLOOD_OATH_HP_PERCENT / 100; }
+constexpr int CRIMSON_TRADE_HP_PERCENT = 20;
+constexpr int ASHEN_TITHE_POINTS = 2;
 
 constexpr int STORY_DEPTHS = 13;          // depth 0 .. 12, the Queen waits at depth 12
 constexpr int DRAGON_DEPTH = 6;
