@@ -29,7 +29,7 @@ enum ArtIcon {
     ICON_COUNT
 };
 enum ArtFx { FXA_ARROW, FXA_VENOM, FXA_FIREBALL, FXA_ICE, FXA_ORB, FXA_DAGGER, FXA_EXPLOSION, FXA_SMOKE, FXA_SHIELD, FXA_RING, FXA_COUNT };
-enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_BLACKSMITH, ART_PROP_COUNT };
+enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_BLACKSMITH, ART_BLACKSMITH_HIT, ART_PROP_COUNT };
 
 constexpr int HERO_FRAMES = 6;
 constexpr int WALK_FRAMES = 6;
@@ -97,7 +97,7 @@ struct Art {
                                                      "ogre", "golem", "dragon", "demon", "queen", "mimic",
                                                      "slime_king", "bone_lord", "swamp_matriarch", "lich",
                                                      "ogre_chief", "forge_titan", "pit_lord"};
-        static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
+        static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith", "blacksmith_hit"};
         static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                      "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
                                                      "heart", "charm", "warpaint", "tooth", "scroll"};

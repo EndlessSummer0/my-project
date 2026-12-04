@@ -22,7 +22,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **Codex tasks** (`docs/CODEX_TASKS.md`), done by Codex:
   - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): Story/Daily has one on depth 4 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 12 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`. Each pool is tuned to the same strength. Each has its own painting (`mon_slime_king` ... `mon_pit_lord`, painted facing left and shown as painted); without one, `drawEnemyArt` falls back to the base monster, 1.42x bigger and tinted.
   - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 11 always offers one in Story.
-  - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`). Picture `prop_blacksmith` (`drawBlacksmithArt`) on the campfire's third card and the Blacksmith screen. The Mystery map icon is `map_mystery`.
+  - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`). Picture `prop_blacksmith` (`drawBlacksmithArt`) on the campfire's third card and the Blacksmith screen. He strikes every 1.25 s in code (squash, blade flash, sparks); an optional `prop_blacksmith_hit` (hammer-down frame, prompt 4 in `art/ART_PROMPTS_3.md`) shows for a moment at each strike if it exists. The Mystery map icon is `map_mystery`.
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.

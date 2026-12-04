@@ -42,6 +42,13 @@ for n, (units, foot) in MINI.items():
 
 im = load('prop_blacksmith', 300)
 save('prop_blacksmith', im, im.size[0] / 2, im.size[1], 44 / im.size[1], 18)
+# Optional "hammer down" frame: made as wide as the normal one (the hammer moves
+# but the dwarf, anvil and bucket stay), feet on the same line.
+if os.path.exists(SRC + 'prop_blacksmith_hit.png'):
+    units_w = im.size[0] * 44 / im.size[1]
+    hit = load('prop_blacksmith_hit', 1000)
+    hit = resize(hit, im.size[0] / hit.size[0])
+    save('prop_blacksmith_hit', hit, hit.size[0] / 2, hit.size[1], units_w / hit.size[0], 18)
 
 im = load('map_mystery', 117)
 save('map_mystery', im, im.size[0] / 2, im.size[1] / 2, 1.0 / max(im.size), 0)

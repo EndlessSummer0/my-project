@@ -603,16 +603,49 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
 }
 
 // The blacksmith at his anvil (campfire card and Blacksmith screen). Without the
-// painting, a plain anvil with a glowing blade.
+// painting, a plain anvil with a glowing blade. Every strike he leans in a little,
+// the blade flashes and sparks fly. With the optional "hammer down" painting
+// (prop_blacksmith_hit) that frame shows for a moment at each strike.
 void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
-    if (const ArtPic* p = g_art.propPic(ART_BLACKSMITH)) {
-        drawPic(t, *p, rs, {0.f, 0.f}, 1.f, 1.f + std::sin(time * 2.f) * 0.006f);
-        return;
+    const float PERIOD = 1.25f;
+    const float ts = std::fmod(time, PERIOD);                     // seconds since the last strike
+    const unsigned strike = static_cast<unsigned>(time / PERIOD);
+    const ArtPic* p = g_art.propPic(ART_BLACKSMITH);
+    const sf::Vector2f hit = p ? sf::Vector2f(-8.f, 3.f) : sf::Vector2f(2.f, 2.f);   // the hot blade
+    if (p) {
+        // wind up (taller) before the strike, a small squash right after it
+        const float up = ts > PERIOD - 0.45f ? (ts - (PERIOD - 0.45f)) / 0.45f : 0.f;
+        const float squash = ts < 0.18f ? 1.f - ts / 0.18f : 0.f;
+        const float sy = 1.f + 0.012f * up * up - 0.018f * squash;
+        const ArtPic* down = g_art.propPic(ART_BLACKSMITH_HIT);
+        drawPic(t, down && ts < 0.16f ? *down : *p, rs, {0.f, 0.f}, 1.f + 0.008f * squash, sy);
+    } else {
+        const float f = 0.5f + 0.5f * std::sin(time * 9.f) * std::sin(time * 5.f + 2.f);
+        t.draw(poly({{-20.f, 4.f}, {8.f, 4.f}, {4.f, 9.f}, {-14.f, 9.f}}, sf::Color(95, 95, 105), sf::Color(40, 40, 48), 1.f), rs);
+        t.draw(rect({12.f, 9.f}, sf::Color(80, 80, 90), {-11.f, 13.f}, 0.f, sf::Color(40, 40, 48), 1.f), rs);
+        t.draw(rect({20.f, 3.f}, sf::Color(255, u8(150 + 60 * f), 60), {-8.f, 2.f}), rs);
     }
-    const float f = 0.5f + 0.5f * std::sin(time * 9.f) * std::sin(time * 5.f + 2.f);
-    t.draw(poly({{-20.f, 4.f}, {8.f, 4.f}, {4.f, 9.f}, {-14.f, 9.f}}, sf::Color(95, 95, 105), sf::Color(40, 40, 48), 1.f), rs);
-    t.draw(rect({12.f, 9.f}, sf::Color(80, 80, 90), {-11.f, 13.f}, 0.f, sf::Color(40, 40, 48), 1.f), rs);
-    t.draw(rect({20.f, 3.f}, sf::Color(255, u8(150 + 60 * f), 60), {-8.f, 2.f}), rs);
+    RS add(sf::BlendAdd);
+    add.transform = rs.transform;
+    if (ts < 0.2f) {   // white-hot flash along the blade
+        const float k = 1.f - ts / 0.2f;
+        t.draw(circ(6.f, sf::Color(255, 140, 50, u8(35 * k)), hit, NONE, 0.f, {1.8f, 0.7f}), add);
+        t.draw(circ(3.f, sf::Color(255, 230, 160, u8(90 * k)), hit, NONE, 0.f, {1.8f, 0.6f}), add);
+    }
+    if (ts < 0.7f) {
+        for (unsigned i = 0; i < 9; ++i) {
+            unsigned h = (strike * 9u + i) * 2654435761u;
+            h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+            const float r1 = (h & 1023u) / 1023.f, r2 = ((h >> 10) & 1023u) / 1023.f, r3 = ((h >> 20) & 1023u) / 1023.f;
+            const float life = 0.35f + 0.35f * r3;
+            if (ts > life) continue;
+            const sf::Vector2f v(-35.f + 60.f * r1, -55.f + 30.f * r2);
+            const sf::Vector2f a(hit.x + v.x * ts, hit.y + v.y * ts + 45.f * ts * ts);
+            const sf::Vector2f b(a.x - v.x * 0.03f, a.y - (v.y + 90.f * ts) * 0.03f);
+            const float k = 1.f - ts / life;
+            t.draw(seg(b, a, 0.9f, sf::Color(255, u8(150 + 100 * k), u8(60 * k), u8(255 * k))), add);
+        }
+    }
 }
 
 void drawMerchant(sf::RenderTarget& t, RS rs, float time) {
