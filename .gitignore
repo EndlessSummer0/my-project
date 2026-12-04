@@ -12,3 +12,6 @@ build/
 settings.cfg
 profile.txt
 savegame.txt
+
+# Python cache from the art scripts
+__pycache__/
