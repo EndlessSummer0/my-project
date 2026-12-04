@@ -622,6 +622,7 @@ const TrEntry TR_TABLE[] = {
     {"New skill upgrade: {0}", {"Nueva mejora de habilidad: {0}", "Nova melhoria de habilidade: {0}", "Nouvelle amélioration : {0}"}},
     {"Equipped: {0}", {"Equipado: {0}", "Equipado: {0}", "Équipé : {0}"}},
     {"Dropped: {0}", {"Tirado: {0}", "Largado: {0}", "Jeté : {0}"}},
+    {"{0} {1}", {"{1} {0}", "{1} {0}", "{1} {0}"}},
     {"Quit to menu", {"Volver al menú", "Voltar ao menu", "Retour au menu"}},
     {"Attack Power", {"Poder de Ataque", "Poder de Ataque", "Puissance d'attaque"}},
     {"Magic Power", {"Poder Mágico", "Poder Mágico", "Puissance magique"}},

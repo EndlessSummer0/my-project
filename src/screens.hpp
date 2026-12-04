@@ -1489,7 +1489,7 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
     y = std::clamp(y, 10.f, WIN_H - h - 10.f);
     drawPanel(window, {x, y, w, h}, sf::Color(20, 16, 20, 245), RARITY_COLORS[it.rarity]);
     drawTextFit(window, T(itemName(it)), x + 10.f, y + 8.f, 15, w - 20.f, RARITY_COLORS[it.rarity]);
-    drawText(window, std::string(T(RARITY_NAMES[it.rarity])) + " " + T(SLOT_NAMES[it.slot]), x + 10.f, y + 28.f, 11,
+    drawText(window, F("{0} {1}", T(RARITY_NAMES[it.rarity]), T(SLOT_NAMES[it.slot])), x + 10.f, y + 28.f, 11,
              sf::Color(170, 165, 155));
     float ly = y + 46.f;
     for (int k = 0; k < STAT_COUNT; ++k) {
