@@ -177,7 +177,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -592,6 +592,22 @@ struct Game {
     void updateKing(float dt);
     int kingDefenderMax(const KingDefender& unit) const;
     int kingReward() const;
+    bool kingWaiting() const;
+    bool kingReleased = false;
+    bool kingChoosingHeal = false, kingConfirmEvolution = false, kingReplacing = false;
+    int kingManagedUnit = 0, kingKiller = -1;
+    KingRule kingNewRule = KingRule::Roguelike;
+    std::pair<Intent, int> kingSpecial(int fi) const;
+    void kingCommand(bool special, int target = -1);
+    void stepKingParty(bool defeated);
+    int kingThreat() const;
+    int kingParty() const;
+    int kingLevelFor(int threat) const;
+    ClassType kingClass(int serial, int invader) const;
+    int kingMaxHp() const;
+    int kingPerkStrength(int path) const;
+    int kingPendingPerk() const;
+    bool kingEvolve(int index);
     void returnToMenu();
     void pollJoystick(float dt);
 

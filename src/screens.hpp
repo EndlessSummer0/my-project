@@ -451,6 +451,12 @@ void Game::onKey(sf::Keyboard::Key k) {
             if (digit >= 1 && digit <= CLASS_COUNT) startFromMenu(digit - 1);
             break;
         case State::Battle:
+            if (kingActive) {
+                if (kingChoosingHeal && digit >= 1 && digit <= 3) activate(W_KING_TARGET + digit - 1);
+                else if (digit == 1) activate(W_KING_ATTACK);
+                else if (digit == 2) activate(W_KING_SPECIAL);
+                break;
+            }
             if (k == K::Tab || k == K::E) cycleTarget(1);
             else if (k == K::Q) cycleTarget(-1);
             else if (digit >= 1 && digit <= 6) battleAction(digit);

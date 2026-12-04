@@ -39,3 +39,10 @@ Tip: every enemy shows its next move. Defend against heavy attacks!
 
 If Windows SmartScreen says "Windows protected your PC", click "More info" -> "Run anyway"
 (the exe is not code-signed, which is normal for hobby games).
+
+Demon King
+  Select Demon King from Mode, then Open campaign.
+  Choose a defeat rule. Spend Dungeon Points on rooms and defenders.
+  Command pauses for each defender's move. Toggle Watch for AI control.
+  Defenders gain levels and can evolve. The King unlocks perk choices.
+  This mode has a separate campaign save (demonking.txt).

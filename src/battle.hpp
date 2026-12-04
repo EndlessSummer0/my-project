@@ -1008,7 +1008,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
 int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
     const bool belowHalf = 2LL * e.hp < e.maxHp;
     const double surge = belowHalf && e.kind == EnemyKind::OgreChief ? 1.30 : belowHalf && e.lastStand ? 1.35 : 1.0;
-    const double a = static_cast<double>(e.atk) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
+    const double a = static_cast<double>(e.atk + (kingActive && e.demonKing && magic ? kingPerkStrength(1) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
     const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
@@ -1357,6 +1357,7 @@ void Game::mirrorAct(int fi) {
 
 void Game::enemyAct(int fi, bool projectileImpact) {
     Enemy& e = foes()[fi];
+    const auto attackKind = kingActive ? baseEnemy(e.kind) : e.kind;
     const std::string name = foeName(e);
     const sf::Vector2f base = foeBase(fi);
     if (!projectileImpact) {
@@ -1396,8 +1397,8 @@ void Game::enemyAct(int fi, bool projectileImpact) {
                 hero.burnDmg = e.kind == EnemyKind::Dragon ? 7 : 6;
                 floatText(overHero, T("BURNING"), sf::Color(255, 150, 60), 16);
             }
-            e.cd[0] = e.kind == EnemyKind::Golem || e.kind == EnemyKind::Skeleton ? 0 : (e.phase2 ? 3 : 4);
-            if (e.kind == EnemyKind::Golem || e.kind == EnemyKind::Skeleton) e.cd[1] = 4;
+            e.cd[0] = attackKind == EnemyKind::Golem || attackKind == EnemyKind::Skeleton ? 0 : (e.phase2 ? 3 : 4);
+            if (attackKind == EnemyKind::Golem || attackKind == EnemyKind::Skeleton) e.cd[1] = 4;
             break;
         }
         case Intent::Heal: {
@@ -1451,7 +1452,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             e.cd[0] = 4;
             break;
         case Intent::Curse:
-            hero.weakTurns = 3;
+            hero.weakTurns = 3 + (kingActive && e.demonKing ? kingPerkStrength(1) / 2 : 0);
             addLog(e.kind == EnemyKind::Queen ? std::string(T("Curse of Weakness! Your power drops.")) : F("{0} hexes you! Your power drops.", name));
             floatText(overHero, T("WEAKENED"), sf::Color(200, 130, 255), 16);
             fx(FxKind::Rune, HERO_STAGE_POS + sf::Vector2f(0.f, 58.f), sf::Color(170, 80, 255), 0.7f);
@@ -1715,7 +1716,7 @@ void Game::endRound() {
         if (!e.alive) continue;
         for (int& c : e.cd) if (c > 0) --c;
     }
-    guardianRound();
+    if (!kingActive) guardianRound();
     for (int i = 0; i < foeCount(); ++i)
         if (foes()[i].alive) chooseIntent(i);
     fixTarget();
@@ -2051,6 +2052,12 @@ void Game::updateBattle(float dt) {
                 pendingEnemyImpact = -1;
                 if (fi < 0) {
                     fi = actQueue.front();
+                    if (kingActive && king.command && !kingReleased && foes()[fi].alive &&
+                        !foes()[fi].stunned && !foes()[fi].frozen) {
+                        actTimer = 0.001f;
+                        return;
+                    }
+                    if (kingActive) kingReleased = false;
                     actQueue.erase(actQueue.begin());
                     actTimer = launchEnemyProjectile(fi);
                     if (actTimer > 0.f) {
@@ -2060,6 +2067,7 @@ void Game::updateBattle(float dt) {
                 }
                 if (foes()[fi].alive) foeTurn(fi, projectileImpact);
                 if (hero.hp <= 0) {
+                    if (kingActive) kingKiller = fi;
                     loseBattle();
                 } else if (allFoesDead()) {
                     winBattle();
