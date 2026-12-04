@@ -34,7 +34,7 @@ sf::FloatRect shopBag(int i) { return {420.f, 92.f + i * 44.f, 320.f, 40.f}; }
 const sf::FloatRect SHOP_LEAVE(580.f, 458.f, 160.f, 36.f);
 sf::FloatRect restCard(int i) { return {150.f + i * 260.f, 170.f, 240.f, 180.f}; }
 const sf::FloatRect REST_LEAVE(320.f, 372.f, 160.f, 34.f);
-sf::FloatRect altarCard(int i) { return {54.f + (i % 3) * 234.f, 112.f + (i / 3) * 138.f, 224.f, 128.f}; }
+sf::FloatRect altarCard(int i) { return {54.f + (i % 3) * 234.f, 100.f + (i / 3) * 144.f, 224.f, 136.f}; }
 const sf::FloatRect ALTAR_LEAVE(280.f, 393.f, 240.f, 36.f);
 const sf::FloatRect TREASURE_OPEN(300.f, 330.f, 200.f, 40.f);
 const sf::FloatRect TREASURE_LEAVE(300.f, 400.f, 200.f, 36.f);
@@ -2062,10 +2062,13 @@ void Game::drawAltarMenu() {
         drawCard(window, r, focused(W_ALTAR + i), !locked, sf::Color(156, 99, 182));
         drawTextFit(window, std::to_string(i + 1) + ") " + T(names[i]), r.left + 11.f, r.top + 8.f,
                     15, r.width - 22.f, sf::Color(231, 182, 241));
-        drawWrapped(window, costs[i], r.left + 11.f, r.top + 31.f, 12, r.width - 22.f, 14.f, sf::Color(245, 163, 160), 3);
-        drawWrapped(window, rewards[i], r.left + 11.f, r.top + 75.f, 12, r.width - 22.f, 14.f, sf::Color(229, 221, 204), 2);
+        // the reward follows the cost text, so longer translations are not cut off
+        const int costLines = std::min(3, drawWrapped(window, costs[i], r.left + 11.f, r.top + 30.f, 12, r.width - 22.f, 13.f,
+                                                      sf::Color(245, 163, 160), 3));
+        drawWrapped(window, rewards[i], r.left + 11.f, r.top + 35.f + costLines * 13.f, 12, r.width - 22.f, 13.f,
+                    sf::Color(229, 221, 204), 3);
         if (locked)
-            drawTextFit(window, T(locked), r.left + 11.f, r.top + 109.f, 11, r.width - 22.f, sf::Color(205, 180, 204));
+            drawTextFit(window, T(locked), r.left + 11.f, r.top + 116.f, 11, r.width - 22.f, sf::Color(205, 180, 204));
     }
     drawButton(window, ALTAR_LEAVE, T("Leave without a bargain"), focused(W_ALTAR_LEAVE), true, "", 14);
 }
