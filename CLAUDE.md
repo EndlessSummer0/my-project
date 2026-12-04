@@ -16,6 +16,9 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **Endless mode.** Difficulties: Easy, Normal, Hard, Infinite Escalation (enemies scale with kills).
 - **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss, cursed altar, cursed elites).
   - **Cursed Elites** (`NodeType::Cursed`, depth 4+, rare): every monster is elite and +30% HP / +15% ATK (`curseEnemy`). Clearing the room gives a Legendary item and opens a Cursed Altar (`openCursedAltar`, also rebuilt on reload).
+- **Curse levels** (Hard + Story only, `CURSE_DESCS`, `MAX_CURSE` 10): winning Story on Hard at curse N unlocks N+1 (`profile.curseUnlocked`). The Difficulty button steps Hard → Hard, Curse 1 → ... Each level adds one rule on top of the lower ones (`cursed(rule)`), and the score gets +15% per level. Saved as `curse` in the profile and run save; `scoreCurse` holds each high score's level.
+- **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
+- **Codex tasks**: `docs/CODEX_TASKS.md` holds specs for Codex (area bosses, mystery rooms, blacksmith).
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.

@@ -1589,8 +1589,10 @@ void Game::onFoeDeath(int fi, float delay) {
     e.hp = 0;
     e.death = -delay;
     battleXp += static_cast<int>(st.xp * diff().xpMul * (e.elite >= 0 ? 2.f : 1.f) * (e.follower ? 0.7f : 1.f));
-    battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f));
+    battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f) *
+                                   (cursed(CU_GOLD) ? 0.75f : 1.f));
     ++hero.kills;
+    ++profile.bestiary[static_cast<int>(e.kind)];
     if (hero.cls == ClassType::Necromancer && e.graveMarked) {
         classCombat.bones = std::min(3, classCombat.bones + 1);
         if (hasPerk(1, 1)) hero.mp = std::min(hero.maxMp, hero.mp + 4);

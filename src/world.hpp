@@ -10,6 +10,7 @@ Game::Game() {
     difficulty = std::clamp(profile.difficulty, 0, DIFFICULTY_COUNT - 1);
     mode = std::clamp(profile.mode, 0, 1);
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
+    curse = std::clamp(profile.curse, 0, profile.curseUnlocked);
     if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
     createWindow(settings.fullscreen);
     g_art.load();
@@ -266,7 +267,7 @@ void Game::newRun(ClassType c) {
     w.kind = s.weapon;
     w.stat[(c == ClassType::Mage || c == ClassType::Necromancer) ? ST_MAG : ST_ATK] = 2;
     hero.equip[SLOT_WEAPON] = w;
-    hero.cons[C_POTION] = diff().potions;
+    hero.cons[C_POTION] = diff().potions - (cursed(CU_POTION) ? 1 : 0);
     hero.cons[C_ETHER] = 1;
     hero.gold = 20;
     switch (relic) {
@@ -383,6 +384,11 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     e.elite = elite;
     e.follower = follower;
     if (elite >= 0) hpMul *= 1.6f;
+    if (cursed(CU_ATK1)) atkMul *= 1.1f;
+    if (cursed(CU_ATK2)) atkMul *= 1.1f;
+    if (cursed(CU_HP)) hpMul *= 1.1f;
+    if (cursed(CU_ELITE_HP) && elite >= 0) hpMul *= 1.2f;
+    if (cursed(CU_BOSS_HP) && st.boss) hpMul *= 1.25f;
     if (elite == ELITE_BERSERK) atkMul *= 1.3f;
     e.hp = e.maxHp = std::max(5, static_cast<int>(st.hp * hpMul));
     e.atk = std::max(3, static_cast<int>(std::round(st.atk * atkMul)));
@@ -542,7 +548,8 @@ void Game::chooseNode(int i) {
 }
 
 int Game::runScore(bool won) const {
-    const float s = (depth * 100.f + hero.kills * 10.f + hero.level * 25.f + (won ? 1000.f : 0.f)) * diff().scoreMul;
+    const float curseMul = 1.f + CURSE_SCORE_STEP * (cursed(1) ? curse : 0);
+    const float s = (depth * 100.f + hero.kills * 10.f + hero.level * 25.f + (won ? 1000.f : 0.f)) * diff().scoreMul * curseMul;
     return static_cast<int>(s);
 }
 
@@ -551,6 +558,7 @@ void Game::finishRun(bool won) {
     if (!runActive) return;
     runActive = false;
     classUnlockNotice.clear();
+    curseUnlockNotice.clear();
     ScoreEntry e;
     e.score = runScore(won);
     e.depth = depth;
@@ -559,6 +567,7 @@ void Game::finishRun(bool won) {
     e.mode = mode;
     e.level = hero.level;
     e.won = won;
+    e.curse = cursed(1) ? curse : 0;
     profile.scores.push_back(e);
     std::sort(profile.scores.begin(), profile.scores.end(), [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
     if (profile.scores.size() > 8) profile.scores.resize(8);
@@ -581,6 +590,13 @@ void Game::finishRun(bool won) {
         for (int i = 0; i < CLASS_COUNT; ++i) if (profile.classWins & (1u << i)) ++n;
         if (n >= 3) unlock(ACH_MASTER);
         if (difficulty >= 2) unlock(ACH_HARD);
+        if (mode == 0 && difficulty == CURSE_DIFFICULTY) {
+            const int next = std::min(MAX_CURSE, curse + 1);
+            if (next > profile.curseUnlocked) {
+                profile.curseUnlocked = next;
+                curseUnlockNotice = F("Curse level {0} unlocked!", next);
+            }
+        }
         if (difficulty >= 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
     }
     deleteSave();
@@ -762,13 +778,18 @@ void Game::genShop() {
 
 int shopItemPrice(const Item& it) { return itemValue(it) + 10; }
 
+// Price of shop good i (0-2 consumables, 3 respec scroll, 4-6 gear), or -1.
+int Game::shopPrice(int i) const {
+    if (i < CONS_COUNT) return cursedPrice(CONS_PRICES[i]);
+    if (i == 3) return cursedPrice(RESPEC_PRICE);
+    if (i - 4 < static_cast<int>(shopItems.size())) return cursedPrice(shopItemPrice(shopItems[i - 4]));
+    return -1;
+}
+
 // Goods: 0-2 consumables, 3 respec scroll, 4-6 gear.
 void Game::shopBuy(int i) {
-    int price = 0;
-    if (i < CONS_COUNT) price = CONS_PRICES[i];
-    else if (i == 3) price = RESPEC_PRICE;
-    else if (i - 4 < static_cast<int>(shopItems.size())) price = shopItemPrice(shopItems[i - 4]);
-    else return;
+    const int price = shopPrice(i);
+    if (price < 0) return;
     if (i >= 3 && shopBought[i]) { audio.play(Sfx::Error); return; }
     if (hero.gold < price) {
         addLog(T("You can't afford that."));
@@ -815,7 +836,7 @@ void Game::restChoice(bool train) {
         openCharacter(true);
         return;
     }
-    const int heal = hero.maxHp * 2 / 5;
+    const int heal = restHeal();
     const int before = hero.hp;
     hero.hp = std::min(hero.maxHp, hero.hp + heal);
     addLog(F("You rest by the fire (+{0} HP).", hero.hp - before));

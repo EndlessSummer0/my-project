@@ -177,6 +177,14 @@ void Game::loadProfile() {
         if (e.won && e.mode == 0) profile.bestStoryWin = std::max(profile.bestStoryWin, e.diff);
         profile.scores.push_back(e);
     }
+    const std::vector<int> sc = getInts(kv, "scoreCurse");
+    for (std::size_t i = 0; i < sc.size() && i < profile.scores.size(); ++i) profile.scores[i].curse = std::clamp(sc[i], 0, MAX_CURSE);
+    const std::vector<int> cu = getInts(kv, "curse");
+    profile.curseUnlocked = cu.size() > 0 ? std::clamp(cu[0], 0, MAX_CURSE) : 0;
+    profile.curse = cu.size() > 1 ? std::clamp(cu[1], 0, profile.curseUnlocked) : 0;
+    profile.bestiary.fill(0);
+    const std::vector<int> be = getInts(kv, "bestiary");
+    for (std::size_t i = 0; i < be.size() && i < profile.bestiary.size(); ++i) profile.bestiary[i] = std::max(0, be[i]);
 }
 
 void Game::saveProfile() const {
@@ -186,6 +194,10 @@ void Game::saveProfile() const {
     for (const ScoreEntry& e : profile.scores)
         out << " " << e.score << " " << e.depth << " " << e.cls << " " << e.diff << " " << e.mode << " " << e.level << " "
             << (e.won ? 1 : 0);
+    out << "\nscoreCurse";
+    for (const ScoreEntry& e : profile.scores) out << " " << e.curse;
+    out << "\ncurse " << profile.curseUnlocked << " " << profile.curse << "\nbestiary";
+    for (int k : profile.bestiary) out << " " << k;
     out << "\n";
     writeFile(PROFILE_FILE, out.str());
 }
@@ -213,6 +225,7 @@ void Game::saveRun() {
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
+    out << "curse " << curse << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
@@ -287,6 +300,8 @@ bool Game::loadRun() {
     nodeType = static_cast<NodeType>(std::clamp(run[6], 0, NODE_TYPES - 1));
     theme = static_cast<Theme>(std::clamp(run[7], 0, THEME_COUNT - 1));
     runEliteKills = std::max(0, run[8]);
+    const std::vector<int> cu = getInts(kv, "curse");
+    curse = cu.empty() ? 0 : std::clamp(cu[0], 0, MAX_CURSE);
     path.clear();
     for (int p : getInts(kv, "path")) path.push_back(std::clamp(p, 0, NODE_TYPES - 1));
     h.level = std::clamp(hv[0], 1, 99);

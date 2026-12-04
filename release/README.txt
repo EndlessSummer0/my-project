@@ -12,6 +12,9 @@ Menu
     Normal or higher -> Mage, Rogue, Paladin
     Hard or higher -> Samurai, Lancer, Spellblade
     Infinite Escalation -> Martial Artist, Necromancer, Runesmith
+  Curse levels: win Story on Hard to unlock Curse 1, then win at each level to unlock the next (up to 10).
+    Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
+  Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.
   Continue: go on with your saved run (it is saved when you go back to the menu or quit).
