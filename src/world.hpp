@@ -184,6 +184,7 @@ void Game::deriveStats(Hero& h) {
     }
     const int* a = h.attr;
     h.maxHp = c.baseHp + 8 * a[CON] + 5 * (h.level - 1) + g[ST_HP];
+    if (h.bloodOath) h.maxHp -= bloodOathHpCost(h.maxHp);
     h.maxMp = (c.usesMana ? 10 + 5 * a[INT] : 14 + 3 * a[CON]) + g[ST_MP];
     h.atk   = c.baseAtk + (c.dexWeapon ? a[STR] + 2 * a[DEX] : 2 * a[STR] + a[DEX] / 2) + g[ST_ATK];
     h.mag   = c.baseMag + 2 * a[INT] + g[ST_MAG];
@@ -331,6 +332,9 @@ void Game::loadRoom(int savedEntryKills) {
         case NodeType::Rest:
             props.push_back(Prop{PROP_FIRE, centre});
             break;
+        case NodeType::Altar:
+            props.push_back(Prop{PROP_ALTAR, centre});
+            break;
         case NodeType::Treasure:
             props.push_back(Prop{PROP_CHEST, centre});
             treasureOpened = false;
@@ -353,6 +357,7 @@ void Game::loadRoom(int savedEntryKills) {
     }
     if (nodeType == NodeType::Shop) addLog(T("A merchant has set up shop here."));
     if (nodeType == NodeType::Rest) addLog(T("A warm campfire crackles. Walk to it to rest."));
+    if (nodeType == NodeType::Altar) addLog(T("A Cursed Altar offers a bargain. Approach it to see the terms."));
     if (nodeType == NodeType::Treasure) addLog(T("A treasure chest! Walk to it to open it."));
 }
 
@@ -454,12 +459,17 @@ void Game::genOptions() {
     const bool storyPart = next <= QUEEN_DEPTH;
     if ((storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
         add(NodeType::Boss);
+    } else if (next == DRAGON_DEPTH - 1) {
+        add(chance(25) ? NodeType::Elite : NodeType::Fight);
+        add(NodeType::Rest);
+        add(NodeType::Altar);
     } else if (storyPart && next == QUEEN_DEPTH - 1) {
         add(NodeType::Rest);
         add(NodeType::Shop);
+        add(NodeType::Altar);
     } else {
         const int n = next >= 2 && chance(35) ? 3 : 2;
-        const int weights[NODE_TYPES] = {40, next >= 2 ? 16 : 0, next >= 2 ? 14 : 0, next >= 3 ? 12 : 0, 14, 0};
+        const int weights[NODE_TYPES] = {40, next >= 2 ? 16 : 0, next >= 2 ? 14 : 0, next >= 3 ? 12 : 0, 14, 0, next >= 2 ? 10 : 0};
         while (static_cast<int>(options.size()) < n) {
             int total = 0;
             for (int w : weights) total += w;
@@ -473,9 +483,6 @@ void Game::genOptions() {
         if (std::none_of(options.begin(), options.end(),
                          [](const MapNode& m) { return m.type == NodeType::Fight || m.type == NodeType::Elite; }))
             options[randInt(0, n - 1)].type = NodeType::Fight;
-        if (next == DRAGON_DEPTH - 1 &&
-            std::none_of(options.begin(), options.end(), [](const MapNode& m) { return m.type == NodeType::Rest; }))
-            options.back().type = NodeType::Rest;
     }
     rng.seed(std::random_device{}());
 }
@@ -685,6 +692,10 @@ void Game::touchProp(Prop& p) {
             state = State::Rest;
             audio.play(Sfx::Fire, 40.f);
             break;
+        case PROP_ALTAR:
+            state = State::Altar;
+            audio.play(Sfx::Charge);
+            break;
         case PROP_CHEST:
             state = State::Treasure;
             audio.play(Sfx::Click);
@@ -766,6 +777,58 @@ void Game::restChoice(bool train) {
     burst(hero.pos, 30, sf::Color(255, 200, 120), 20.f, 80.f, 1.5f, 3.f, 1.f, -40.f, true);
     audio.play(Sfx::Heal);
     state = State::Exploring;
+}
+
+// ---------- Cursed altar ----------
+bool Game::canTakeAltarBargain(int choice) const {
+    switch (choice) {
+        case BLOOD_OATH: return !hero.bloodOath && (endless() || depth < DRAGON_DEPTH);
+        case CRIMSON_TRADE: return hero.hp > altarTradeHp();
+        case ASHEN_TITHE: return hero.cons[C_POTION] > 0;
+        default: return false;
+    }
+}
+
+void Game::acceptAltarBargain(int choice) {
+    if (state != State::Altar || !runActive || !canTakeAltarBargain(choice)) {
+        audio.play(Sfx::Error);
+        return;
+    }
+    const auto altar = std::find_if(props.begin(), props.end(),
+                                   [](const Prop& prop) { return prop.kind == PROP_ALTAR && !prop.used; });
+    if (altar == props.end()) return;
+    switch (choice) {
+        case BLOOD_OATH:
+            hero.bloodOath = true;
+            recalcStats();
+            addLog(T("Blood Oath accepted. Defeat the next boss to restore your max HP and earn an Epic weapon."));
+            break;
+        case CRIMSON_TRADE: {
+            const int hp = altarTradeHp(), gold = altarTradeGold();
+            hero.hp -= hp;
+            gainGold(gold);
+            addLog(F("Crimson Trade: paid {0} HP for {1} gold.", hp, gold));
+            break;
+        }
+        case ASHEN_TITHE:
+            --hero.cons[C_POTION];
+            hero.statPoints += ASHEN_TITHE_POINTS;
+            addLog(F("Ashen Tithe: traded one potion for {0} attribute points.", ASHEN_TITHE_POINTS));
+            break;
+    }
+    altar->used = true;
+    state = State::Exploring;
+    focusId = -1;
+    saveRun();
+    audio.play(Sfx::Holy);
+}
+
+void Game::settleBloodOath() {
+    if (!hero.bloodOath) return;
+    hero.bloodOath = false;
+    deriveStats(hero);  // Restore the maximum while keeping current HP.
+    addLog(T("Blood Oath fulfilled. Max HP restored."));
+    addItem(genItem(SLOT_WEAPON, R_EPIC, depth, hero.cls), true);
 }
 
 // ---------- Treasure ----------
@@ -971,7 +1034,7 @@ void Game::updateEffects(float dt) {
 
 void Game::updateAmbient(float dt) {
     const bool inDungeon = state == State::Exploring || state == State::Battle || state == State::Character ||
-                           state == State::Shop || state == State::Rest || state == State::Treasure ||
+                           state == State::Shop || state == State::Rest || state == State::Treasure || state == State::Altar ||
                            state == State::PerkChoice || state == State::Map;
     const std::size_t want = 45;
     while (ambient.size() < want) {

@@ -1606,6 +1606,7 @@ void Game::winBattle() {
     unlock(ACH_FIRST);
     if (count >= 3 && !battleHurt) unlock(ACH_UNTOUCH);
     if (boss) {
+        settleBloodOath();
         addShake(20.f);
         flashWhite = 0.7f;
     }

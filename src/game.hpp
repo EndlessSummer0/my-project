@@ -27,6 +27,7 @@ struct Hero {
     int smokeTurns = 0, barrier = 0, barrierTurns = 0;
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
     int kills = 0;
+    bool bloodOath = false;
 };
 
 // What an enemy will do on its next turn. It is shown to the player in advance.
@@ -69,7 +70,7 @@ struct Mob {
     }
 };
 
-enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST };
+enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST, PROP_ALTAR };
 struct Prop {
     PropKind kind;
     sf::Vector2f pos;
@@ -150,7 +151,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory };
+                   Treasure, GameOver, Victory, Altar };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -185,6 +186,7 @@ enum WidgetId {
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
     W_REST = 900, W_TRAIN, W_REST_LEAVE,
+    W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_BARGAINS,
     W_OPEN = 1000, W_TREASURE_LEAVE,
     W_ACT = 1100, W_FOE = 1110, W_ITEM = 1120, W_ITEM_BACK = 1123,
     W_END = 1200,
@@ -380,6 +382,11 @@ struct Game {
     void shopBuy(int i);
     void shopSell(int i);
     void restChoice(bool train);
+    int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }
+    int altarTradeGold() const { return 30 + depth * 5; }
+    bool canTakeAltarBargain(int choice) const;
+    void acceptAltarBargain(int choice);
+    void settleBloodOath();
     void openTreasure();
     void finishRun(bool won);
     int runScore(bool won) const;
@@ -513,6 +520,7 @@ struct Game {
     void drawMap();
     void drawShop();
     void drawRest();
+    void drawAltarMenu();
     void drawTreasure();
     void drawPause();
     void drawEnd();

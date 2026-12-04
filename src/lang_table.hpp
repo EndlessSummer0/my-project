@@ -3,6 +3,21 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Cursed Altar", {"Altar maldito", "Altar amaldiçoado", "Autel maudit"}},
+    {"CURSED ALTAR", {"ALTAR MALDITO", "ALTAR AMALDIÇOADO", "AUTEL MAUDIT"}},
+    {"Bargain", {"Pacto", "Pacto", "Pacte"}},
+    {"Choose one bargain or leave.", {"Elige un pacto o vete.", "Escolha um pacto ou saia.", "Choisissez un pacte ou partez."}},
+    {"Leave without a bargain", {"Irse sin pacto", "Sair sem pacto", "Partir sans pacte"}},
+    {"Make one bargain or walk away.", {"Acepta un pacto o sigue tu camino.", "Aceite um pacto ou siga em frente.", "Acceptez un pacte ou poursuivez votre chemin."}},
+    {"Blood Oath", {"Juramento de sangre", "Juramento de sangue", "Serment de sang"}},
+    {"Crimson Trade", {"Trato carmesí", "Troca carmesim", "Marché écarlate"}},
+    {"Ashen Tithe", {"Diezmo de ceniza", "Dízimo de cinzas", "Dîme des cendres"}},
+    {"Lose {0} max HP ({1}%).", {"Pierdes {0} PV máximos ({1}%).", "Perca {0} PV máximos ({1}%).", "Perdez {0} PV max ({1}%)."}},
+    {"Pay {0} current HP.", {"Paga {0} PV actuales.", "Pague {0} PV atuais.", "Payez {0} PV actuels."}},
+    {"Give up 1 Potion.", {"Entrega 1 poción.", "Entregue 1 poção.", "Cédez 1 potion."}},
+    {"Receive {0} gold immediately.", {"Recibe {0} de oro al instante.", "Receba {0} de ouro na hora.", "Recevez immédiatement {0} pièces d’or."}},
+    {"Gain {0} attribute points immediately.", {"Gana {0} puntos de atributo al instante.", "Ganhe {0} pontos de atributo na hora.", "Gagnez immédiatement {0} points d’attribut."}},
+    {"Defeat the next boss to restore max HP and gain an Epic weapon.", {"Recupera tus PV máximos y gana un arma épica al vencer al próximo jefe.", "Recupere a vida máxima e ganhe uma arma épica ao derrotar o próximo chefe.", "Récupérez vos PV max et gagnez une arme épique en battant le prochain boss."}},
     {"Win Story on Infinite Escalation", {"Gana Historia en Escalada infinita", "Vença a História na Escalada infinita", "Gagnez en Histoire en Escalade infinie"}},
     {"Class skills unlock on turn {0}.", {"Las habilidades de clase se habilitan en el turno {0}.", "As habilidades de classe são liberadas no turno {0}.", "Les techniques de classe se débloquent au tour {0}."}},
     {"Turn {0}", {"Turno {0}", "Turno {0}", "Tour {0}"}},

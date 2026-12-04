@@ -521,6 +521,21 @@ void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool r
 }
 
 // ---------- Props: merchant, campfire, treasure chest ----------
+void drawCursedAltar(sf::RenderTarget& target, RS rs, float time, bool used) {
+    const sf::Color edge(39, 28, 46), stone(81, 66, 89), top(131, 109, 140);
+    const sf::Color violet = used ? sf::Color(102, 83, 111) : sf::Color(197, 122, 248);
+    target.draw(poly({{-23.f, 15.f}, {23.f, 15.f}, {28.f, 21.f}, {-28.f, 21.f}}, stone, edge, 1.2f), rs);
+    target.draw(poly({{-16.f, -5.f}, {16.f, -5.f}, {19.f, 15.f}, {-19.f, 15.f}}, stone, edge, 1.2f), rs);
+    target.draw(poly({{-24.f, -7.f}, {-17.f, -15.f}, {17.f, -15.f}, {24.f, -7.f}, {17.f, -3.f}, {-17.f, -3.f}},
+                     top, edge, 1.3f), rs);
+    target.draw(poly({{0.f, 0.f}, {5.f, 6.f}, {0.f, 12.f}, {-5.f, 6.f}}, NONE, violet, 1.2f), rs);
+    const float bob = used ? 4.f : std::sin(time * 3.f) * 2.f;
+    if (!used) target.draw(circ(15.f, sf::Color(167, 84, 223, 42), {0.f, -23.f + bob}), rs);
+    rs.transform.translate(0.f, bob);
+    target.draw(poly({{0.f, -36.f}, {8.f, -23.f}, {0.f, -13.f}, {-8.f, -23.f}}, violet, edge, 1.2f), rs);
+    target.draw(poly({{0.f, -35.f}, {0.f, -14.f}, {-7.f, -23.f}}, shade(violet, 30)), rs);
+}
+
 void drawChest(sf::RenderTarget& t, RS rs, float time, bool open) {
     if (const ArtPic* p = g_art.propPic(open ? ART_CHEST_OPEN : ART_CHEST)) {
         t.draw(circ(17.f, sf::Color(0, 0, 0, 60), {0.f, 14.f}, NONE, 0.f, {1.1f, 0.25f}), rs);
