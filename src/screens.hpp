@@ -903,7 +903,8 @@ void Game::drawWorld() {
                 RS rs;
                 rs.transform.translate(m.pos + off).scale(m.facing * 0.72f, 0.72f);
                 drawShadow(m.pos + off + sf::Vector2f(0, 11.f), 9.f, 3.f);
-                drawEnemySprite(window, rs, f.kind, time + m.animOffset + 1.3f * (shown + 1), false);
+                drawEnemySprite(window, rs, f.kind, time + m.animOffset + 1.3f * (shown + 1), false,
+                                m.walkPhase + 1.1f * (shown + 1), m.walkWeight);
                 ++shown;
             }
             drawShadow(m.pos + sf::Vector2f(0, 15.f * scale), 13.f * scale, 4.5f * scale);
@@ -913,7 +914,7 @@ void Game::drawWorld() {
             }
             RS rs;
             rs.transform.translate(m.pos).scale(m.facing * scale, scale);
-            drawEnemySprite(window, rs, lead.kind, time + m.animOffset, false);
+            drawEnemySprite(window, rs, lead.kind, time + m.animOffset, false, m.walkPhase, m.walkWeight);
             if (lead.hp < lead.maxHp)
                 drawBar(window, m.pos.x - 16.f, m.pos.y - 28.f * scale, 32.f, 4.f,
                         static_cast<float>(lead.hp), static_cast<float>(lead.maxHp), sf::Color(220, 70, 60));
@@ -1052,7 +1053,7 @@ void Game::drawBattleStage() {
                                          1.2f, 1.2f, randFloat(8.f, 16.f), 0.f, 1.f, sf::Color(150, 150, 165, 90), false});
         const float pp = heroPose != Pose::Idle ? clamp01(heroPoseT / heroPoseDur) : 0.f;
         g_heroSkillPose = heroPoseSkill;
-        drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging(), heroPose, pp);
+        drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging(), heroPose, pp, heroSkillIndex);
         g_heroSkillPose = false;
         g_flash = 0.f;
         g_alpha = 1.f;
@@ -1087,40 +1088,14 @@ void Game::drawBattleStage() {
         if (e.frozen) g_flash = std::max(g_flash, 0.35f);
         RS body = rs;
         if (e.actionMotion > 0.f && e.alive) {
-            const float p = 1.f - e.actionMotion / 0.45f;
-            const float pulse = std::sin(p * PI);
-            switch (e.animatedIntent) {
-                case Intent::Heavy:
-                    if (heavyMagic(e)) body.transform.scale(1.f + pulse * 0.05f, 1.f + pulse * 0.08f, 0.f, 16.f);
-                    else body.transform.rotate(swingAngle(p, -13.f, 21.f), {0.f, 16.f});
-                    break;
-                case Intent::Flurry:
-                    body.transform.rotate(7.f * pulse * std::sin(p * 6.f * PI), {0.f, 16.f});
-                    break;
-                case Intent::Poison:
-                case Intent::Sunder:
-                    body.transform.scale(1.f + pulse * 0.14f, 1.f - pulse * 0.1f, 0.f, 16.f);
-                    break;
-                case Intent::Phase:
-                case Intent::Fly:
-                    body.transform.translate(0.f, -7.f * pulse);
-                    break;
-                case Intent::Heal:
-                case Intent::Curse:
-                case Intent::Pact:
-                case Intent::Fire:
-                case Intent::Drain:
-                    body.transform.rotate(-7.f * pulse, {0.f, 16.f});
-                    break;
-                case Intent::Shield:
-                    body.transform.scale(1.f + 0.06f * pulse, 1.f - 0.08f * pulse, 0.f, 16.f);
-                    break;
-                case Intent::Attack:
-                    body.transform.rotate((statsOf(e).magicBasic ? -5.f : 10.f) * pulse, {0.f, 16.f});
-                    break;
-            }
+            const float p = 1.f - e.actionMotion / e.actionDuration;
+            const auto motion = sampleMotion(enemySkillMotion(e.kind, e.animatedIntent), p);
+            body.transform.translate(motion.x, motion.y).rotate(motion.angle, {0.f, 16.f})
+                          .scale(1.f + motion.stretch, 1.f - motion.stretch * 0.65f, 0.f, 16.f);
         }
-        drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e));
+        const float lungePhase = clamp01(1.f - e.lunge / 0.35f);
+        drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
+                        lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f);
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
             for (int k = 0; k < 5; ++k) {

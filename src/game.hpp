@@ -30,7 +30,6 @@ struct Hero {
 };
 
 // What an enemy will do on its next turn. It is shown to the player in advance.
-enum class Intent { Attack, Heavy, Heal, Shield, Poison, Fire, Curse, Drain, Phase, Flurry, Sunder, Pact, Fly };
 
 struct Enemy {
     EnemyKind kind{};
@@ -50,7 +49,7 @@ struct Enemy {
     bool hitHeavy = false;
     bool graveMarked = false;
     Intent animatedIntent = Intent::Attack;
-    float actionMotion = 0.f;
+    float actionMotion = 0.f, actionDuration = 1.f;
     float shownHp = 0.f, ghostHp = 0.f;
 };
 
@@ -60,6 +59,7 @@ struct Mob {
     sf::Vector2f pos, dir;
     float timer = 0.f, facing = -1.f, animOffset = 0.f;
     bool aggro = false;
+    float walkPhase = 0.f, walkWeight = 0.f;
     bool alive() const {
         return std::any_of(squad.begin(), squad.end(), [](const Enemy& e) { return e.alive; });
     }
@@ -251,6 +251,7 @@ struct Game {
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
     Pose heroPose = Pose::Idle;
+    int heroSkillIndex = -1;
     bool heroPoseSkill = false;      // the pose belongs to a skill, not a basic attack
     float heroPoseT = 0.f, heroPoseDur = 1.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f;
@@ -340,7 +341,7 @@ struct Game {
     void fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur = 0.35f, float delay = 0.f, float size = 1.f,
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
-    void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; }
+    void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; heroSkillIndex = -1; }
     void clearEffects();
     void addShake(float s) { if (settings.shake) shake = std::max(shake, s); }
     static sf::Color projColor(ProjKind k);
@@ -442,8 +443,8 @@ struct Game {
     std::string intentText(const Enemy& e, sf::Color& col, bool shortForm) const;
     void enemyBasicAttack(int fi, float mult = 1.f);
     void healEnemy(int fi, int amount, float delay = 0.3f);
-    void enemyAct(int fi);
-    void foeTurn(int fi);
+    void enemyAct(int fi, bool projectileImpact = false);
+    void foeTurn(int fi, bool projectileImpact = false);
     float launchEnemyProjectile(int fi);
     bool tickEnemyStatus(int fi);
     void endRound();

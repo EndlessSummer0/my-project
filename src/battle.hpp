@@ -101,6 +101,7 @@ void Game::startBattle(int mobIdx) {
     battleHurt = false;
     heroLunge = heroFlash = 0.f;
     heroPose = Pose::Idle;
+    heroSkillIndex = -1;
     hero.skillCd[0] = hero.skillCd[1] = 0;
     hero.defending = false;
     hero.mp = hero.maxMp;                  // stamina / mana is refilled before every fight
@@ -115,7 +116,7 @@ void Game::startBattle(int mobIdx) {
         boss = boss || st.boss;
         e.shieldTurns = e.phaseTurns = e.poisonTurns = e.burnTurns = e.weakTurns = 0;
         e.stunned = e.frozen = e.graveMarked = false;
-        e.flash = e.lunge = e.knock = e.death = 0.f;
+        e.flash = e.lunge = e.knock = e.death = e.actionMotion = 0.f;
         e.hitDelay = -1.f;
         e.shownHp = e.ghostHp = static_cast<float>(e.hp);
         for (int& c : e.cd) c = st.boss ? 1 : randInt(0, 1);
@@ -780,6 +781,7 @@ void Game::battleAction(int choice) {
                 }
                 acted = useSkill(idx);
                 if (acted) {
+                    heroSkillIndex = idx;
                     hero.skillCd[idx] = sk.cooldown;
                     hero.mp -= sk.cost;
                     if (hero.cls == ClassType::Archer && idx == 0) extraDelay = 0.45f;
@@ -1226,12 +1228,14 @@ void Game::healEnemy(int fi, int amount, float delay) {
         floatText(foeBase(fi) + sf::Vector2f(0.f, -32.f * foeScale(fi)), "+" + std::to_string(e.hp - before), sf::Color(110, 255, 120), 20, delay);
 }
 
-void Game::enemyAct(int fi) {
+void Game::enemyAct(int fi, bool projectileImpact) {
     Enemy& e = foes()[fi];
     const std::string name = foeName(e);
     const sf::Vector2f base = foeBase(fi);
-    e.animatedIntent = e.intent;
-    e.actionMotion = 0.45f;
+    if (!projectileImpact) {
+        e.animatedIntent = e.intent;
+        e.actionMotion = e.actionDuration = 0.45f * spd();
+    }
     const sf::Vector2f overEnemy = base + sf::Vector2f(0.f, -32.f * foeScale(fi));
     const sf::Vector2f overHero = HERO_STAGE_POS + sf::Vector2f(0, -90);
 
@@ -1268,6 +1272,7 @@ void Game::enemyAct(int fi) {
         case Intent::Heal: {
             const int t = std::clamp(e.healTarget, 0, foeCount() - 1);
             if (!foes()[t].alive || foes()[t].hp >= foes()[t].maxHp) {
+                e.animatedIntent = Intent::Attack;
                 enemyBasicAttack(fi);
                 break;
             }
@@ -1452,12 +1457,12 @@ float Game::launchEnemyProjectile(int fi) {
         }
     }
     e.animatedIntent = e.intent;
-    e.actionMotion = 0.45f;
+    e.actionMotion = e.actionDuration = travel / 0.6f;
     audio.play(projectile == ProjKind::Fireball ? Sfx::Fire : Sfx::Zap, 70.f);
     return travel;
 }
 
-void Game::foeTurn(int fi) {
+void Game::foeTurn(int fi, bool projectileImpact) {
     Enemy& e = foes()[fi];
     ++e.turn;
     if (e.stunned || e.frozen) {
@@ -1466,7 +1471,7 @@ void Game::foeTurn(int fi) {
         e.stunned = e.frozen = false;
         return;
     }
-    enemyAct(fi);
+    enemyAct(fi, projectileImpact);
 }
 
 // Damage over time and timers on one enemy. Returns true if it died.
@@ -1795,6 +1800,7 @@ void Game::updateBattle(float dt) {
             actTimer = -1.f;
             if (pendingEnemyImpact >= 0 || !actQueue.empty()) {
                 int fi = pendingEnemyImpact;
+                const bool projectileImpact = fi >= 0;
                 pendingEnemyImpact = -1;
                 if (fi < 0) {
                     fi = actQueue.front();
@@ -1805,7 +1811,7 @@ void Game::updateBattle(float dt) {
                         return;
                     }
                 }
-                if (foes()[fi].alive) foeTurn(fi);
+                if (foes()[fi].alive) foeTurn(fi, projectileImpact);
                 if (hero.hp <= 0) {
                     loseBattle();
                 } else if (allFoesDead()) {

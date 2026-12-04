@@ -663,6 +663,9 @@ void Game::updateMobs(float dt) {
         if (std::fabs(m.dir.x) > 0.1f) m.facing = m.dir.x > 0.f ? 1.f : -1.f;
         const sf::Vector2f before = m.pos;
         moveWithSlide(m.pos, m.dir * (speed * dt), ENEMY_R);
+        const float distance = length(m.pos - before);
+        if (distance > 0.f) m.walkPhase = std::fmod(m.walkPhase + distance * (2.f * PI / 22.f), 2.f * PI);
+        m.walkWeight = clamp01(m.walkWeight + (distance > 0.f ? dt * 9.f : -dt * 7.f));
         if (m.pos == before && length(m.dir) > 0.f) m.timer = 0.f;
     }
 }

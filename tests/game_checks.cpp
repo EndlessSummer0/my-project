@@ -237,6 +237,55 @@ void checkEscalationHeroSkills(Game& game) {
     assert(game.classCombat.strikeRunes == 0 && game.foes()[0].hp < mirrorTargetHp - 3);
 }
 
+void checkMotionCycles(Game& game) {
+    static_assert(MOTION_FRAMES == 12);
+    auto checkClip = [](const MotionCycle& cycle) {
+        assert(cycle.front().gesture == 0.f && cycle.back().gesture == 0.f);
+        float peak = 0.f;
+        for (int i = 1; i < MOTION_FRAMES - 1; ++i) {
+            const auto exact = sampleMotion(cycle, i / static_cast<float>(MOTION_FRAMES - 1));
+            assert(std::abs(exact.gesture - cycle[i].gesture) < 0.0001f);
+            peak = std::max(peak, exact.gesture);
+        }
+        assert(std::abs(peak - 1.f) < 0.0001f);
+    };
+    for (int cls = 0; cls < CLASS_COUNT; ++cls) {
+        const auto type = static_cast<ClassType>(cls);
+        for (int skill = 0; skill < 2; ++skill) {
+            checkClip(heroSkillMotion(type, skill));
+            game.newRun(type);
+            game.startBattle(0);
+            game.battleIntro = 0.f;
+            game.turnCount = Game::FIRST_SKILL_TURN - 1;
+            game.foes().assign(1, game.makeEnemy(EnemyKind::Ogre, false, ELITE_NONE));
+            game.battleAction(skill + 2);
+            assert(game.heroPoseSkill && game.heroSkillIndex == skill);
+        }
+    }
+
+    sf::RenderTexture art;
+    assert(art.create(128, 128));
+    RS transform;
+    transform.transform.translate(64.f, 62.f).scale(1.6f, 1.6f);
+    for (int enemy = 0; enemy < ENEMY_KINDS; ++enemy) {
+        const auto kind = static_cast<EnemyKind>(enemy);
+        for (int action = 0; action <= static_cast<int>(Intent::Fly); ++action)
+            checkClip(enemySkillMotion(kind, static_cast<Intent>(action)));
+        std::vector<unsigned long long> keys;
+        for (int frame = 0; frame < MOTION_FRAMES; ++frame) {
+            art.clear(sf::Color::Transparent);
+            drawEnemySprite(art, transform, kind, 0.f, false, frame * (2.f * PI / MOTION_FRAMES), 1.f);
+            art.display();
+            const auto pixels = art.getTexture().copyToImage();
+            const auto* bytes = pixels.getPixelsPtr();
+            unsigned long long key = 0;
+            for (unsigned i = 0; i < 128 * 128 * 4; ++i) key = key * 1099511628211ULL + bytes[i];
+            assert(key != 0 && std::find(keys.begin(), keys.end(), key) == keys.end());
+            keys.push_back(key);
+        }
+    }
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -254,6 +303,7 @@ int main() {
     checkNewClassSkills(game);
     checkEscalationHeroSkills(game);
     checkOpeningSkillLock(game);
+    checkMotionCycles(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {
@@ -377,11 +427,14 @@ int main() {
         game.updateBattle(0.02f);
         assert(game.hero.hp == hp && game.pendingEnemyImpact == 0);
         const float travel = game.actTimer;
+        const float visualDuration = game.foes()[0].actionDuration;
+        assert(std::abs(travel / visualDuration - 0.6f) < 0.001f);
         game.updateBattle(travel / 2.f);
         assert(game.hero.hp == hp);
         game.updateBattle(travel / 2.f + 0.001f);
         assert(game.hero.hp < hp && game.pendingEnemyImpact == -1);
         assert(game.foes()[0].turn == 1);
+        assert(game.foes()[0].actionMotion > 0.f && game.foes()[0].actionMotion < visualDuration * 0.41f);
     }
 
     rng.seed(41);
