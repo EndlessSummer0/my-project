@@ -1,4 +1,4 @@
-// embed_art.cpp - packs the game's pictures (art/game/*.png, listed in
+// embed_art.cpp - packs the game's pictures (art/game/*.png or *.jpg, listed in
 // art/game/manifest.txt) into one C++ header, so the game needs no image files.
 //
 // Build and run (from the project folder):
@@ -37,8 +37,9 @@ int main(int argc, char** argv) {
         float ax, ay, upp, foot;
         if (!(ls >> name >> ax >> ay >> upp >> foot)) continue;
         std::ifstream in(dir + "/" + name + ".png", std::ios::binary);
+        if (!in) in.open(dir + "/" + name + ".jpg", std::ios::binary);   // big backgrounds are JPEG
         if (!in) {
-            std::cerr << "cannot open " << name << ".png\n";
+            std::cerr << "cannot open " << name << ".png or .jpg\n";
             return 1;
         }
         const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());

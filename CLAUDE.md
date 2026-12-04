@@ -23,7 +23,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
   - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): Story/Daily has one on depth 4 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 12 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`. Each pool is tuned to the same strength. Each has its own painting (`mon_slime_king` ... `mon_pit_lord`, painted facing left and shown as painted); without one, `drawEnemyArt` falls back to the base monster, 1.42x bigger and tinted.
   - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 11 always offers one in Story.
   - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`). Picture `prop_blacksmith` (`drawBlacksmithArt`) on the campfire's third card and the Blacksmith screen. He swings the hammer with the user's painted animation `smith_0`..`smith_21` (24 steps at 15 fps, made by `art/tools/add_smith_anim.py` from `art/source/part3/blacksmith_anim_sheet.webp`, about 3 MB of textures); without those frames the still picture strikes in code (squash, blade flash, sparks). The Mystery map icon is `map_mystery`.
-- **Demon King mode** (`MODE_DEMON_KING` = mode 3, by Codex from `docs/CODEX_DEMON_KING.md`): the player defends a 5-room dungeon (Combat/Trap/Regeneration/Throne) with recruited monsters, paid with Dungeon Points; invaders (1-3 heroes, one at a time) fight with the normal battle system, AI on both sides. Code in `src/demonking.hpp` and `src/king_data.hpp`; `kingActive` routes input, drawing and update to it. Own save file `demonking.txt`; best streak is the profile line `demonKingBest`. The Demon King is a blue-tinted Queen until the user's `demon_king.png` arrives (prompts in `art/ART_PROMPTS_4.md`).
+- **Demon King mode** (`MODE_DEMON_KING` = mode 3, by Codex from `docs/CODEX_DEMON_KING.md`): the player defends a 5-room dungeon (Combat/Trap/Regeneration/Throne) with recruited monsters, paid with Dungeon Points; invaders (1-3 heroes, one at a time) fight with the normal battle system, AI on both sides. Part 2 (`docs/CODEX_DEMON_KING_2.md`, Codex) added Command control (the player picks each defender's move; Watch = AI), defender XP/levels and evolutions into the mini-bosses, King levels with War/Darkness/Dominion perks at 3/6/9 (`KING_PERKS[path][tier]`), threat levels with an invasion preview, Curse and Treasure rooms, and the Roguelike/Roguelite/Persistent defeat rules (`KingRule`). Code in `src/demonking.hpp` and `src/king_data.hpp`; `kingActive` routes input, drawing and update to it. Own save file `demonking.txt`; best streak is the profile line `demonKingBest`. The Demon King is a blue-tinted Queen until the user's `demon_king.png` arrives (prompts in `art/ART_PROMPTS_4.md`).
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
@@ -90,7 +90,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
   - Idle breathes slightly.
 - **Monsters** move per kind: slime squish, bat and wraith float, everyone else breathes.
 - **Second forms**: wraith phased (see-through), golem hardened (blue tint), dragon flying (lifted), queen enraged (red aura).
-- **Battle background**: `bg_<theme>` covers the visible stage area. The sources are only about 220 px wide, so they look blurry. Full-size backgrounds from the user would fix this.
+- **Battle background**: `bg_<theme>` covers the visible stage area. 8 of 9 are the user's full-size 1536x1024 paintings (`art/source/backgrounds/`, added by `art/tools/add_backgrounds.py` as JPEG quality 92; `tools/embed_art.cpp` takes `.png` or `.jpg`). Catacombs is still the old blurry 215 px one. Only the current area's background is loaded (`Art::bgPic` loads it on first draw and frees the previous one, about 6 MB). Big ones are placed so the fighters' feet sit 78% down the picture, in the middle of the painted floor. Prompts: `art/Art_Prompts_Backgrounds_Monsters_Rooms.pdf`.
 - **Where else art shows**:
   - Map node icons, shop and item-card icons, the consumable buttons in battle, and the relic icon in the menu.
   - Projectiles: arrow, venom arrow, fireball, ice, orb, dagger and bomb.
@@ -200,7 +200,7 @@ Wine was broken in the old container, so the exe could not be run there. Test th
 
 ## Ideas for next time (not started)
 
-- Full-size battle backgrounds (one wide image per area) to replace the blurry ones.
+- The Catacombs background (`bg_catacombs`), still the old blurry one.
 - An Options toggle "Classic art". `g_art.enabled` already exists; it needs a settings field, a widget and translations.
 - Pictures for the exploration rooms (floor tiles, door, menu background), and hero portraits.
 - Monster attack or hurt frames (right now the code animates them).

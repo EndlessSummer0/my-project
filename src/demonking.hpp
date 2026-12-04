@@ -717,10 +717,10 @@ void Game::drawKing() {
         drawBattleStage();
         drawPanel(window, {18.f, 379.f, 764.f, 127.f});
         drawText(window, F("Room {0} of 5 | Invader {1} of {2}", king.room + 1, king.invader + 1, king.party),
-                 400.f, 391.f, 20, heading, true);
+                 400.f, 385.f, 17, heading, true);
         if (kingWaiting()) {
             const int fi = actQueue.front();
-            drawTextFit(window, F("Command {0}", foeName(foes()[fi])), 400.f, 407.f, 15, 700.f, copy, true);
+            drawTextFit(window, F("Command {0}", foeName(foes()[fi])), 400.f, 406.f, 14, 700.f, copy, true);
             if (kingChoosingHeal) {
                 for (int i = 0; i < foeCount(); ++i) {
                     if (!foes()[i].alive || foes()[i].hp >= foes()[i].maxHp ||
@@ -787,7 +787,7 @@ void Game::drawKing() {
             if (tier >= 0) {
                 drawCard(window, r, focused(W_KING_PERK + i), true, heading);
                 drawText(window, T(KING_PATHS[i]), r.left + 10.f, r.top + 6.f, 16, heading);
-                drawTextFit(window, T(KING_PERKS[tier][i]), r.left + 10.f, r.top + 30.f, 14, r.width - 20.f, copy);
+                drawTextFit(window, T(KING_PERKS[i][tier]), r.left + 10.f, r.top + 30.f, 14, r.width - 20.f, copy);
             } else {
                 const int choice = king.perks[i];
                 drawText(window, F("Level {0}: {1}", 3 * (i + 1), T(choice >= 0 ? KING_PATHS[choice] : "Locked")),

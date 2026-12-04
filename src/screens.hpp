@@ -1126,10 +1126,14 @@ void Game::drawBattleStage() {
         sf::Sprite bg(bgArt->tex);
         bg.setScale(sc, sc);
         bg.setPosition(area.left + (area.width - ts.x * sc) / 2.f, STAGE_H + 25.f - ts.y * sc);
+        // big backgrounds (1536x1024) have a floor strip in their bottom third: put the
+        // fighters' feet about 78% down the picture, so they stand in the middle of it
+        if (ts.y >= 600) bg.setPosition(bg.getPosition().x, HERO_STAGE_POS.y + 62.f - ts.y * 0.78f * sc);
         if (bg.getPosition().y > area.top) bg.setPosition(bg.getPosition().x, area.top);
-        bg.setColor(sf::Color(205, 200, 195));
+        const bool big = ts.y >= 600;   // the big paintings are already dark: dim them less
+        bg.setColor(big ? sf::Color(240, 238, 235) : sf::Color(205, 200, 195));
         window.draw(bg);
-        gradientRect(window, {area.left, area.top, area.width, STAGE_H - area.top}, sf::Color(0, 0, 0, 130), sf::Color(0, 0, 0, 10));
+        gradientRect(window, {area.left, area.top, area.width, STAGE_H - area.top}, sf::Color(0, 0, 0, big ? 70 : 130), sf::Color(0, 0, 0, big ? 0 : 10));
     } else {
         drawWallMargins(0.5f);
         sf::Sprite bg(bgTex.getTexture());
