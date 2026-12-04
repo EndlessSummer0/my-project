@@ -253,12 +253,32 @@ void hGradientRect(sf::RenderTarget& t, sf::FloatRect r, sf::Color left, sf::Col
 // All strings are UTF-8 (needed for accents in the translations).
 sf::String U(const std::string& s) { return sf::String::fromUtf8(s.begin(), s.end()); }
 
-float textWidth(const std::string& s, unsigned size) {
-    return sf::Text(U(s), font, size).getLocalBounds().width;
-}
 // The game is laid out at 800x520 and scaled up to fill the screen. Text is
 // rasterised at the real screen size (then scaled back down) so it stays sharp.
 float g_textScale = 1.f;
+
+// Width of a text in game units. Measured at the same pixel size the text is drawn
+// at (so no extra glyphs are made) and remembered, because the menus ask for the
+// same widths every frame.
+float textWidth(const std::string& s, unsigned size) {
+    static std::unordered_map<std::string, float> cache;
+    static float cacheScale = 0.f;
+    if (cacheScale != g_textScale || cache.size() > 6000) {
+        cache.clear();
+        cacheScale = g_textScale;
+    }
+    std::string key;
+    key.reserve(s.size() + 4);
+    key += static_cast<char>(size & 0xFF);
+    key += static_cast<char>(1);
+    key += s;
+    const auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    const unsigned real = static_cast<unsigned>(std::round(size * g_textScale));
+    const float w = sf::Text(U(s), font, real).getLocalBounds().width / g_textScale;
+    cache.emplace(std::move(key), w);
+    return w;
+}
 
 sf::Text makeText(const std::string& s, unsigned size) {
     sf::Text text(U(s), font, static_cast<unsigned>(std::round(size * g_textScale)));

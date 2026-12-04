@@ -83,7 +83,9 @@ so no image or audio files are needed.
 | `release/` | Ready-to-play Windows build |
 | `_command.txt` | My personal build notes |
 
-The game writes `settings.cfg`, `profile.txt` and `savegame.txt` next to itself.
+The game writes `settings.cfg`, `profile.txt` and `savegame.txt` to `%APPDATA%\DungeonOfTheDemonQueen` on Windows
+(`~/.local/share/DungeonOfTheDemonQueen` on Linux). The folder is shown at the bottom of the Options screen.
+Files left next to the exe by older versions are still read, so old progress is kept.
 
 ## Building on Windows (MinGW / g++)
 

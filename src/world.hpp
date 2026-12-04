@@ -49,7 +49,13 @@ void Game::createWindow(bool fs) {
         window.create(sf::VideoMode(static_cast<unsigned>(WIN_W * k), static_cast<unsigned>(WIN_H * k)),
                       "Dungeon of the Demon Queen", sf::Style::Default);
     }
-    window.setFramerateLimit(60);
+    // VSync gives the smoothest motion (frames line up with the screen refresh).
+    // run() falls back to a frame limit if the driver ignores it.
+    window.setFramerateLimit(0);
+    window.setVerticalSyncEnabled(true);
+    pacing = Pacing::Probe;
+    pacingFrames = 0;
+    pacingTime = 0.f;
     window.setKeyRepeatEnabled(true);
     window.setJoystickThreshold(20.f);
     setWindowIcon();

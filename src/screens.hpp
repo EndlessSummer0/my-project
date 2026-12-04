@@ -8,7 +8,7 @@ sf::FloatRect menuCard(int i) { return {88.f + (i % 2) * 319.f, 108.f + (i / 2) 
 const sf::FloatRect MENU_SEL[3] = {{88.f, 318.f, 200.f, 34.f}, {300.f, 318.f, 200.f, 34.f}, {512.f, 318.f, 200.f, 34.f}};
 sf::FloatRect menuButton(int i) { return {88.f + i * 158.f, 362.f, 148.f, 34.f}; }
 sf::FloatRect optionRow(int i) { return {170.f, 112.f + i * 46.f, 460.f, 38.f}; }
-const sf::FloatRect OPT_BACK(300.f, 404.f, 200.f, 38.f);
+const sf::FloatRect OPT_BACK(300.f, 420.f, 200.f, 38.f);
 const sf::FloatRect REC_BACK(300.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
 sf::FloatRect charTabRect(int i) { return {60.f + i * 150.f, 58.f, 140.f, 28.f}; }
@@ -195,12 +195,13 @@ void Game::startFromMenu(int cls) {
 }
 
 void Game::returnToMenu() {
-    if (state != State::Victory && state != State::GameOver) saveRun();   // keep the exact spot
+    const bool keep = state != State::Victory && state != State::GameOver;
     state = State::Menu;
     focusId = -1;
     clearEffects();
     ambient.clear();
     toasts.clear();
+    if (keep) saveRun();                     // keep the exact spot
     battleMob = -1;
     audio.playTrack(Track::Menu);
 }
@@ -1304,8 +1305,10 @@ void Game::drawTitle(const std::string& s, float y, unsigned size, sf::Color col
     glow.setOrigin(b.left + b.width / 2.f, 0.f);
     glow.setPosition(WIN_W / 2.f, y);
     glow.setFillColor(NONE);
-    glow.setOutlineThickness((5.f + p * 2.f) * g_textScale);
-    glow.setOutlineColor(alpha(col, 0.18f));
+    // The thickness must stay fixed: SFML keeps a copy of every letter for every outline
+    // thickness, so animating it filled the font texture (memory leak, letters turned to blocks).
+    glow.setOutlineThickness(std::round(6.f * g_textScale));
+    glow.setOutlineColor(alpha(col, 0.12f + 0.1f * p));
     window.draw(glow, sf::BlendAdd);
     drawText(window, s, WIN_W / 2.f, y, fs, col, true);
 }
@@ -1382,7 +1385,7 @@ void Game::drawMenu() {
 void Game::drawOptions() {
     if (optionsFrom == State::Paused) { drawScene(pausedFrom); dimScreen(190); }
     else drawBackdrop();
-    drawPanel(window, {150.f, 40.f, 500.f, 418.f});
+    drawPanel(window, {150.f, 40.f, 500.f, 446.f});
     drawTitle(T("OPTIONS"), 52.f, 30, sf::Color(235, 190, 90));
     const char* labels[6] = {"Language", "Music volume", "Sound volume", "Battle speed", "Screen shake", "Display"};
     const std::string values[6] = {
@@ -1411,7 +1414,8 @@ void Game::drawOptions() {
     drawButton(window, OPT_BACK, T("Back"), focused(W_OPT_BACK));
     drawText(window, T("Left / right or click to change. Settings are saved automatically."), WIN_W / 2.f, 385.f, 11,
              sf::Color(160, 155, 150), true);
-    if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 446.f, 12, sf::Color(255, 150, 120), true);
+    drawTextFit(window, F("Save folder: {0}", saveFolder()), WIN_W / 2.f, 400.f, 10, 480.f, sf::Color(130, 125, 120), true);
+    if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 464.f, 12, sf::Color(255, 150, 120), true);
 }
 
 void Game::drawRecords() {

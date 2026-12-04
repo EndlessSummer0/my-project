@@ -505,20 +505,38 @@ struct Game {
     void loadProfile();
     void saveProfile() const;
     bool hasSave() const;
-    void saveRun() const;
+    void saveRun();
     bool loadRun();
     void restoreRoom(const std::vector<int>& r);
     void deleteSave() const;
+    std::string saveFolder() const;
 
     // ----- main loop -----
     void update(float dt);
     void updateEffects(float dt);
     void updateAmbient(float dt);
+    enum class Pacing { Probe, VSync, Limited };
+    Pacing pacing = Pacing::Probe;
+    int pacingFrames = 0;
+    float pacingTime = 0.f;
     void run() {
         while (window.isOpen()) {
             sf::Event ev;
             while (window.pollEvent(ev)) handleEvent(ev);
-            const float dt = std::min(frameClock.restart().asSeconds(), 0.05f);
+            const float raw = frameClock.restart().asSeconds();
+            if (pacing == Pacing::Probe && ++pacingFrames > 10) {
+                // if VSync is ignored the game would run at hundreds of FPS and waste CPU
+                pacingTime += raw;
+                if (pacingFrames >= 70) {
+                    const bool vsyncWorks = pacingTime / 60.f > 1.f / 260.f;
+                    if (!vsyncWorks) {
+                        window.setVerticalSyncEnabled(false);
+                        window.setFramerateLimit(120);
+                    }
+                    pacing = vsyncWorks ? Pacing::VSync : Pacing::Limited;
+                }
+            }
+            const float dt = std::min(raw, 0.05f);
             pollJoystick(dt);
             update(dt);
             layoutWidgets();

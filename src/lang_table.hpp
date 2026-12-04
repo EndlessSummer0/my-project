@@ -584,6 +584,8 @@ const TrEntry TR_TABLE[] = {
     {"PAUSED", {"PAUSA", "PAUSA", "PAUSE"}},
     {"Resume", {"Reanudar", "Continuar", "Reprendre"}},
     {"Exit game", {"Salir del juego", "Sair do jogo", "Quitter le jeu"}},
+    {"Could not save the game!", {"¡No se pudo guardar la partida!", "Não foi possível salvar o jogo!", "Impossible de sauvegarder la partie !"}},
+    {"Save folder: {0}", {"Carpeta de guardado: {0}", "Pasta de salvamento: {0}", "Dossier de sauvegarde : {0}"}},
     {"Your progress is saved when you leave.", {"Tu progreso se guarda al salir.", "Seu progresso é salvo ao sair.", "Votre progression est sauvegardée en quittant."}},
     {"Battle: 1-6 actions, Tab: change target", {"Combate: 1-6 acciones, Tab: cambiar objetivo", "Batalha: 1-6 ações, Tab: trocar alvo", "Combat : 1-6 actions, Tab : changer de cible"}},
     {"C: character   H: potion   M: mute", {"C: personaje   H: poción   M: silenciar", "C: personagem   H: poção   M: mudo", "C : personnage   H : potion   M : muet"}},

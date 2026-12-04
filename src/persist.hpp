@@ -6,16 +6,58 @@
 #include <sstream>
 #include <cstdio>
 
+#include <filesystem>
+
+namespace fs = std::filesystem;
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void* module, wchar_t* name, unsigned long size);
+#endif
+
 namespace {
 const char* const SETTINGS_FILE = "settings.cfg";
 const char* const PROFILE_FILE = "profile.txt";
 const char* const SAVE_FILE = "savegame.txt";
 int g_saveExists = -1;        // cached: -1 unknown, 0 no, 1 yes
 
-// Reads "key rest-of-line" pairs.
-std::map<std::string, std::string> readKeyValues(const char* path) {
+// The folder next to the exe (older versions kept their files there).
+fs::path exeDir() {
+#ifdef _WIN32
+    wchar_t buf[1024];
+    const unsigned long n = GetModuleFileNameW(nullptr, buf, 1024);
+    if (n > 0 && n < 1024) return fs::path(std::wstring(buf, n)).parent_path();
+#endif
+    return fs::path(".");
+}
+
+// Where settings, achievements and the saved run live. On Windows this is
+// %APPDATA%\DungeonOfTheDemonQueen: always writable, even when the game sits in a
+// protected folder (Desktop / Documents with ransomware protection, Program Files, a zip).
+const fs::path& dataDir() {
+    static const fs::path dir = [] {
+        fs::path d;
+#ifdef _WIN32
+        if (const wchar_t* a = _wgetenv(L"APPDATA"); a && *a) d = fs::path(a) / L"DungeonOfTheDemonQueen";
+#else
+        if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x) d = fs::path(x) / "DungeonOfTheDemonQueen";
+        else if (const char* h = std::getenv("HOME"); h && *h) d = fs::path(h) / ".local" / "share" / "DungeonOfTheDemonQueen";
+#endif
+        std::error_code ec;
+        if (!d.empty()) fs::create_directories(d, ec);
+        if (d.empty() || !fs::is_directory(d, ec)) d = exeDir();
+        return d;
+    }();
+    return dir;
+}
+
+fs::path dataFile(const char* name) { return dataDir() / name; }
+
+// Reads "key rest-of-line" pairs. Falls back to the copy next to the exe, so the
+// progress of older versions is picked up.
+std::map<std::string, std::string> readKeyValues(const char* name) {
     std::map<std::string, std::string> kv;
-    std::ifstream in(path);
+    std::ifstream in(dataFile(name));
+    if (!in) in.open(exeDir() / name);
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -24,6 +66,33 @@ std::map<std::string, std::string> readKeyValues(const char* path) {
         kv[line.substr(0, sp)] = line.substr(sp + 1);
     }
     return kv;
+}
+
+// Writes a whole file safely: first to a temporary file, then swapped in, so a crash
+// or a full disk never leaves half a save behind. Returns false if it failed.
+bool writeFile(const char* name, const std::string& text) {
+    const fs::path target = dataFile(name);
+    fs::path tmp = target;
+    tmp += ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << text;
+        out.flush();
+        if (!out) return false;
+    }
+    std::error_code ec;
+    fs::rename(tmp, target, ec);
+    if (ec) {                                 // some systems refuse to rename over a file
+        fs::remove(target, ec);
+        fs::rename(tmp, target, ec);
+    }
+    return !ec;
+}
+
+bool fileExists(const char* name) {
+    std::error_code ec;
+    return fs::exists(dataFile(name), ec) || fs::exists(exeDir() / name, ec);
 }
 
 int getInt(const std::map<std::string, std::string>& kv, const std::string& k, int def) {
@@ -77,9 +146,10 @@ void Game::loadSettings() {
 }
 
 void Game::saveSettings() const {
-    std::ofstream out(SETTINGS_FILE);
+    std::ostringstream out;
     out << "music " << settings.music << "\nsfx " << settings.sfx << "\nspeed " << settings.speed << "\nshake "
         << settings.shake << "\nfullscreen " << settings.fullscreen << "\nlang " << settings.lang << "\n";
+    writeFile(SETTINGS_FILE, out.str());
 }
 
 void Game::loadProfile() {
@@ -106,31 +176,35 @@ void Game::loadProfile() {
 }
 
 void Game::saveProfile() const {
-    std::ofstream out(PROFILE_FILE);
+    std::ostringstream out;
     out << "ach " << profile.ach << "\nelites " << profile.eliteKills << "\nwins " << profile.classWins << "\ndifficulty "
         << profile.difficulty << "\nmode " << profile.mode << "\nrelic " << profile.relic << "\nscores";
     for (const ScoreEntry& e : profile.scores)
         out << " " << e.score << " " << e.depth << " " << e.cls << " " << e.diff << " " << e.mode << " " << e.level << " "
             << (e.won ? 1 : 0);
     out << "\n";
+    writeFile(PROFILE_FILE, out.str());
 }
 
+std::string Game::saveFolder() const { return dataDir().u8string(); }
+
 bool Game::hasSave() const {
-    if (g_saveExists < 0) g_saveExists = std::ifstream(SAVE_FILE).good() ? 1 : 0;
+    if (g_saveExists < 0) g_saveExists = fileExists(SAVE_FILE) ? 1 : 0;
     return g_saveExists == 1;
 }
 
 void Game::deleteSave() const {
-    std::remove(SAVE_FILE);
+    std::error_code ec;
+    fs::remove(dataFile(SAVE_FILE), ec);
+    fs::remove(exeDir() / SAVE_FILE, ec);     // an old save must not come back
     g_saveExists = 0;
 }
 
 // Saved at the start of every room and when the player leaves. The room is rebuilt from
 // the seed, then the "room" line puts back what already happened in it.
-void Game::saveRun() const {
+void Game::saveRun() {
     if (!runActive || hero.hp <= 0) return;   // never save a hero who is already dead
-    std::ofstream out(SAVE_FILE);
-    if (!out) return;
+    std::ostringstream out;
     const Hero& h = hero;
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
@@ -168,7 +242,12 @@ void Game::saveRun() const {
         for (const Enemy& e : m.squad) out << " " << (e.alive ? std::max(1, e.hp) : 0);
     }
     out << "\n";
-    g_saveExists = out.good() ? 1 : 0;
+    if (writeFile(SAVE_FILE, out.str())) {
+        g_saveExists = 1;
+    } else {
+        g_saveExists = fileExists(SAVE_FILE) ? 1 : 0;
+        toast(T("Could not save the game!"), dataDir().u8string(), sf::Color(240, 90, 80));
+    }
 }
 
 bool Game::loadRun() {
