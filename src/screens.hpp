@@ -1417,8 +1417,11 @@ void Game::drawHUD() {
         drawLog(y0 + 6.f);
         drawBattleButtons(y0);
     } else {
-        drawText(window, F("Depth {0}: {1}", depth, T(themeDef().name)), 20, y0 + 8.f, 17, sf::Color(230, 190, 90));
-        drawTextRight(window, F("{0} gold", hero.gold), 390.f, y0 + 10.f, 14, sf::Color(255, 215, 80));
+        // Long area names (Spanish, French) shrink so they never run into the gold.
+        const std::string goldText = F("{0} gold", hero.gold);
+        const float areaW = 390.f - 20.f - textWidth(goldText, 14) - 12.f;
+        drawTextFit(window, F("Depth {0}: {1}", depth, T(themeDef().name)), 20, y0 + 8.f, 17, areaW, sf::Color(230, 190, 90));
+        drawTextRight(window, goldText, 390.f, y0 + 10.f, 14, sf::Color(255, 215, 80));
         drawHeroStats(y0 + 32.f);
         std::string line = F("Potions {0} (H)   Ethers {1}   Bombs {2}", hero.cons[C_POTION], hero.cons[C_ETHER], hero.cons[C_BOMB]);
         drawTextFit(window, line, 20, y0 + 94.f, 13, 370.f, sf::Color(220, 220, 220));
@@ -2178,7 +2181,9 @@ void Game::drawToasts(float) {
     const Toast& t = toasts.front();
     const float in = std::min(1.f, t.t * 4.f), out = std::min(1.f, (3.6f - t.t) * 4.f);
     const float k = std::min(in, out);
-    const float w = 280.f, h = 54.f;
+    // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.
+    const float need = std::max(textWidth(t.title, 15), textWidth(t.text, 12)) + 24.f;
+    const float w = std::min(std::max(280.f, need), std::min(440.f, viewRect.width - 20.f)), h = 54.f;
     const float x = viewRect.left + viewRect.width - (w + 10.f) * k, y = std::max(10.f, viewRect.top + 10.f);
     drawPanel(window, {x, y, w, h}, sf::Color(30, 24, 20, 240), t.col);
     drawTextFit(window, t.title, x + 12.f, y + 6.f, 15, w - 24.f, t.col);
