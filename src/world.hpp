@@ -1,0 +1,1230 @@
+// world.hpp - window setup, hero stats, rooms, the dungeon map, exploration,
+// merchants, campfires, treasure and the character sheet.
+#pragma once
+#include "game.hpp"
+
+// ---------- Setup ----------
+Game::Game() {
+    loadSettings();
+    loadProfile();
+    difficulty = std::clamp(profile.difficulty, 0, 2);
+    mode = std::clamp(profile.mode, 0, 1);
+    relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
+    if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
+    createWindow(settings.fullscreen);
+    createDotTextures(softDotTex, hardDotTex);
+    // The room background is pre-rendered at 2x so it stays crisp when scaled to full screen.
+    if (bgTex.create(WIN_W * BG_SCALE, MAP_H * TILE * BG_SCALE)) {
+        bgTex.setSmooth(true);
+        bgTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
+    } else {
+        std::cerr << "Warning: could not create the background texture.\n";
+    }
+    // The light map is soft, so half resolution looks the same and costs 4x less.
+    lightingOk = lightTex.create(WIN_W / LIGHT_SCALE, MAP_H * TILE / LIGHT_SCALE);
+    if (lightingOk) {
+        lightTex.setSmooth(true);
+        lightTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
+    }
+    if (wallTex.create(2 * TILE * BG_SCALE, 2 * TILE * BG_SCALE)) {
+        wallTex.setView(sf::View(sf::FloatRect(0.f, 0.f, 2.f * TILE, 2.f * TILE)));
+        wallTex.setRepeated(true);
+        wallTex.setSmooth(true);
+    }
+    particles.reserve(MAX_PARTICLES);
+    audio.init();
+    applySettings();
+    audio.playTrack(Track::Menu);
+}
+
+// Opens the window either fullscreen (desktop resolution) or as a large window.
+void Game::createWindow(bool fs) {
+    settings.fullscreen = fs;
+    const sf::VideoMode desktop = sf::VideoMode::getDesktopMode();
+    if (fs) {
+        window.create(desktop, "Dungeon of the Demon Queen", sf::Style::Fullscreen);
+    } else {
+        // biggest size that fits comfortably on the desktop, keeping the game's shape
+        const float k = std::max(1.f, std::min(desktop.width * 0.85f / WIN_W, desktop.height * 0.85f / WIN_H));
+        window.create(sf::VideoMode(static_cast<unsigned>(WIN_W * k), static_cast<unsigned>(WIN_H * k)),
+                      "Dungeon of the Demon Queen", sf::Style::Default);
+    }
+    window.setFramerateLimit(60);
+    window.setKeyRepeatEnabled(true);
+    window.setJoystickThreshold(20.f);
+    setWindowIcon();
+    updateView();
+}
+
+// Scales the game to fill the whole window without stretching it. The 800x520 game
+// area stays in the centre; extra space becomes a margin filled with wall art.
+void Game::updateView() {
+    const sf::Vector2u size = window.getSize();
+    const float sx = static_cast<float>(size.x) / WIN_W, sy = static_cast<float>(size.y) / WIN_H;
+    const float scale = std::min(sx, sy);
+    const float vw = size.x / scale, vh = size.y / scale;
+    viewRect = sf::FloatRect(-(vw - WIN_W) / 2.f, -(vh - WIN_H) / 2.f, vw, vh);
+    gameView = sf::View(viewRect);
+    g_textScale = std::clamp(scale, 1.f, 4.f);
+}
+
+// Draws the Swordsman into a small image and uses it as the window/taskbar icon.
+void Game::setWindowIcon() {
+    sf::RenderTexture rt;
+    if (!rt.create(64, 64)) return;
+    rt.clear(sf::Color::Transparent);
+    RS rs;
+    rs.transform.translate(30.f, 36.f).scale(1.9f, 1.9f);
+    drawHeroSprite(rt, rs, ClassType::Swordsman, 0.f, false, 0.f);
+    rt.display();
+    const sf::Image img = rt.getTexture().copyToImage();
+    window.setIcon(64, 64, img.getPixelsPtr());
+}
+
+void Game::applySettings() {
+    audio.musicVolume = muted ? 0.f : settings.music / 100.f;
+    audio.sfxVolume = muted ? 0.f : settings.sfx / 100.f;
+    g_lang = std::clamp(settings.lang, 0, LANG_COUNT - 1);
+}
+
+// ---------- Effects ----------
+void Game::burst(sf::Vector2f pos, int count, sf::Color col, float spMin, float spMax, float sizeMin, float sizeMax,
+                 float life, float gravity, bool glow, float drag) {
+    count = std::min(count, static_cast<int>(MAX_PARTICLES) - static_cast<int>(particles.size()));
+    for (int i = 0; i < count; ++i) {
+        const float a = randFloat(0.f, 2.f * PI);
+        const float sp = randFloat(spMin, spMax);
+        const float l = life * randFloat(0.6f, 1.2f);
+        particles.push_back(Particle{pos, {std::cos(a) * sp, std::sin(a) * sp}, l, l,
+                                     randFloat(sizeMin, sizeMax), gravity, drag, col, glow});
+    }
+}
+
+// Damage numbers jump up and fall back with a little arc.
+void Game::floatText(sf::Vector2f pos, const std::string& s, sf::Color col, unsigned size, float delay, bool big) {
+    const sf::Vector2f vel(randFloat(-30.f, 30.f), big ? -120.f : -70.f);
+    texts.push_back(FloatText{pos + sf::Vector2f(randFloat(-8.f, 8.f), 0.f), vel, s, col, big ? 1.3f : 1.1f, delay, size, big});
+}
+
+void Game::fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur, float delay, float size, float rot) {
+    fxs.push_back(Fx{k, pos, 0.f, dur, delay, rot, size, col});
+}
+
+void Game::clearEffects() {
+    particles.clear();
+    texts.clear();
+    projectiles.clear();
+    fxs.clear();
+}
+
+sf::Color Game::projColor(ProjKind k) {
+    switch (k) {
+        case ProjKind::Fireball: return sf::Color(255, 150, 40);
+        case ProjKind::DarkOrb:  return sf::Color(200, 80, 255);
+        case ProjKind::Drain:    return sf::Color(255, 60, 90);
+        case ProjKind::Frost:    return sf::Color(150, 220, 255);
+        case ProjKind::Arcane:   return sf::Color(170, 140, 255);
+        case ProjKind::Venom:    return sf::Color(140, 255, 90);
+        case ProjKind::Holy:     return sf::Color(255, 240, 160);
+        case ProjKind::Bomb:     return sf::Color(255, 170, 60);
+        default:                 return sf::Color(255, 240, 200);
+    }
+}
+
+// ---------- Hero stats ----------
+int Game::gearStat(int s) const {
+    int v = hero.bonus[s];
+    for (const Item& it : hero.equip) if (it.valid()) v += it.stat[s];
+    return v;
+}
+
+// Derives every secondary stat from the four attributes, the level, gear and perks.
+void Game::deriveStats(Hero& h) {
+    const ClassStats& c = CLASSES[static_cast<int>(h.cls)];
+    int g[STAT_COUNT];
+    for (int s = 0; s < STAT_COUNT; ++s) {
+        g[s] = h.bonus[s];
+        for (const Item& it : h.equip) if (it.valid()) g[s] += it.stat[s];
+    }
+    auto perk = [&](int tier, int choice) { return h.perk[tier] == choice; };
+    switch (h.cls) {
+        case ClassType::Swordsman: if (perk(2, 1)) { g[ST_DEF] += 4; g[ST_RES] += 4; } break;
+        case ClassType::Archer:    if (perk(1, 1)) g[ST_CRIT] += 12; if (perk(2, 1)) g[ST_DODGE] += 10; break;
+        case ClassType::Berserker: if (perk(0, 1)) { g[ST_HP] += 25; g[ST_DEF] += 2; } break;
+        case ClassType::Rogue:     if (perk(2, 1)) g[ST_DODGE] += 10; break;
+        case ClassType::Paladin:   if (perk(2, 0)) { g[ST_ATK] += 6; g[ST_MAG] += 6; } break;
+        default: break;
+    }
+    const int* a = h.attr;
+    h.maxHp = c.baseHp + 8 * a[CON] + 5 * (h.level - 1) + g[ST_HP];
+    h.maxMp = (c.usesMana ? 10 + 5 * a[INT] : 14 + 3 * a[CON]) + g[ST_MP];
+    h.atk   = c.baseAtk + (c.dexWeapon ? a[STR] + 2 * a[DEX] : 2 * a[STR] + a[DEX] / 2) + g[ST_ATK];
+    h.mag   = c.baseMag + 2 * a[INT] + g[ST_MAG];
+    h.def   = c.baseDef + a[CON] / 2 + g[ST_DEF];
+    h.mr    = c.baseMr + a[INT] / 2 + g[ST_RES];
+    h.crit  = std::min(60, c.baseCrit + a[DEX] + g[ST_CRIT]);
+    h.dodge = std::min(40, c.baseDodge + a[DEX] / 2 + g[ST_DODGE]);
+}
+
+// Recomputes stats; any growth of max HP / MP is also added to the current value.
+void Game::recalcStats() {
+    const int oldHp = hero.maxHp, oldMp = hero.maxMp;
+    deriveStats(hero);
+    hero.hp = std::clamp(hero.hp + std::max(0, hero.maxHp - oldHp), 1, hero.maxHp);
+    hero.mp = std::clamp(hero.mp + std::max(0, hero.maxMp - oldMp), 0, hero.maxMp);
+}
+
+bool Game::heroRaging() const {
+    if (hero.cls != ClassType::Berserker) return false;
+    return hero.hp * 10 < hero.maxHp * (hasPerk(2, 1) ? 6 : 4);
+}
+
+void Game::unlock(Ach a) {
+    if (profile.ach & (1u << a)) return;
+    profile.ach |= 1u << a;
+    std::string text = T(ACHIEVEMENTS[a].name);
+    for (const RelicDef& r : RELICS)
+        if (r.ach == a) text += "  -  " + F("Relic unlocked: {0}", T(r.name));
+    toast(T("Achievement unlocked!"), text, sf::Color(255, 215, 90));
+    playLater(Sfx::Unlock, 0.2f);
+    saveProfile();
+}
+
+void Game::checkGoldAchievement() { if (hero.gold >= 300) unlock(ACH_RICH); }
+
+void Game::gainGold(int g) {
+    hero.gold += g;
+    checkGoldAchievement();
+}
+
+// Puts an item in the bag. If the bag is full it is sold on the spot.
+bool Game::addItem(const Item& it, bool announce) {
+    if (it.rarity == R_LEGEND) unlock(ACH_LEGEND);
+    if (static_cast<int>(hero.bag.size()) >= BAG_SIZE) {
+        const int g = itemValue(it) * 2 / 5;
+        gainGold(g);
+        addLog(F("Your bag is full: {0} sold for {1} gold.", T(itemName(it)), g));
+        return false;
+    }
+    hero.bag.push_back(it);
+    if (announce) {
+        toast(F("New {0} item!", T(RARITY_NAMES[it.rarity])), std::string(T(itemName(it))) + "  -  " + T("press C to equip"),
+              RARITY_COLORS[it.rarity]);
+        addLog(F("Found: {0} ({1})", T(itemName(it)), T(RARITY_NAMES[it.rarity])));
+    }
+    return true;
+}
+
+// ---------- Runs, rooms and the map ----------
+Theme Game::themeForDepth(int d) const {
+    if (d < STORY_DEPTHS && !(endless() && d > QUEEN_DEPTH)) return DEPTHS[std::max(0, d)].theme;
+    if (d % 6 == 0) return (d / 6) % 2 ? Theme::Lair : Theme::Throne;
+    const Theme pool[] = {Theme::Moss, Theme::Bones, Theme::Swamp, Theme::Crypt, Theme::Hall, Theme::Forge, Theme::Hell};
+    return pool[(runSeed / 7 + static_cast<unsigned>(d) * 2654435761u) % 7];
+}
+
+void Game::newRun(ClassType c) {
+    const ClassStats& s = CLASSES[static_cast<int>(c)];
+    hero = Hero{};
+    hero.cls = c;
+    for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
+    Item w;                                   // a plain starting weapon
+    w.slot = SLOT_WEAPON;
+    w.kind = s.weapon;
+    w.stat[c == ClassType::Mage ? ST_MAG : ST_ATK] = 2;
+    hero.equip[SLOT_WEAPON] = w;
+    hero.cons[C_POTION] = diff().potions;
+    hero.cons[C_ETHER] = 1;
+    hero.gold = 20;
+    switch (relic) {
+        case 1: hero.cons[C_POTION] += 1; hero.cons[C_ETHER] += 1; break;
+        case 2: hero.gold += 60; break;
+        case 3: hero.bonus[ST_DEF] += 3; hero.bonus[ST_RES] += 3; break;
+        case 4: hero.bonus[ST_ATK] += 3; hero.bonus[ST_MAG] += 3; break;
+        case 5: hero.bonus[ST_HP] += 25; break;
+        case 6: hero.bonus[ST_CRIT] += 6; break;
+        case 7: hero.bonus[ST_ATK] += 4; hero.bonus[ST_HP] += 10; break;
+        case 8: hero.cons[C_BOMB] += 2; break;
+        default: break;
+    }
+    deriveStats(hero);
+    hero.hp = hero.maxHp;
+    hero.mp = hero.maxMp;
+    runSeed = std::random_device{}() | 1u;
+    depth = 0;
+    path.clear();
+    options.clear();
+    runActive = true;
+    runEliteKills = 0;
+    log.clear();
+    turnCount = 0;
+    addLog(F("You are a {0}. Good luck.", T(s.name)));
+    audio.play(Sfx::Click);
+    beginNode(NodeType::Fight, static_cast<int>(themeForDepth(0)));
+}
+
+void Game::beginNode(NodeType type, int themeIdx) {
+    nodeType = type;
+    theme = static_cast<Theme>(themeIdx);
+    path.resize(depth);
+    path.push_back(static_cast<int>(type));
+    saveRun();                               // progress is saved at the start of every room
+    loadRoom();
+}
+
+// Builds the current room. Its random content depends only on the run seed and the
+// depth, so loading a saved game recreates exactly the same room.
+void Game::loadRoom() {
+    rng.seed(runSeed * 31u + static_cast<unsigned>(depth) * 104729u + static_cast<unsigned>(nodeType));
+    mobs.clear();
+    props.clear();
+    staticLights.clear();
+    clearEffects();
+    ambient.clear();
+    toasts.clear();
+    hasTarget = false;
+    battleMob = -1;
+    state = State::Exploring;
+    hero.pos = sf::Vector2f(1.5f * TILE, DOOR_Y * TILE + TILE / 2.f);
+    hero.facing = 1.f;
+    hero.safeTimer = 0.6f;
+    const sf::Vector2f centre(MAP_W / 2.f * TILE, DOOR_Y * TILE + TILE / 2.f);
+    switch (nodeType) {
+        case NodeType::Fight:
+        case NodeType::Elite:
+        case NodeType::Boss:
+            spawnMobs();
+            break;
+        case NodeType::Shop:
+            props.push_back(Prop{PROP_MERCHANT, centre});
+            genShop();
+            break;
+        case NodeType::Rest:
+            props.push_back(Prop{PROP_FIRE, centre});
+            break;
+        case NodeType::Treasure:
+            props.push_back(Prop{PROP_CHEST, centre});
+            treasureOpened = false;
+            treasureMimic = depth >= 3 && chance(22);
+            treasureGold = randInt(25, 45) + depth * 6;
+            treasureItem = genItem(randInt(0, SLOT_COUNT - 1), chance(30 + depth * 2) ? R_EPIC : R_RARE, depth, hero.cls);
+            if (chance(4 + depth)) treasureItem = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
+            break;
+    }
+    buildBackground();
+    rng.seed(std::random_device{}());
+    fade = 1.f;
+    const Track tr = nodeType == NodeType::Boss ? Track::Boss
+                   : (nodeType == NodeType::Fight || nodeType == NodeType::Elite) ? Track::Explore : Track::Calm;
+    audio.playTrack(tr, themeDef().musicPitch);
+    addLog(F("Depth {0}: {1}", depth, T(themeDef().name)));
+    if (nodeType == NodeType::Boss) {
+        const EnemyKind k = mobs.empty() ? EnemyKind::Queen : mobs[0].squad[0].kind;
+        addLog(k == EnemyKind::Queen ? T("A cold voice echoes: \"Kneel, mortal.\"") : T("Something huge breathes in the dark..."));
+    }
+    if (nodeType == NodeType::Shop) addLog(T("A merchant has set up shop here."));
+    if (nodeType == NodeType::Rest) addLog(T("A warm campfire crackles. Walk to it to rest."));
+    if (nodeType == NodeType::Treasure) addLog(T("A treasure chest! Walk to it to open it."));
+}
+
+Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
+    const EnemyStats& st = ENEMIES[static_cast<int>(k)];
+    const int over = std::max(0, depth - st.nativeDepth);
+    float hpMul = diff().hpMul * (1.f + 0.05f * over) * (follower ? 0.7f : 1.f);
+    float atkMul = diff().atkMul * (1.f + 0.035f * over) * (follower ? 0.8f : 1.f);
+    if (endless() && depth > QUEEN_DEPTH) {
+        hpMul *= 1.f + 0.09f * (depth - QUEEN_DEPTH);
+        atkMul *= 1.f + 0.06f * (depth - QUEEN_DEPTH);
+    }
+    Enemy e;
+    e.kind = k;
+    e.elite = elite;
+    e.follower = follower;
+    if (elite >= 0) hpMul *= 1.6f;
+    if (elite == ELITE_BERSERK) atkMul *= 1.3f;
+    e.hp = e.maxHp = std::max(5, static_cast<int>(st.hp * hpMul));
+    e.atk = std::max(3, static_cast<int>(std::round(st.atk * atkMul)));
+    e.def = st.def + (elite == ELITE_ARMORED ? 6 : 0);
+    e.mr = st.mr + (elite == ELITE_ARMORED ? 6 : 0);
+    e.dodgeBonus = elite == ELITE_SWIFT ? 20 : 0;
+    e.animOffset = randFloat(0.f, 10.f);
+    e.shownHp = e.ghostHp = static_cast<float>(e.hp);
+    return e;
+}
+
+void Game::spawnMobs() {
+    const float doorY = DOOR_Y * TILE + TILE / 2.f;
+    if (nodeType == NodeType::Boss) {
+        EnemyKind k = EnemyKind::Queen;
+        if (!endless() || depth <= QUEEN_DEPTH) k = depth == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
+        else k = (depth / 6) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
+        Mob m;
+        m.squad.push_back(makeEnemy(k, false, ELITE_NONE));
+        m.pos = sf::Vector2f(MAP_W / 2.f * TILE, 2.7f * TILE);
+        mobs.push_back(m);
+        return;
+    }
+    std::vector<EnemyKind> pool;
+    if (depth < STORY_DEPTHS && !(endless() && depth > QUEEN_DEPTH)) {
+        const DepthDef& d = DEPTHS[depth];
+        pool.assign(d.pool.begin(), d.pool.begin() + d.poolSize);
+    } else {
+        std::vector<EnemyKind> all = {EK::Skeleton, EK::Lizard, EK::Shaman, EK::Wraith, EK::Ogre, EK::Golem, EK::Demon, EK::Bat};
+        std::shuffle(all.begin(), all.end(), rng);
+        pool.assign(all.begin(), all.begin() + 3);
+    }
+    const bool eliteRoom = nodeType == NodeType::Elite;
+    const int count = eliteRoom ? 2 : (depth >= 4 ? 4 : 3);
+    for (int i = 0; i < count; ++i) {
+        Mob m;
+        int elite = ELITE_NONE;
+        if (eliteRoom || (depth >= 2 && chance(10))) elite = randInt(0, ELITE_COUNT - 1);
+        m.squad.push_back(makeEnemy(pool[randInt(0, static_cast<int>(pool.size()) - 1)], false, elite));
+        // bigger groups the deeper you go
+        int followers = 0;
+        if (depth >= 1 && depth <= 3) followers = chance(20 + depth * 10) ? 1 : 0;
+        else if (depth >= 4 && depth <= 6) followers = chance(70) ? 1 : 0;
+        else if (depth > 6) followers = 1 + (chance(20 + std::min(40, (depth - 6) * 8)) ? 1 : 0);
+        if (eliteRoom) followers = std::min(1, followers);
+        for (int f = 0; f < followers; ++f)
+            m.squad.push_back(makeEnemy(pool[randInt(0, static_cast<int>(pool.size()) - 1)], true, ELITE_NONE));
+        for (int attempt = 0; attempt < 300; ++attempt) {
+            m.pos = sf::Vector2f(randInt(4, MAP_W - 3) * TILE + TILE / 2.f, randInt(1, MAP_H - 2) * TILE + TILE / 2.f);
+            if (length(m.pos - sf::Vector2f(1.5f * TILE, doorY)) >= 5.f * TILE && !overlapsMob(m.pos)) break;
+        }
+        m.animOffset = randFloat(0.f, 10.f);
+        mobs.push_back(m);
+    }
+}
+
+void Game::openMap() {
+    if (options.empty()) genOptions();
+    state = State::Map;
+    focusId = -1;
+    audio.play(Sfx::Door, 60.f);
+    audio.playTrack(Track::Calm, 0.95f);
+}
+
+// Picks the doors offered for the next depth.
+void Game::genOptions() {
+    const int next = depth + 1;
+    rng.seed(runSeed * 17u + static_cast<unsigned>(next) * 7919u);
+    options.clear();
+    const int th = static_cast<int>(themeForDepth(next));
+    auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
+    const bool storyPart = next <= QUEEN_DEPTH;
+    if ((storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
+        add(NodeType::Boss);
+    } else if (storyPart && next == QUEEN_DEPTH - 1) {
+        add(NodeType::Rest);
+        add(NodeType::Shop);
+    } else {
+        const int n = next >= 2 && chance(35) ? 3 : 2;
+        const int weights[NODE_TYPES] = {40, next >= 2 ? 16 : 0, next >= 2 ? 14 : 0, next >= 3 ? 12 : 0, 14, 0};
+        while (static_cast<int>(options.size()) < n) {
+            int total = 0;
+            for (int w : weights) total += w;
+            int roll = randInt(1, total), t = 0;
+            while (roll > weights[t]) roll -= weights[t++];
+            const NodeType nt = static_cast<NodeType>(t);
+            if (std::any_of(options.begin(), options.end(), [&](const MapNode& m) { return m.type == nt; })) continue;
+            add(nt);
+        }
+        // there is always at least one fight on offer
+        if (std::none_of(options.begin(), options.end(),
+                         [](const MapNode& m) { return m.type == NodeType::Fight || m.type == NodeType::Elite; }))
+            options[randInt(0, n - 1)].type = NodeType::Fight;
+        if (next == DRAGON_DEPTH - 1 &&
+            std::none_of(options.begin(), options.end(), [](const MapNode& m) { return m.type == NodeType::Rest; }))
+            options.back().type = NodeType::Rest;
+    }
+    rng.seed(std::random_device{}());
+}
+
+void Game::chooseNode(int i) {
+    if (i < 0 || i >= static_cast<int>(options.size())) return;
+    const MapNode n = options[i];
+    options.clear();
+    ++depth;
+    addLog(T("You step through the door..."));
+    audio.play(Sfx::Door, 60.f);
+    beginNode(n.type, n.theme);
+}
+
+int Game::runScore(bool won) const {
+    const float s = (depth * 100.f + hero.kills * 10.f + hero.level * 25.f + (won ? 1000.f : 0.f)) * diff().scoreMul;
+    return static_cast<int>(s);
+}
+
+// Records the end of a run: high score, achievements, and the save is removed.
+void Game::finishRun(bool won) {
+    if (!runActive) return;
+    runActive = false;
+    ScoreEntry e;
+    e.score = runScore(won);
+    e.depth = depth;
+    e.cls = static_cast<int>(hero.cls);
+    e.diff = difficulty;
+    e.mode = mode;
+    e.level = hero.level;
+    e.won = won;
+    profile.scores.push_back(e);
+    std::sort(profile.scores.begin(), profile.scores.end(), [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
+    if (profile.scores.size() > 8) profile.scores.resize(8);
+    if (won) {
+        profile.classWins |= 1u << static_cast<int>(hero.cls);
+        int n = 0;
+        for (int i = 0; i < CLASS_COUNT; ++i) if (profile.classWins & (1u << i)) ++n;
+        if (n >= 3) unlock(ACH_MASTER);
+        if (difficulty == 2) unlock(ACH_HARD);
+        if (difficulty == 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
+    }
+    deleteSave();
+    saveProfile();
+}
+
+// ---------- Exploration ----------
+bool Game::blocked(float x, float y) const {
+    const int tx = static_cast<int>(std::floor(x / TILE));
+    const int ty = static_cast<int>(std::floor(y / TILE));
+    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
+    if (tx == MAP_W - 1 && ty == DOOR_Y) return !roomClear();
+    return tx == 0 || ty == 0 || tx == MAP_W - 1 || ty == MAP_H - 1;
+}
+
+bool Game::canOccupy(sf::Vector2f p, float r) const {
+    return !blocked(p.x - r, p.y - r) && !blocked(p.x + r, p.y - r) &&
+           !blocked(p.x - r, p.y + r) && !blocked(p.x + r, p.y + r);
+}
+
+// Moves one axis at a time so entities slide along walls.
+void Game::moveWithSlide(sf::Vector2f& pos, sf::Vector2f delta, float r) const {
+    const sf::Vector2f tx(pos.x + delta.x, pos.y);
+    if (canOccupy(tx, r)) pos.x = tx.x;
+    const sf::Vector2f ty(pos.x, pos.y + delta.y);
+    if (canOccupy(ty, r)) pos.y = ty.y;
+}
+
+bool Game::overlapsMob(sf::Vector2f p) const {
+    for (const Mob& m : mobs)
+        if (length(p - m.pos) < 2.f * TILE) return true;
+    return false;
+}
+
+void Game::usePotionExploring() {
+    if (hero.cons[C_POTION] <= 0) { addLog(T("You have no potions left!")); audio.play(Sfx::Error); return; }
+    if (hero.hp >= hero.maxHp) { addLog(T("You are already at full health.")); audio.play(Sfx::Error); return; }
+    --hero.cons[C_POTION];
+    const int before = hero.hp;
+    hero.hp = std::min(hero.maxHp, hero.hp + potionHeal());
+    addLog(F("You drink a potion (+{0} HP).", hero.hp - before));
+    floatText(hero.pos + sf::Vector2f(0, -25), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120));
+    burst(hero.pos, 18, sf::Color(120, 255, 140), 20.f, 60.f, 1.5f, 3.f, 0.8f, -40.f, true);
+    audio.play(Sfx::Heal);
+}
+
+void Game::updateExploring(float dt) {
+    using K = sf::Keyboard;
+    sf::Vector2f dir(0.f, 0.f);
+    if (window.hasFocus()) {
+        if (K::isKeyPressed(K::A) || K::isKeyPressed(K::Q) || K::isKeyPressed(K::Left)) dir.x -= 1.f;   // Q, Z: AZERTY
+        if (K::isKeyPressed(K::D) || K::isKeyPressed(K::Right)) dir.x += 1.f;
+        if (K::isKeyPressed(K::W) || K::isKeyPressed(K::Z) || K::isKeyPressed(K::Up)) dir.y -= 1.f;
+        if (K::isKeyPressed(K::S) || K::isKeyPressed(K::Down))  dir.y += 1.f;
+        dir += joyDir;
+    }
+    if (length(dir) > 0.15f) {
+        hasTarget = false;                 // keyboard / controller overrides click-to-move
+    } else if (hasTarget) {
+        dir = target - hero.pos;
+        if (length(dir) < 3.f) {
+            hasTarget = false;
+            dir = sf::Vector2f(0.f, 0.f);
+        }
+    } else {
+        dir = sf::Vector2f(0.f, 0.f);
+    }
+    const float speedK = std::min(1.f, length(dir));
+    const sf::Vector2f before = hero.pos;
+    moveWithSlide(hero.pos, normalized(dir) * (PLAYER_SPEED * dt * (hasTarget ? 1.f : speedK)), PLAYER_R);
+    hero.moving = length(hero.pos - before) > 0.1f;
+    if (hasTarget && !hero.moving) hasTarget = false;   // stuck on a wall
+    if (hero.moving) {
+        hero.walk += dt * 13.f;
+        if (std::fabs(dir.x) > 0.1f) hero.facing = dir.x > 0.f ? 1.f : -1.f;
+        hero.stepTimer -= dt;
+        if (hero.stepTimer <= 0.f) {
+            hero.stepTimer = 0.22f;
+            particles.push_back(Particle{hero.pos + sf::Vector2f(0, 16), {randFloat(-10, 10), randFloat(-15, -5)},
+                                         0.5f, 0.5f, 2.5f, 0.f, 0.95f, sf::Color(200, 190, 170, 120), false});
+        }
+    }
+    if (hero.safeTimer > 0.f) hero.safeTimer -= dt;
+
+    if (roomClear() && hero.pos.x > (MAP_W - 1) * TILE) {
+        hero.pos.x = (MAP_W - 1) * TILE - PLAYER_R - 2.f;
+        openMap();
+        return;
+    }
+
+    updateMobs(dt);
+    if (hero.safeTimer > 0.f) return;
+
+    for (Prop& p : props) {
+        if (length(p.pos - hero.pos) < 30.f && !(p.used && p.kind != PROP_MERCHANT)) {
+            touchProp(p);
+            return;
+        }
+    }
+    for (int i = 0; i < static_cast<int>(mobs.size()); ++i) {
+        const Mob& m = mobs[i];
+        const float reach = statsOf(m.squad[0]).boss ? 40.f : PLAYER_R + ENEMY_R + 4.f;
+        if (m.alive() && length(m.pos - hero.pos) < reach) {
+            startBattle(i);
+            return;
+        }
+    }
+}
+
+void Game::updateMobs(float dt) {
+    for (Mob& m : mobs) {
+        if (!m.alive() || statsOf(m.squad[0]).boss) continue;
+        const sf::Vector2f toHero = hero.pos - m.pos;
+        m.aggro = hero.safeTimer <= 0.f && length(toHero) < AGGRO_RANGE;
+        float speed = ENEMY_SPEED;
+        if (m.aggro) {
+            m.dir = normalized(toHero);
+            speed = ENEMY_CHASE_SPEED;
+        } else {
+            m.timer -= dt;
+            if (m.timer <= 0.f) {
+                m.timer = randFloat(0.6f, 1.6f);
+                if (chance(25)) {
+                    m.dir = sf::Vector2f(0.f, 0.f);
+                } else {
+                    const float a = randFloat(0.f, 2.f * PI);
+                    m.dir = sf::Vector2f(std::cos(a), std::sin(a));
+                }
+            }
+        }
+        if (std::fabs(m.dir.x) > 0.1f) m.facing = m.dir.x > 0.f ? 1.f : -1.f;
+        const sf::Vector2f before = m.pos;
+        moveWithSlide(m.pos, m.dir * (speed * dt), ENEMY_R);
+        if (m.pos == before && length(m.dir) > 0.f) m.timer = 0.f;
+    }
+}
+
+void Game::touchProp(Prop& p) {
+    hasTarget = false;
+    focusId = -1;
+    // step back so the prop does not trigger again right away
+    hero.pos.x = std::max(1.5f * TILE, p.pos.x - 40.f);
+    hero.safeTimer = 0.4f;
+    switch (p.kind) {
+        case PROP_MERCHANT:
+            state = State::Shop;
+            audio.play(Sfx::Coin);
+            break;
+        case PROP_FIRE:
+            state = State::Rest;
+            audio.play(Sfx::Fire, 40.f);
+            break;
+        case PROP_CHEST:
+            state = State::Treasure;
+            audio.play(Sfx::Click);
+            break;
+    }
+}
+
+// ---------- Merchant ----------
+void Game::genShop() {
+    shopItems.clear();
+    for (bool& b : shopBought) b = false;
+    for (int i = 0; i < 3; ++i) {
+        const int roll = randInt(1, 100);
+        const int rarity = roll <= 4 + depth ? R_LEGEND : roll <= 22 + depth * 2 ? R_EPIC : roll <= 65 ? R_RARE : R_COMMON;
+        shopItems.push_back(genItem(i < SLOT_COUNT ? i : randInt(0, SLOT_COUNT - 1), rarity, depth + 1, hero.cls));
+    }
+}
+
+int shopItemPrice(const Item& it) { return itemValue(it) + 10; }
+
+// Goods: 0-2 consumables, 3 respec scroll, 4-6 gear.
+void Game::shopBuy(int i) {
+    int price = 0;
+    if (i < CONS_COUNT) price = CONS_PRICES[i];
+    else if (i == 3) price = RESPEC_PRICE;
+    else if (i - 4 < static_cast<int>(shopItems.size())) price = shopItemPrice(shopItems[i - 4]);
+    else return;
+    if (i >= 3 && shopBought[i]) { audio.play(Sfx::Error); return; }
+    if (hero.gold < price) {
+        addLog(T("You can't afford that."));
+        audio.play(Sfx::Error);
+        return;
+    }
+    if (i >= 4 && static_cast<int>(hero.bag.size()) >= BAG_SIZE) {
+        addLog(T("Your bag is full. Sell something first."));
+        audio.play(Sfx::Error);
+        return;
+    }
+    hero.gold -= price;
+    if (i < CONS_COUNT) {
+        ++hero.cons[i];
+        addLog(F("Bought a {0}.", T(CONS_NAMES[i])));
+    } else if (i == 3) {
+        shopBought[3] = true;
+        respec();
+        addLog(T("The scroll crumbles. Your attribute points are returned to you."));
+    } else {
+        shopBought[i] = true;
+        addItem(shopItems[i - 4], false);
+        addLog(F("Bought: {0}", T(itemName(shopItems[i - 4]))));
+    }
+    audio.play(Sfx::Coin);
+}
+
+void Game::shopSell(int i) {
+    if (i < 0 || i >= static_cast<int>(hero.bag.size())) return;
+    const int g = itemValue(hero.bag[i]) * 2 / 5;
+    addLog(F("Sold {0} for {1} gold.", T(itemName(hero.bag[i])), g));
+    hero.bag.erase(hero.bag.begin() + i);
+    gainGold(g);
+    audio.play(Sfx::Coin);
+}
+
+// ---------- Campfire ----------
+void Game::restChoice(bool train) {
+    for (Prop& p : props) if (p.kind == PROP_FIRE) p.used = true;
+    if (train) {
+        hero.statPoints += 2;
+        addLog(T("You train by the fire: +2 attribute points."));
+        audio.play(Sfx::LevelUp, 60.f);
+        openCharacter(true);
+        return;
+    }
+    const int heal = hero.maxHp * 2 / 5;
+    const int before = hero.hp;
+    hero.hp = std::min(hero.maxHp, hero.hp + heal);
+    addLog(F("You rest by the fire (+{0} HP).", hero.hp - before));
+    floatText(hero.pos + sf::Vector2f(0, -25), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120));
+    burst(hero.pos, 30, sf::Color(255, 200, 120), 20.f, 80.f, 1.5f, 3.f, 1.f, -40.f, true);
+    audio.play(Sfx::Heal);
+    state = State::Exploring;
+}
+
+// ---------- Treasure ----------
+void Game::openTreasure() {
+    for (Prop& p : props) if (p.kind == PROP_CHEST) p.used = true;
+    if (treasureMimic) {
+        // it was never a chest
+        Prop* chest = nullptr;
+        for (Prop& p : props) if (p.kind == PROP_CHEST) chest = &p;
+        Mob m;
+        m.squad.push_back(makeEnemy(EnemyKind::Mimic, false, ELITE_NONE));
+        m.pos = chest ? chest->pos : hero.pos;
+        mobs.push_back(m);
+        props.erase(std::remove_if(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_CHEST; }), props.end());
+        addLog(T("The chest grows teeth! It's a Mimic!"));
+        audio.play(Sfx::Chomp);
+        addShake(10.f);
+        state = State::Exploring;
+        startBattle(static_cast<int>(mobs.size()) - 1);
+        return;
+    }
+    treasureOpened = true;
+    gainGold(treasureGold);
+    addItem(treasureItem, true);
+    addLog(F("The chest holds {0} gold!", treasureGold));
+    audio.play(Sfx::Coin);
+    playLater(Sfx::Pickup, 0.3f);
+    burst(props.empty() ? hero.pos : props[0].pos, 40, sf::Color(255, 220, 100), 40.f, 160.f, 1.5f, 3.5f, 1.f, 60.f, true);
+}
+
+// ---------- Character sheet, perks and gear ----------
+void Game::openCharacter(bool levelUp) {
+    charLevelUp = levelUp;
+    charTab = 0;
+    for (int& p : pending) p = 0;
+    hasTarget = false;
+    focusId = -1;
+    state = State::Character;
+    audio.play(levelUp ? Sfx::Pickup : Sfx::Click);
+}
+
+void Game::addPoint(int a, int d) {
+    if (d > 0 && pendingTotal() >= hero.statPoints) { audio.play(Sfx::Error); return; }
+    if (d < 0 && pending[a] <= 0) { audio.play(Sfx::Error); return; }
+    pending[a] += d;
+    audio.play(Sfx::Click, 60.f, 0.f);
+}
+
+void Game::closeCharacter(bool apply) {
+    if (apply && pendingTotal() > 0) {
+        for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] += pending[i];
+        hero.statPoints -= pendingTotal();
+        hero.spentPoints += pendingTotal();
+        recalcStats();
+        addLog(T("Attributes raised. You feel stronger."));
+        burst(hero.pos, 30, sf::Color(255, 220, 100), 30.f, 120.f, 1.5f, 3.f, 1.f, -40.f, true);
+        audio.play(Sfx::LevelUp, 60.f);
+    } else {
+        audio.play(Sfx::Click);
+    }
+    for (int& p : pending) p = 0;
+    state = State::Exploring;
+    if (perkPending()) openPerkChoice();
+}
+
+bool Game::perkPending() const {
+    for (int t = 0; t < PERK_TIERS; ++t)
+        if (hero.level >= PERK_LEVELS[t] && hero.perk[t] < 0) return true;
+    return false;
+}
+
+void Game::openPerkChoice() {
+    for (int t = 0; t < PERK_TIERS; ++t)
+        if (hero.level >= PERK_LEVELS[t] && hero.perk[t] < 0) { perkTier = t; break; }
+    focusId = -1;
+    state = State::PerkChoice;
+    audio.play(Sfx::Unlock, 60.f);
+}
+
+void Game::choosePerk(int c) {
+    hero.perk[perkTier] = c;
+    recalcStats();
+    addLog(F("New skill upgrade: {0}", T(info().perks[perkTier][c].name)));
+    audio.play(Sfx::LevelUp, 60.f);
+    burst(hero.pos, 40, sf::Color(255, 220, 100), 30.f, 140.f, 1.5f, 3.f, 1.f, -40.f, true);
+    if (perkPending()) openPerkChoice();
+    else if (hero.statPoints > 0) openCharacter(true);
+    else state = State::Exploring;
+}
+
+void Game::equipFromBag(int i) {
+    if (i < 0 || i >= static_cast<int>(hero.bag.size())) return;
+    const Item it = hero.bag[i];
+    const Item old = hero.equip[it.slot];
+    hero.equip[it.slot] = it;
+    if (old.valid()) hero.bag[i] = old;
+    else hero.bag.erase(hero.bag.begin() + i);
+    recalcStats();
+    addLog(F("Equipped: {0}", T(itemName(it))));
+    audio.play(Sfx::Shield, 60.f);
+}
+
+void Game::discardBag(int i) {
+    if (i < 0 || i >= static_cast<int>(hero.bag.size())) return;
+    addLog(F("Dropped: {0}", T(itemName(hero.bag[i]))));
+    hero.bag.erase(hero.bag.begin() + i);
+    audio.play(Sfx::Click);
+}
+
+void Game::respec() {
+    const ClassStats& c = info();
+    int refund = 0;
+    for (int a = 0; a < ATTR_COUNT; ++a) {
+        refund += hero.attr[a] - c.attrs[a];
+        hero.attr[a] = c.attrs[a];
+    }
+    hero.statPoints += refund;
+    hero.spentPoints = 0;
+    recalcStats();
+}
+
+// ---------- Per-frame update ----------
+void Game::update(float dt) {
+    audio.update(dt);
+    const bool frozen = state == State::Paused ||
+                        ((state == State::Options || state == State::Records) && optionsFrom == State::Paused);
+    if (frozen) return;
+    time += dt;
+    float sdt = dt;
+    if (hitStop > 0.f) {   // a few frames of slow motion on big hits
+        hitStop -= dt;
+        sdt = dt * 0.15f;
+    }
+    if (state == State::Exploring) updateExploring(sdt);
+    if (state == State::Battle && inBattle()) updateBattle(sdt);
+    if (state == State::GameOver || state == State::Victory) endScreenTime += dt;
+    updateEffects(sdt);
+}
+
+void Game::updateEffects(float dt) {
+    for (Particle& p : particles) {
+        p.vel.y += p.gravity * dt;
+        p.vel *= std::pow(p.drag, dt * 10.f);
+        p.pos += p.vel * dt;
+        p.life -= dt;
+    }
+    particles.erase(std::remove_if(particles.begin(), particles.end(),
+                                   [](const Particle& p) { return p.life <= 0.f; }), particles.end());
+
+    for (FloatText& f : texts) {
+        if (f.delay > 0.f) { f.delay -= dt; continue; }
+        f.pos += f.vel * dt;
+        f.vel.y += 160.f * dt;               // numbers arc up and slow down
+        f.vel.x *= std::pow(0.2f, dt);
+        if (f.vel.y > 10.f) f.vel.y = 10.f;
+        f.life -= dt;
+    }
+    texts.erase(std::remove_if(texts.begin(), texts.end(), [](const FloatText& f) { return f.life <= 0.f; }), texts.end());
+
+    for (Projectile& p : projectiles) {
+        if (p.delay > 0.f) { p.delay -= dt; continue; }
+        p.t += dt;
+        if (p.t >= p.dur) {
+            const sf::Color c = projColor(p.kind);
+            const bool small = p.kind == ProjKind::Arrow || p.kind == ProjKind::Dagger;
+            burst(p.to, small ? 6 : 24, c, 60.f, 220.f, 1.5f, 4.f, 0.5f, 100.f, true);
+            if (p.kind == ProjKind::Bomb) {
+                fx(FxKind::Ring, p.to, c, 0.5f, 0.f, 2.f);
+                burst(p.to, 40, sf::Color(255, 200, 90), 80.f, 300.f, 2.f, 5.f, 0.7f, 200.f, true);
+            }
+        }
+    }
+    projectiles.erase(std::remove_if(projectiles.begin(), projectiles.end(),
+                                     [](const Projectile& p) { return p.t >= p.dur; }), projectiles.end());
+
+    for (Fx& f : fxs) {
+        if (f.delay > 0.f) { f.delay -= dt; continue; }
+        f.t += dt;
+    }
+    fxs.erase(std::remove_if(fxs.begin(), fxs.end(), [](const Fx& f) { return f.t >= f.dur; }), fxs.end());
+
+    for (auto& ps : pendingSfx) {
+        ps.first -= dt;
+        if (ps.first <= 0.f) audio.play(ps.second);
+    }
+    pendingSfx.erase(std::remove_if(pendingSfx.begin(), pendingSfx.end(),
+                                    [](const std::pair<float, Sfx>& p) { return p.first <= 0.f; }), pendingSfx.end());
+
+    if (heroPose != Pose::Idle) {
+        heroPoseT += dt;
+        if (heroPoseT >= heroPoseDur) heroPose = Pose::Idle;
+    }
+    if (!toasts.empty()) {
+        toasts.front().t += dt;
+        if (toasts.front().t > 3.6f) toasts.pop_front();
+    }
+    shake = std::max(0.f, shake - dt * 40.f);
+    fade = std::max(0.f, fade - dt * 2.5f);
+    flashWhite = std::max(0.f, flashWhite - dt * 3.f);
+    zoom = std::max(0.f, zoom - dt * 1.5f);
+    updateAmbient(dt);
+}
+
+void Game::updateAmbient(float dt) {
+    const bool inDungeon = state == State::Exploring || state == State::Battle || state == State::Character ||
+                           state == State::Shop || state == State::Rest || state == State::Treasure ||
+                           state == State::PerkChoice || state == State::Map;
+    const std::size_t want = 45;
+    while (ambient.size() < want) {
+        Particle p{};
+        if (!inDungeon || theme == Theme::Hell || theme == Theme::Forge || theme == Theme::Lair) {   // rising embers
+            p.pos = inDungeon ? sf::Vector2f(randFloat(0.f, WIN_W * 1.f), randFloat(TILE, STAGE_H))
+                              : sf::Vector2f(randFloat(viewRect.left, viewRect.left + viewRect.width),
+                                             randFloat(viewRect.top, viewRect.top + viewRect.height));
+            p.vel = {randFloat(-8.f, 8.f), randFloat(-35.f, -12.f)};
+            p.col = sf::Color(255, randInt(90, 170), 40);
+            p.glow = true;
+        } else if (theme == Theme::Swamp) {          // fireflies
+            p.pos = {randFloat(TILE, WIN_W - TILE * 1.f), randFloat(TILE, STAGE_H - TILE)};
+            p.vel = {randFloat(-12.f, 12.f), randFloat(-12.f, 12.f)};
+            p.col = sf::Color(200, 255, 120);
+            p.glow = true;
+        } else if (theme == Theme::Throne || theme == Theme::Crypt) {   // dark sparks / ghost wisps
+            p.pos = {randFloat(TILE, WIN_W - TILE * 1.f), randFloat(TILE, STAGE_H - TILE)};
+            p.vel = {randFloat(-6.f, 6.f), randFloat(-20.f, -5.f)};
+            p.col = theme == Theme::Throne ? sf::Color(190, 110, 255) : sf::Color(150, 200, 255);
+            p.glow = true;
+        } else {                                      // dust motes
+            p.pos = {randFloat(TILE, WIN_W - TILE * 1.f), randFloat(TILE, STAGE_H - TILE)};
+            p.vel = {randFloat(-6.f, 6.f), randFloat(-4.f, 4.f)};
+            p.col = sf::Color(230, 220, 200, 110);
+        }
+        p.maxLife = p.life = randFloat(2.f, 6.f);
+        p.size = randFloat(0.8f, 2.f);
+        p.drag = 1.f;
+        ambient.push_back(p);
+    }
+    for (Particle& p : ambient) {
+        p.pos += p.vel * dt;
+        p.life -= dt;
+    }
+    ambient.erase(std::remove_if(ambient.begin(), ambient.end(),
+                                 [](const Particle& p) { return p.life <= 0.f; }), ambient.end());
+}
+
+// ---------- Room background (rendered once per room) ----------
+void Game::buildBackground() {
+    std::mt19937 lr(static_cast<unsigned>(runSeed + depth * 7919 + 17));
+    auto R  = [&](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(lr); };
+    auto RF = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(lr); };
+    const ThemeDef& r = themeDef();
+    sf::RenderTexture& bg = bgTex;
+    bg.clear(sf::Color::Black);
+
+    // floor slabs
+    for (int ty = 1; ty < MAP_H - 1; ++ty) {
+        for (int tx = 1; tx < MAP_W - 1; ++tx) {
+            const float x = static_cast<float>(tx * TILE), y = static_cast<float>(ty * TILE);
+            const sf::Color base = shade((tx + ty) % 2 ? r.floorA : r.floorB, R(-6, 6));
+            sf::RectangleShape s({TILE - 2.f, TILE - 2.f});
+            s.setPosition(x + 1.f, y + 1.f);
+            s.setFillColor(base);
+            bg.draw(s);
+            bg.draw(rect({TILE - 2.f, 2.f}, shade(base, 16), {x + TILE / 2.f, y + 2.f}));
+            bg.draw(rect({2.f, TILE - 2.f}, shade(base, 10), {x + 2.f, y + TILE / 2.f}));
+            bg.draw(rect({TILE - 2.f, 2.f}, shade(base, -22), {x + TILE / 2.f, y + TILE - 2.f}));
+            bg.draw(rect({2.f, TILE - 2.f}, shade(base, -16), {x + TILE - 2.f, y + TILE / 2.f}));
+            if (R(1, 100) <= 22) {
+                sf::Vector2f a(x + RF(8, 32), y + RF(8, 32));
+                for (int k = 0; k < 3; ++k) {
+                    const sf::Vector2f b = a + sf::Vector2f(RF(-8, 8), RF(-8, 8));
+                    bg.draw(seg(a, b, 1.f, shade(base, -30)));
+                    a = b;
+                }
+            }
+            if (R(1, 100) <= 30)
+                bg.draw(circ(RF(1.f, 2.2f), shade(base, R(0, 1) ? 18 : -18), {x + RF(6, 34), y + RF(6, 34)}));
+        }
+    }
+    // shadow cast by the top and left walls onto the floor
+    gradientRect(bg, {TILE, TILE, (MAP_W - 2) * TILE * 1.f, 14.f}, sf::Color(0, 0, 0, 110), sf::Color(0, 0, 0, 0));
+    {
+        sf::VertexArray va(sf::Quads, 4);
+        va[0] = sf::Vertex({TILE * 1.f, TILE * 1.f}, sf::Color(0, 0, 0, 90));
+        va[1] = sf::Vertex({TILE + 10.f, TILE * 1.f}, sf::Color(0, 0, 0, 0));
+        va[2] = sf::Vertex({TILE + 10.f, (MAP_H - 1) * TILE * 1.f}, sf::Color(0, 0, 0, 0));
+        va[3] = sf::Vertex({TILE * 1.f, (MAP_H - 1) * TILE * 1.f}, sf::Color(0, 0, 0, 90));
+        bg.draw(va);
+    }
+
+    // room decorations
+    auto floorPt = [&]() {
+        return sf::Vector2f(RF(1.3f * TILE, (MAP_W - 1.3f) * TILE), RF(1.3f * TILE, (MAP_H - 1.3f) * TILE));
+    };
+    switch (theme) {
+        case Theme::Moss:  // moss and mushrooms
+            for (int i = 0; i < 16; ++i)
+                bg.draw(circ(RF(8, 20), sf::Color(70, 130, 50, 70), floorPt(), NONE, 0.f, {1.f, RF(0.5f, 0.9f)}));
+            for (int i = 0; i < 7; ++i) {
+                const sf::Vector2f p = floorPt();
+                bg.draw(rect({3.f, 6.f}, sf::Color(220, 210, 180), p + sf::Vector2f(0, 3)));
+                bg.draw(circ(5.f, sf::Color(190, 50, 40), p, sf::Color(90, 20, 20), 1.f, {1.f, 0.6f}));
+                bg.draw(circ(1.f, sf::Color::White, p + sf::Vector2f(-2, -1)));
+            }
+            break;
+        case Theme::Bones:  // bones, skulls, cobwebs
+            for (int i = 0; i < 12; ++i) {
+                const sf::Vector2f p = floorPt();
+                const float a = RF(0, 180);
+                const sf::Vector2f d(std::cos(a * PI / 180.f) * 6.f, std::sin(a * PI / 180.f) * 6.f);
+                const sf::Color b(205, 200, 180);
+                bg.draw(rect({12.f, 2.5f}, b, p, a));
+                for (float s : {-1.f, 1.f}) bg.draw(circ(2.f, b, p + d * s));
+            }
+            for (int i = 0; i < 4; ++i) {
+                const sf::Vector2f p = floorPt();
+                bg.draw(circ(5.f, sf::Color(215, 210, 190), p, sf::Color(90, 85, 75), 1.f));
+                bg.draw(circ(1.4f, sf::Color(30, 25, 25), p + sf::Vector2f(-2, -0.5f)));
+                bg.draw(circ(1.4f, sf::Color(30, 25, 25), p + sf::Vector2f(2, -0.5f)));
+            }
+            for (sf::Vector2f c : {sf::Vector2f(TILE, TILE), {(MAP_W - 1) * TILE * 1.f, TILE * 1.f}}) {
+                const float dir = c.x < WIN_W / 2 ? 1.f : -1.f;
+                for (int k = 0; k < 5; ++k) {
+                    const float a = k * 22.f * PI / 180.f;
+                    bg.draw(seg(c, c + sf::Vector2f(dir * std::cos(a) * 30.f, std::sin(a) * 30.f), 1.f, sf::Color(220, 220, 220, 90)));
+                }
+                for (float rr : {10.f, 18.f, 26.f})
+                    for (int k = 0; k < 4; ++k) {
+                        const float a0 = k * 22.f * PI / 180.f, a1 = (k + 1) * 22.f * PI / 180.f;
+                        bg.draw(seg(c + sf::Vector2f(dir * std::cos(a0) * rr, std::sin(a0) * rr),
+                                    c + sf::Vector2f(dir * std::cos(a1) * rr, std::sin(a1) * rr), 1.f, sf::Color(220, 220, 220, 70)));
+                    }
+            }
+            break;
+        case Theme::Swamp:  // puddles and reeds
+            for (int i = 0; i < 9; ++i) {
+                const sf::Vector2f p = floorPt();
+                const float rr = RF(10, 22);
+                bg.draw(circ(rr, sf::Color(35, 75, 85, 200), p, sf::Color(25, 50, 50, 200), 2.f, {1.f, 0.55f}));
+                bg.draw(circ(rr * 0.4f, sf::Color(120, 170, 180, 90), p + sf::Vector2f(-rr * 0.3f, -2), NONE, 0.f, {1.f, 0.4f}));
+            }
+            for (int i = 0; i < 10; ++i) {
+                const sf::Vector2f p = floorPt();
+                for (int k = -1; k <= 1; ++k)
+                    bg.draw(seg(p, p + sf::Vector2f(k * 4.f, -RF(10, 16)), 1.5f, sf::Color(90, 130, 60)));
+            }
+            break;
+        case Theme::Hall: {  // rug, hay and barrels
+            const sf::Vector2f c(WIN_W / 2.f, DOOR_Y * TILE + TILE / 2.f);
+            bg.draw(rect({300.f, 130.f}, sf::Color(120, 35, 35), c, 0.f, sf::Color(200, 160, 70), 3.f));
+            bg.draw(rect({280.f, 110.f}, NONE, c, 0.f, sf::Color(170, 120, 50), 1.5f));
+            for (int k = -3; k <= 3; ++k)
+                bg.draw(poly({c + sf::Vector2f(k * 36.f, -12), c + sf::Vector2f(k * 36.f + 12, 0),
+                              c + sf::Vector2f(k * 36.f, 12), c + sf::Vector2f(k * 36.f - 12, 0)}, sf::Color(170, 120, 50)));
+            for (int i = 0; i < 5; ++i) {
+                const sf::Vector2f p = floorPt();
+                bg.draw(circ(12.f, sf::Color(200, 170, 80), p, sf::Color(150, 120, 50), 1.f, {1.3f, 0.6f}));
+                for (int k = 0; k < 6; ++k)
+                    bg.draw(seg(p, p + sf::Vector2f(RF(-16, 16), RF(-6, 6)), 1.f, sf::Color(230, 200, 110)));
+            }
+            for (sf::Vector2f p : {sf::Vector2f(1.6f * TILE, 1.6f * TILE), {(MAP_W - 1.6f) * TILE, (MAP_H - 1.6f) * TILE}}) {
+                bg.draw(circ(13.f, sf::Color(120, 80, 40), p, sf::Color(60, 40, 20), 2.f));
+                bg.draw(circ(9.f, NONE, p, sf::Color(90, 90, 100), 1.5f));
+            }
+            break;
+        }
+        case Theme::Hell:  // lava cracks
+            for (int i = 0; i < 7; ++i) {
+                sf::Vector2f a = floorPt();
+                staticLights.push_back(Light{a, 70.f, sf::Color(120, 45, 10)});
+                for (int k = 0; k < 5; ++k) {
+                    const sf::Vector2f b = a + sf::Vector2f(RF(-22, 22), RF(-14, 14));
+                    bg.draw(seg(a, b, 5.f, sf::Color(120, 30, 10)));
+                    bg.draw(seg(a, b, 2.5f, sf::Color(255, 140, 30)));
+                    bg.draw(seg(a, b, 1.f, sf::Color(255, 230, 120)));
+                    a = b;
+                }
+            }
+            break;
+        case Theme::Throne: {  // carpet and throne
+            const float cx = MAP_W / 2.f * TILE;
+            bg.draw(rect({60.f, (MAP_H - 2) * TILE * 1.f}, sf::Color(110, 20, 45), {cx, MAP_H * TILE / 2.f}, 0.f, sf::Color(220, 170, 60), 2.f));
+            for (int k = 0; k < 7; ++k)
+                bg.draw(poly({{cx, TILE * 1.4f + k * 42.f}, {cx + 9, TILE * 1.4f + k * 42.f + 9},
+                              {cx, TILE * 1.4f + k * 42.f + 18}, {cx - 9, TILE * 1.4f + k * 42.f + 9}}, sf::Color(220, 170, 60)));
+            bg.draw(rect({54.f, 30.f}, sf::Color(70, 30, 60), {cx, TILE + 14.f}, 0.f, sf::Color(220, 170, 60), 2.f));
+            bg.draw(rect({70.f, 10.f}, sf::Color(90, 40, 80), {cx, TILE + 4.f}, 0.f, sf::Color(220, 170, 60), 2.f));
+            for (float px : {cx - 120.f, cx + 120.f, cx - 260.f, cx + 260.f}) {
+                bg.draw(circ(14.f, sf::Color(90, 80, 100), {px, TILE * 2.2f}, sf::Color(40, 35, 50), 2.f));
+                bg.draw(circ(14.f, sf::Color(90, 80, 100), {px, (MAP_H - 2.2f) * TILE}, sf::Color(40, 35, 50), 2.f));
+            }
+            for (float px : {cx - 120.f, cx + 120.f})
+                staticLights.push_back(Light{{px, TILE * 2.2f}, 90.f, sf::Color(110, 40, 140)});
+            break;
+        }
+        case Theme::Crypt: {  // tombs, candles, ghostly mist
+            for (int i = 0; i < 5; ++i) {
+                const sf::Vector2f p(RF(2.5f * TILE, (MAP_W - 2.5f) * TILE), (i % 2 ? 2.f : MAP_H - 2.f) * TILE);
+                bg.draw(rect({34.f, 18.f}, sf::Color(95, 98, 110), p, 0.f, sf::Color(40, 42, 50), 2.f));
+                bg.draw(rect({28.f, 4.f}, sf::Color(120, 124, 138), p + sf::Vector2f(0, -5)));
+                bg.draw(rect({3.f, 10.f}, sf::Color(70, 72, 82), p + sf::Vector2f(0, 2)));
+                bg.draw(rect({9.f, 3.f}, sf::Color(70, 72, 82), p + sf::Vector2f(0, 0)));
+            }
+            for (int i = 0; i < 8; ++i) {
+                const sf::Vector2f p = floorPt();
+                bg.draw(rect({4.f, 8.f}, sf::Color(230, 225, 200), p));
+                bg.draw(circ(2.f, sf::Color(255, 220, 140), p + sf::Vector2f(0, -6)));
+                staticLights.push_back(Light{p, 45.f, sf::Color(90, 110, 140)});
+            }
+            for (int i = 0; i < 14; ++i)
+                bg.draw(circ(RF(14, 30), sf::Color(150, 170, 220, 18), floorPt(), NONE, 0.f, {1.6f, 0.5f}));
+            break;
+        }
+        case Theme::Forge: {  // anvils, molten channels, scrap
+            const float y = DOOR_Y * TILE + TILE / 2.f;
+            for (float yy : {y - 2.f * TILE, y + 2.f * TILE}) {
+                bg.draw(rect({(MAP_W - 6) * TILE * 1.f, 12.f}, sf::Color(60, 30, 20), {WIN_W / 2.f, yy}, 0.f, sf::Color(40, 35, 35), 3.f));
+                bg.draw(rect({(MAP_W - 6) * TILE * 1.f - 4.f, 6.f}, sf::Color(255, 140, 40), {WIN_W / 2.f, yy}));
+                bg.draw(rect({(MAP_W - 6) * TILE * 1.f - 4.f, 2.f}, sf::Color(255, 230, 140), {WIN_W / 2.f, yy}));
+                for (float x = 4.f * TILE; x < (MAP_W - 3) * TILE; x += 110.f)
+                    staticLights.push_back(Light{{x, yy}, 80.f, sf::Color(130, 60, 15)});
+            }
+            for (int i = 0; i < 3; ++i) {
+                const sf::Vector2f p = floorPt();
+                bg.draw(rect({30.f, 8.f}, sf::Color(60, 60, 70), p, 0.f, sf::Color(25, 25, 30), 1.5f));
+                bg.draw(rect({14.f, 10.f}, sf::Color(50, 50, 58), p + sf::Vector2f(0, 9)));
+                bg.draw(poly({p + sf::Vector2f(15, -4), p + sf::Vector2f(24, 0), p + sf::Vector2f(15, 4)}, sf::Color(60, 60, 70)));
+            }
+            for (int i = 0; i < 18; ++i)
+                bg.draw(rect({RF(4, 10), RF(2, 4)}, sf::Color(R(80, 120), R(70, 90), R(60, 80)), floorPt(), RF(0, 180)));
+            break;
+        }
+        case Theme::Lair: {  // gold hoard, scorch marks, big bones
+            for (int i = 0; i < 6; ++i)
+                bg.draw(circ(RF(18, 34), sf::Color(20, 12, 8, 90), floorPt(), NONE, 0.f, {1.f, 0.6f}));
+            for (sf::Vector2f c : {sf::Vector2f(3.f * TILE, 2.2f * TILE), {(MAP_W - 3.f) * TILE, (MAP_H - 2.2f) * TILE},
+                                   {(MAP_W - 4.f) * TILE, 2.f * TILE}}) {
+                bg.draw(circ(34.f, sf::Color(170, 130, 40), c, sf::Color(110, 80, 20), 2.f, {1.f, 0.55f}));
+                for (int k = 0; k < 26; ++k)
+                    bg.draw(circ(3.f, sf::Color(240, R(190, 220), 70), c + sf::Vector2f(RF(-28, 28), RF(-14, 12)), sf::Color(150, 110, 30), 0.8f));
+                bg.draw(poly({c + sf::Vector2f(-6, -12), c + sf::Vector2f(-2, -20), c + sf::Vector2f(2, -12)}, sf::Color(220, 60, 80)));
+                staticLights.push_back(Light{c, 70.f, sf::Color(120, 90, 20)});
+            }
+            for (int i = 0; i < 3; ++i) {  // giant ribs
+                const sf::Vector2f p = floorPt();
+                for (int k = 0; k < 4; ++k)
+                    bg.draw(seg(p + sf::Vector2f(k * 9.f, 0), p + sf::Vector2f(k * 9.f + 6.f, -14.f), 3.f, sf::Color(215, 205, 180)));
+                bg.draw(seg(p + sf::Vector2f(-4, 0), p + sf::Vector2f(34, 0), 3.f, sf::Color(200, 190, 165)));
+            }
+            break;
+        }
+    }
+
+    // walls: brick pattern
+    for (int ty = 0; ty < MAP_H; ++ty) {
+        for (int tx = 0; tx < MAP_W; ++tx) {
+            if (!(tx == 0 || ty == 0 || tx == MAP_W - 1 || ty == MAP_H - 1)) continue;
+            const float x = static_cast<float>(tx * TILE), y = static_cast<float>(ty * TILE);
+            sf::RectangleShape back({TILE * 1.f, TILE * 1.f});
+            back.setPosition(x, y);
+            back.setFillColor(shade(r.wall, -30));
+            bg.draw(back);
+            for (int row = 0; row < 4; ++row) {
+                const float off = (row + ty) % 2 ? 0.f : 10.f;
+                for (float bx = -off; bx < TILE; bx += 20.f) {
+                    const float l = std::max(bx, 0.f), rgt = std::min(bx + 19.f, TILE - 1.f);
+                    if (rgt <= l) continue;
+                    const sf::Color bc = shade(r.wall, R(-8, 10));
+                    sf::RectangleShape b({rgt - l, 9.f});
+                    b.setPosition(x + l, y + row * 10.f);
+                    b.setFillColor(bc);
+                    bg.draw(b);
+                    sf::RectangleShape h({rgt - l, 1.f});
+                    h.setPosition(x + l, y + row * 10.f);
+                    h.setFillColor(shade(bc, 22));
+                    bg.draw(h);
+                }
+            }
+        }
+    }
+    // repeating brick tile (2x2 wall tiles) for the screen margins
+    wallTex.clear(shade(r.wall, -30));
+    for (int row = 0; row < 8; ++row) {
+        const float off = row % 2 ? 0.f : 10.f;
+        for (float bx = -off; bx < 2.f * TILE; bx += 20.f) {
+            const float l = std::max(bx, 0.f), rgt = std::min(bx + 19.f, 2.f * TILE);
+            if (rgt <= l) continue;
+            const sf::Color bc = shade(r.wall, R(-8, 10));
+            sf::RectangleShape b({rgt - l, 9.f});
+            b.setPosition(l, row * 10.f);
+            b.setFillColor(bc);
+            wallTex.draw(b);
+            sf::RectangleShape h({rgt - l, 1.f});
+            h.setPosition(l, row * 10.f);
+            h.setFillColor(shade(bc, 22));
+            wallTex.draw(h);
+        }
+    }
+    wallTex.display();
+
+    // darker inner edge of the wall ring gives a bit of depth
+    sf::RectangleShape edge({(MAP_W - 2) * TILE * 1.f, (MAP_H - 2) * TILE * 1.f});
+    edge.setPosition(TILE, TILE);
+    edge.setFillColor(NONE);
+    edge.setOutlineThickness(3.f);
+    edge.setOutlineColor(sf::Color(0, 0, 0, 120));
+    bg.draw(edge);
+
+    // torch brackets
+    torches.clear();
+    for (int x : {3, 8, 13, 17}) torches.push_back({x * TILE + TILE / 2.f, TILE * 0.55f});
+    for (int x : {5, 14}) torches.push_back({x * TILE + TILE / 2.f, (MAP_H - 1) * TILE + TILE * 0.45f});
+    for (sf::Vector2f p : torches) {
+        bg.draw(rect({6.f, 12.f}, sf::Color(60, 45, 35), p + sf::Vector2f(0, 8), 0.f, sf::Color(25, 20, 15), 1.f));
+        bg.draw(rect({10.f, 4.f}, sf::Color(90, 70, 50), p + sf::Vector2f(0, 2), 0.f, sf::Color(25, 20, 15), 1.f));
+    }
+    bg.display();
+}

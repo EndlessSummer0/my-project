@@ -1,0 +1,527 @@
+// game.hpp - the game state and its main loop. The bigger parts of the game are
+// implemented in world.hpp (rooms, map, exploration), battle.hpp (combat),
+// screens.hpp (menus, shop, character sheet, drawing) and persist.hpp (saving).
+#pragma once
+#include "audio.hpp"
+#include "sprites.hpp"
+
+// ---------- Run-time structures ----------
+struct Hero {
+    ClassType cls{};
+    int level = 1, xp = 0, xpNext = 20, statPoints = 0, spentPoints = 0;
+    int attr[ATTR_COUNT] = {};
+    int perk[PERK_TIERS] = {-1, -1, -1};     // chosen option per tier, -1 = not chosen yet
+    int bonus[STAT_COUNT] = {};              // permanent bonuses (relic, dragon heart...)
+    Item equip[SLOT_COUNT];
+    std::vector<Item> bag;
+    // derived (see Game::deriveStats)
+    int maxHp = 1, maxMp = 1, atk = 0, mag = 0, def = 0, mr = 0, crit = 0, dodge = 0;
+    int hp = 1, mp = 0, gold = 0;
+    int cons[CONS_COUNT] = {};
+    sf::Vector2f pos;
+    float facing = 1.f, walk = 0.f, safeTimer = 0.f, stepTimer = 0.f;
+    bool moving = false;
+    // battle state
+    int skillCd[2] = {0, 0};
+    int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0, sunderTurns = 0;
+    int smokeTurns = 0, barrier = 0, barrierTurns = 0;
+    bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
+    int kills = 0;
+};
+
+// What an enemy will do on its next turn. It is shown to the player in advance.
+enum class Intent { Attack, Heavy, Heal, Shield, Poison, Fire, Curse, Drain, Phase, Flurry, Sunder, Pact, Fly };
+
+struct Enemy {
+    EnemyKind kind{};
+    int elite = ELITE_NONE;
+    int hp = 1, maxHp = 1, atk = 0, def = 0, mr = 0, dodgeBonus = 0;
+    bool alive = true;
+    int turn = 0;
+    int cd[3] = {0, 0, 0};                   // ability cooldowns
+    Intent intent = Intent::Attack;
+    int healTarget = 0;                      // ally a healer will heal
+    int shieldTurns = 0, phaseTurns = 0;
+    int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0;
+    bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false;
+    // battle animation
+    float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
+    float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
+    bool hitHeavy = false;
+    float shownHp = 0.f, ghostHp = 0.f;
+};
+
+// A group of monsters walking around a room. Touching it starts a battle with the whole squad.
+struct Mob {
+    std::vector<Enemy> squad;
+    sf::Vector2f pos, dir;
+    float timer = 0.f, facing = -1.f, animOffset = 0.f;
+    bool aggro = false;
+    bool alive() const {
+        return std::any_of(squad.begin(), squad.end(), [](const Enemy& e) { return e.alive; });
+    }
+    const Enemy& leader() const {
+        for (const Enemy& e : squad) if (e.alive) return e;
+        return squad.front();
+    }
+};
+
+enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST };
+struct Prop {
+    PropKind kind;
+    sf::Vector2f pos;
+    bool used = false;
+};
+
+struct MapNode {
+    NodeType type = NodeType::Fight;
+    int theme = 0;
+};
+
+struct Particle {
+    sf::Vector2f pos, vel;
+    float life, maxLife, size, gravity, drag;
+    sf::Color col;
+    bool glow;
+};
+
+struct FloatText {
+    sf::Vector2f pos, vel;
+    std::string text;
+    sf::Color col;
+    float life, delay;
+    unsigned size;
+    bool big;
+};
+
+enum class ProjKind { Arrow, Fireball, DarkOrb, Drain, Frost, Arcane, Venom, Dagger, Holy, Bomb };
+
+struct Projectile {
+    sf::Vector2f from, to;
+    float t, dur, delay;
+    ProjKind kind;
+};
+
+// Short-lived drawn effects: weapon slashes, claw marks, shock rings, light beams...
+enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble };
+struct Fx {
+    FxKind kind;
+    sf::Vector2f pos;
+    float t, dur, delay, rot, size;
+    sf::Color col;
+};
+
+struct Light {
+    sf::Vector2f pos;
+    float radius;
+    sf::Color col;
+};
+
+struct Toast {
+    std::string title, text;
+    sf::Color col;
+    float t;
+};
+
+struct Settings {
+    int music = 60, sfx = 80;               // percent
+    int speed = 1;                          // 0 slow, 1 normal, 2 fast
+    bool shake = true;
+    bool fullscreen = true;
+    int lang = LANG_EN;
+};
+
+struct ScoreEntry {
+    int score = 0, depth = 0, cls = 0, diff = 1, mode = 0, level = 1;
+    bool won = false;
+};
+
+// Kept between runs: achievements, high scores and the last menu choices.
+struct Profile {
+    unsigned ach = 0;
+    int eliteKills = 0;
+    unsigned classWins = 0;
+    std::vector<ScoreEntry> scores;
+    int difficulty = 1, mode = 0, relic = 0;
+};
+
+enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
+                   Treasure, GameOver, Victory };
+enum class BattleResult { None, Won, Lost, Fled };
+
+struct Widget {
+    sf::FloatRect r;
+    int id;
+};
+
+const float SPEED_MUL[3] = {1.35f, 1.f, 0.6f};
+const char* const SPEED_NAMES[3] = {"Slow", "Normal", "Fast"};
+
+// ---------- Layout ----------
+constexpr int BATTLE_BUTTONS = 6;
+const sf::FloatRect BATTLE_RECTS[BATTLE_BUTTONS] = {
+    {14.f, 474.f, 124.f, 40.f}, {143.f, 474.f, 124.f, 40.f}, {272.f, 474.f, 124.f, 40.f},
+    {401.f, 474.f, 124.f, 40.f}, {530.f, 474.f, 124.f, 40.f}, {659.f, 474.f, 127.f, 40.f}};
+const sf::FloatRect CHAR_PANEL(40.f, 14.f, 720.f, 492.f);
+
+int digitOf(sf::Keyboard::Key k) {
+    if (k >= sf::Keyboard::Num1 && k <= sf::Keyboard::Num9)       return k - sf::Keyboard::Num1 + 1;
+    if (k >= sf::Keyboard::Numpad1 && k <= sf::Keyboard::Numpad9) return k - sf::Keyboard::Numpad1 + 1;
+    return 0;
+}
+
+// Widget ids, grouped per screen.
+enum WidgetId {
+    W_CLASS = 100, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
+    W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
+    W_REC_BACK = 300,
+    W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
+    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
+    W_PERK = 600,
+    W_NODE = 700,
+    W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
+    W_REST = 900, W_TRAIN, W_REST_LEAVE,
+    W_OPEN = 1000, W_TREASURE_LEAVE,
+    W_ACT = 1100, W_FOE = 1110, W_ITEM = 1120, W_ITEM_BACK = 1123,
+    W_END = 1200,
+};
+
+// ---------- Game ----------
+struct Game {
+    sf::RenderWindow window;
+    sf::View gameView;          // maps the game area onto the window, filling the whole screen
+    sf::FloatRect viewRect{0.f, 0.f, WIN_W * 1.f, WIN_H * 1.f};   // everything visible, in game units
+    sf::RenderTexture wallTex;  // repeating brick pattern used to fill the screen margins
+    sf::RenderTexture bgTex;    // pre-rendered room floor, walls and decorations
+    sf::RenderTexture lightTex; // light map, multiplied over the scene
+    sf::Clock frameClock;
+    Audio audio;
+    Settings settings;
+    Profile profile;
+    bool lightingOk = true;
+    sf::Texture softDotTex, hardDotTex;
+
+    State state = State::Menu;
+    State pausedFrom = State::Exploring;
+    State optionsFrom = State::Menu;
+
+    // run
+    Hero hero;
+    int difficulty = 1, mode = 0, relic = 0;
+    int depth = 0;
+    unsigned runSeed = 1;
+    NodeType nodeType = NodeType::Fight;
+    Theme theme = Theme::Moss;
+    std::vector<int> path;              // node type of every depth visited
+    std::vector<MapNode> options;       // choices for the next depth
+    bool runActive = false;
+    bool runUntouched = true;           // for the "Untouchable" achievement
+    int runEliteKills = 0;
+
+    // room
+    std::vector<Mob> mobs;
+    std::vector<Prop> props;
+    std::vector<sf::Vector2f> torches;
+    std::vector<Light> staticLights;
+    bool hasTarget = false;
+    sf::Vector2f target{};
+    std::vector<Item> shopItems;
+    bool shopBought[8] = {};
+    int treasureGold = 0;
+    Item treasureItem;
+    bool treasureOpened = false;
+    bool treasureMimic = false;
+
+    // battle
+    int battleMob = -1;
+    int targetIdx = 0;
+    std::vector<int> actQueue;          // foes still to act this round
+    float actTimer = -1.f;
+    float battleIntro = 0.f;
+    float endTimer = -1.f;
+    BattleResult result = BattleResult::None;
+    bool itemMenu = false;
+    int battleXp = 0, battleGold = 0;
+    bool battleHurt = false;
+    float heroLunge = 0.f, heroFlash = 0.f;
+    Pose heroPose = Pose::Idle;
+    float heroPoseT = 0.f, heroPoseDur = 1.f;
+    float shownHeroHp = 0.f, ghostHeroHp = 0.f;
+    float hitStop = 0.f;
+    int turnCount = 0;
+
+    // character screen
+    int charTab = 0;
+    int pending[ATTR_COUNT] = {0, 0, 0, 0};
+    bool charLevelUp = false;
+    int perkTier = 0;                    // tier being chosen on the perk screen
+
+    // effects and messages
+    float time = 0.f;
+    std::deque<std::string> log;
+    std::string endText;
+    std::vector<Particle> particles, ambient;
+    std::vector<FloatText> texts;
+    std::vector<Projectile> projectiles;
+    std::vector<Fx> fxs;
+    std::vector<std::pair<float, Sfx>> pendingSfx;
+    std::deque<Toast> toasts;
+    float shake = 0.f, fade = 0.f, flashWhite = 0.f, endScreenTime = 0.f;
+    float zoom = 0.f;                    // short camera punch-in for big moments
+
+    // input / UI
+    std::vector<Widget> widgets;
+    int focusId = -1;
+    bool keyboardNav = false;
+    bool muted = false;
+    float navHold = 0.f;
+    int navDirX = 0, navDirY = 0;
+    sf::Vector2i lastMouse{-1, -1};
+    float navRepeat = 0.f;
+    int lastPovX = 0, lastPovY = 0;
+    sf::Vector2f joyDir{0.f, 0.f};
+
+    sf::VertexArray particleBatch{sf::Quads};
+    sf::VertexArray haloBatch{sf::Quads};
+
+    Game();
+    void createWindow(bool fs);
+    void updateView();
+    void setWindowIcon();
+    void applySettings();
+
+    // ----- small lookups -----
+    const ThemeDef& themeDef() const { return THEMES[static_cast<int>(theme)]; }
+    const EnemyStats& statsOf(const Enemy& e) const { return ENEMIES[static_cast<int>(e.kind)]; }
+    const ClassStats& info() const { return CLASSES[static_cast<int>(hero.cls)]; }
+    const char* resName() const { return info().usesMana ? "MP" : "SP"; }
+    const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
+    bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
+    float spd() const { return SPEED_MUL[settings.speed]; }
+    bool endless() const { return mode == 1; }
+    bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
+    std::vector<Enemy>& foes() { return mobs[battleMob].squad; }
+    const std::vector<Enemy>& foes() const { return mobs[battleMob].squad; }
+    int foeCount() const { return inBattle() ? static_cast<int>(foes().size()) : 0; }
+    sf::Vector2f mouse() const { return window.mapPixelToCoords(sf::Mouse::getPosition(window), gameView); }
+
+    void addLog(const std::string& s) {
+        log.push_back(s);
+        while (log.size() > 5) log.pop_front();
+    }
+    void toast(const std::string& title, const std::string& text, sf::Color col) {
+        toasts.push_back(Toast{title, text, col, 0.f});
+    }
+    bool roomClear() const {
+        return std::none_of(mobs.begin(), mobs.end(), [](const Mob& m) { return m.alive(); });
+    }
+    int aliveMobs() const {
+        return static_cast<int>(std::count_if(mobs.begin(), mobs.end(), [](const Mob& m) { return m.alive(); }));
+    }
+
+    // ----- effects (world.hpp) -----
+    void burst(sf::Vector2f pos, int count, sf::Color col, float spMin, float spMax, float sizeMin, float sizeMax,
+               float life, float gravity = 0.f, bool glow = false, float drag = 0.9f);
+    void floatText(sf::Vector2f pos, const std::string& s, sf::Color col, unsigned size = 18, float delay = 0.f,
+                   bool big = false);
+    void fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur = 0.35f, float delay = 0.f, float size = 1.f,
+            float rot = 0.f);
+    void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
+    void setPose(Pose p, float dur) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; }
+    void clearEffects();
+    void addShake(float s) { if (settings.shake) shake = std::max(shake, s); }
+    static sf::Color projColor(ProjKind k);
+
+    // ----- hero stats (world.hpp) -----
+    static void deriveStats(Hero& h);
+    void recalcStats();
+    int gearStat(int s) const;
+    bool heroRaging() const;
+    int potionHeal() const { return 25 + hero.maxHp / 5; }
+    void unlock(Ach a);
+    void checkGoldAchievement();
+    void gainGold(int g);
+    bool addItem(const Item& it, bool announce);
+
+    // ----- rooms, map, exploration (world.hpp) -----
+    void newRun(ClassType c);
+    void beginNode(NodeType type, int themeIdx);
+    void loadRoom();
+    void buildBackground();
+    Enemy makeEnemy(EnemyKind k, bool follower, int elite);
+    void spawnMobs();
+    void openMap();
+    void genOptions();
+    void chooseNode(int i);
+    Theme themeForDepth(int d) const;
+    void updateExploring(float dt);
+    void updateMobs(float dt);
+    void touchProp(Prop& p);
+    void usePotionExploring();
+    bool blocked(float x, float y) const;
+    bool canOccupy(sf::Vector2f p, float r) const;
+    void moveWithSlide(sf::Vector2f& pos, sf::Vector2f delta, float r) const;
+    bool overlapsMob(sf::Vector2f p) const;
+    void genShop();
+    void shopBuy(int i);
+    void shopSell(int i);
+    void restChoice(bool train);
+    void openTreasure();
+    void finishRun(bool won);
+    int runScore(bool won) const;
+
+    // ----- character sheet and perks (world.hpp) -----
+    void openCharacter(bool levelUp);
+    int pendingTotal() const { return pending[0] + pending[1] + pending[2] + pending[3]; }
+    void addPoint(int a, int d);
+    void closeCharacter(bool apply);
+    bool perkPending() const;
+    void openPerkChoice();
+    void choosePerk(int c);
+    void equipFromBag(int i);
+    void discardBag(int i);
+    void respec();
+
+    // ----- battle (battle.hpp) -----
+    void startBattle(int mobIdx);
+    bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }
+    sf::Vector2f foeBase(int i) const;
+    sf::Vector2f foePos(int i) const;
+    float foeScale(int i) const;
+    sf::Vector2f heroStagePos() const;
+    bool altForm(const Enemy& e) const;
+    int firstAlive() const;
+    void fixTarget();
+    void cycleTarget(int d);
+    int heroAttackPower() const;
+    int heroSpellPower() const;
+    int heroDef() const;
+    int heroMr() const;
+    int effDef(const Enemy& e) const;
+    int effMr(const Enemy& e) const;
+    int enemyEvasion(const Enemy& e) const;
+    float elemMul(const Enemy& e, Elem el) const;
+    int heroHit(int fi, float mult, Elem el, float delay = 0.f, bool sound = true, bool magic = false, bool canCrit = true,
+                int flat = 0);
+    void hitFx(int fi, float strength, float delay, bool heavy);
+    void shoot(ProjKind k, int fi, float delay = 0.f, float dur = 0.25f);
+    void stunEnemy(int fi, bool frozen, float delay);
+    void killCheck(int fi, float delay);
+    void applyHeroDamage(int dmg);
+    void loseBattle();
+    bool allFoesDead() const;
+    bool useSkill(int idx);
+    void basicAttack();
+    void useConsumable(int c);
+    void battleAction(int choice);
+    int fleeChance() const { return std::min(85, 40 + 2 * hero.attr[DEX]); }
+    bool damageHero(int dmg, bool canDodge, int fromFoe, bool magic);
+    int enemyRawDamage(const Enemy& e, float mult, bool magic) const;
+    int enemyDamage(const Enemy& e, float mult, bool magic) const;
+    float heavyMult(const Enemy& e) const;
+    bool heavyMagic(const Enemy& e) const;
+    const char* heavyName(const Enemy& e) const;
+    void chooseIntent(int fi);
+    std::string intentText(const Enemy& e, sf::Color& col, bool shortForm) const;
+    void enemyBasicAttack(int fi, float mult = 1.f);
+    void healEnemy(int fi, int amount, float delay = 0.3f);
+    void enemyAct(int fi);
+    void foeTurn(int fi);
+    bool tickEnemyStatus(int fi);
+    void endRound();
+    void beginEnemyPhase();
+    void onFoeDeath(int fi, float delay);
+    void winBattle();
+    bool gainXp(int amount);
+    void rollLoot(const Enemy& e);
+    void finishBattle();
+    void updateBattle(float dt);
+    std::string foeName(const Enemy& e) const;
+
+    // ----- input and screens (screens.hpp) -----
+    void handleEvent(const sf::Event& ev);
+    void onKey(sf::Keyboard::Key k);
+    void onBack();
+    void onNav(int dx, int dy);
+    void onConfirm();
+    void activate(int id);
+    void adjust(int id, int d);
+    void layoutWidgets();
+    void addWidget(sf::FloatRect r, int id) { widgets.push_back(Widget{r, id}); }
+    const Widget* widgetAt(sf::Vector2f p) const;
+    bool focused(int id) const { return focusId == id; }
+    void pause();
+    void openOptions(State from);
+    void startFromMenu(int cls);
+    void returnToMenu();
+    void pollJoystick(float dt);
+
+    // drawing
+    void draw();
+    void drawScene(State s);
+    void drawParticles(const std::vector<Particle>& ps, bool glowPass);
+    void drawTexts();
+    void drawFx();
+    void drawProjectiles();
+    void drawShadow(sf::Vector2f c, float rx, float ry, float a = 0.35f);
+    float torchFlicker(int i) const;
+    void drawFlame(sf::Vector2f p, float f, float scale = 1.f);
+    void renderLights(bool battle);
+    sf::View shakenView() const;
+    void drawWallMargins(float brightness);
+    void drawDoor();
+    void drawWorld();
+    void drawExploration();
+    void drawStatusIcon(float& x, float y, const std::string& label, int turns, sf::Color col);
+    void drawBattleStage();
+    void drawFoePlate(const Enemy& e);
+    void drawHeroStats(float y0);
+    void drawLog(float y0);
+    void drawHUD();
+    void drawBattleButtons(float y0);
+    void drawBackdrop();
+    void drawTitle(const std::string& s, float y, unsigned size, sf::Color col);
+    void drawMenu();
+    void drawOptions();
+    void drawRecords();
+    void drawCharacter();
+    void drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item* compare);
+    void drawItemTooltip(const Item& it, float x, float y, const Item* compare);
+    void drawPerkChoice();
+    void drawMap();
+    void drawShop();
+    void drawRest();
+    void drawTreasure();
+    void drawPause();
+    void drawEnd();
+    void drawToasts(float dt);
+    void drawOverlays();
+    void dimScreen(sf::Uint8 a);
+    void drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit);
+
+    // ----- saving (persist.hpp) -----
+    void loadSettings();
+    void saveSettings() const;
+    void loadProfile();
+    void saveProfile() const;
+    bool hasSave() const;
+    void saveRun() const;
+    bool loadRun();
+    void deleteSave() const;
+
+    // ----- main loop -----
+    void update(float dt);
+    void updateEffects(float dt);
+    void updateAmbient(float dt);
+    void run() {
+        while (window.isOpen()) {
+            sf::Event ev;
+            while (window.pollEvent(ev)) handleEvent(ev);
+            const float dt = std::min(frameClock.restart().asSeconds(), 0.05f);
+            pollJoystick(dt);
+            update(dt);
+            layoutWidgets();
+            draw();
+        }
+    }
+};
