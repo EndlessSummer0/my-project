@@ -214,6 +214,8 @@ void Game::saveRun() {
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << "\n";
+    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << "\n";
+    if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
     out << "path";
     for (int p : path) out << " " << p;
     out << "\nhero " << h.level << " " << h.xp << " " << h.xpNext << " " << h.statPoints << " " << h.spentPoints << " " << h.hp
@@ -292,6 +294,12 @@ bool Game::loadRun() {
     h.gold = std::clamp(hv[7], 0, 999999);
     h.kills = std::max(0, hv[8]);
     h.bloodOath = getInt(kv, "bloodOath", 0) != 0;
+    const auto trial = getInts(kv, "altarTrial");
+    if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Might)));
+    if (trial.size() > 1 && h.altarTrial == AltarTrial::Might) h.trialMob = std::clamp(trial[1], -1, 63);
+    const auto reward = getInts(kv, "altarReward");
+    std::size_t rewardPos = 0;
+    h.altarReward = itemFromInts(reward, rewardPos);
     for (int i = 0; i < ATTR_COUNT; ++i) h.attr[i] = std::clamp(attr[i], 0, 999);
     const std::vector<int> perk = getInts(kv, "perk");
     for (int t = 0; t < PERK_TIERS && t < static_cast<int>(perk.size()); ++t) h.perk[t] = std::clamp(perk[t], -1, 1);
@@ -367,6 +375,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
         if (i + n > r.size()) return;
         if (k < static_cast<int>(mobs.size())) {
             Mob& m = mobs[k];
+            if (hero.altarTrial == AltarTrial::Might && hero.trialMob == k) empowerTrialMob(m);
             if (!blocked(static_cast<float>(x), static_cast<float>(y))) m.pos = sf::Vector2f(static_cast<float>(x), static_cast<float>(y));
             for (int e = 0; e < n && e < static_cast<int>(m.squad.size()); ++e) {
                 Enemy& en = m.squad[e];
@@ -378,6 +387,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
         }
         i += n;
     }
+    if (hero.trialMob >= static_cast<int>(mobs.size())) hero.trialMob = -1;
     if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss))
         audio.playTrack(Track::Calm, themeDef().musicPitch);
 }

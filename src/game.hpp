@@ -28,6 +28,9 @@ struct Hero {
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
     int kills = 0;
     bool bloodOath = false;
+    AltarTrial altarTrial = AltarTrial::None;
+    int trialMob = -1;
+    Item altarReward;
 };
 
 // What an enemy will do on its next turn. It is shown to the player in advance.
@@ -60,6 +63,7 @@ struct Mob {
     sf::Vector2f pos, dir;
     float timer = 0.f, facing = -1.f, animOffset = 0.f;
     bool aggro = false;
+    bool altarEmpowered = false;
     float walkPhase = 0.f, walkWeight = 0.f;
     bool alive() const {
         return std::any_of(squad.begin(), squad.end(), [](const Enemy& e) { return e.alive; });
@@ -370,6 +374,7 @@ struct Game {
     void genOptions();
     void chooseNode(int i);
     Theme themeForDepth(int d) const;
+    EnemyKind bossAtDepth(int d) const;
     void updateExploring(float dt);
     void updateMobs(float dt);
     void touchProp(Prop& p);
@@ -384,7 +389,12 @@ struct Game {
     void restChoice(bool train);
     int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }
     int altarTradeGold() const { return 30 + depth * 5; }
-    bool canTakeAltarBargain(int choice) const;
+    int altarVotiveGold() const { return 60 + depth * 8; }
+    const char* altarBargainBlock(int choice) const;
+    bool canTakeAltarBargain(int choice) const { return altarBargainBlock(choice) == nullptr; }
+    void empowerTrialMob(Mob& mob);
+    void settleAltarTrial();
+    void claimAltarReward();
     void acceptAltarBargain(int choice);
     void settleBloodOath();
     void openTreasure();

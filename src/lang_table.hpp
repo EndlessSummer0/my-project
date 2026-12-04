@@ -3,6 +3,15 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Dragon Covenant", {"Pacto del dragón", "Pacto do dragão", "Pacte du dragon"}},
+    {"Trial of Might", {"Prueba de poder", "Prova de poder", "Épreuve de force"}},
+    {"Silver Votive", {"Ofrenda de plata", "Oferenda de prata", "Offrande d’argent"}},
+    {"Fight 3 Red Dragons at the next Dragon encounter.", {"Enfréntate a 3 Dragones Rojos en el próximo encuentro con dragón.", "Enfrente 3 Dragões Vermelhos no próximo encontro com dragão.", "Affrontez 3 Dragons Rouges lors du prochain combat contre un dragon."}},
+    {"Defeat all 3 for guaranteed Legendary gear.", {"Vence a los 3 para obtener equipo legendario garantizado.", "Derrote os 3 para obter equipamento lendário garantido.", "Battez les 3 pour obtenir à coup sûr un équipement légendaire."}},
+    {"Next enemy squad: +{0}% HP, Attack, Defense and Magic Res.", {"Próximo grupo: +{0}% PV, Ataque, Defensa y Res. mágica.", "Próximo grupo: +{0}% PV, Ataque, Defesa e Res. mágica.", "Prochain groupe : +{0}% PV, Attaque, Défense et Rés. magique."}},
+    {"Win the fight for {0} attribute points.", {"Gana el combate para obtener {0} puntos de atributo.", "Vença para ganhar {0} pontos de atributo.", "Gagnez le combat pour obtenir {0} points d’attribut."}},
+    {"Pay {0} gold.", {"Paga {0} de oro.", "Pague {0} de ouro.", "Payez {0} pièces d’or."}},
+    {"Receive an Epic ring immediately.", {"Recibe un anillo épico al instante.", "Receba um anel épico na hora.", "Recevez immédiatement un anneau épique."}},
     {"Cursed Altar", {"Altar maldito", "Altar amaldiçoado", "Autel maudit"}},
     {"CURSED ALTAR", {"ALTAR MALDITO", "ALTAR AMALDIÇOADO", "AUTEL MAUDIT"}},
     {"Bargain", {"Pacto", "Pacto", "Pacte"}},

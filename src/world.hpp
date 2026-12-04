@@ -396,14 +396,18 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     return e;
 }
 
+EnemyKind Game::bossAtDepth(int d) const {
+    if (!endless() || d <= QUEEN_DEPTH) return d == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
+    return (d / 6) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
+}
+
 void Game::spawnMobs() {
     const float doorY = DOOR_Y * TILE + TILE / 2.f;
     if (nodeType == NodeType::Boss) {
-        EnemyKind k = EnemyKind::Queen;
-        if (!endless() || depth <= QUEEN_DEPTH) k = depth == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
-        else k = (depth / 6) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
+        const EnemyKind k = bossAtDepth(depth);
         Mob m;
-        m.squad.push_back(makeEnemy(k, false, ELITE_NONE));
+        const int count = k == EnemyKind::Dragon && hero.altarTrial == AltarTrial::Dragons ? 3 : 1;
+        for (int i = 0; i < count; ++i) m.squad.push_back(makeEnemy(k, false, ELITE_NONE));
         m.pos = sf::Vector2f(MAP_W / 2.f * TILE, 2.7f * TILE);
         mobs.push_back(m);
         return;
@@ -584,6 +588,7 @@ void Game::usePotionExploring() {
 }
 
 void Game::updateExploring(float dt) {
+    claimAltarReward();
     using K = sf::Keyboard;
     sf::Vector2f dir(0.f, 0.f);
     if (window.hasFocus()) {
@@ -780,13 +785,35 @@ void Game::restChoice(bool train) {
 }
 
 // ---------- Cursed altar ----------
-bool Game::canTakeAltarBargain(int choice) const {
+const char* Game::altarBargainBlock(int choice) const {
     switch (choice) {
-        case BLOOD_OATH: return !hero.bloodOath && (endless() || depth < DRAGON_DEPTH);
-        case CRIMSON_TRADE: return hero.hp > altarTradeHp();
-        case ASHEN_TITHE: return hero.cons[C_POTION] > 0;
-        default: return false;
+        case BLOOD_OATH:
+            if (hero.bloodOath) return "Blood Oath already active.";
+            if (!endless() && depth >= DRAGON_DEPTH) return "No later boss reward in Story.";
+            break;
+        case CRIMSON_TRADE:
+            if (hero.hp <= altarTradeHp()) return "Too little HP.";
+            break;
+        case ASHEN_TITHE:
+            if (hero.cons[C_POTION] == 0) return "You need a Potion.";
+            break;
+        case DRAGON_COVENANT:
+            if (hero.altarTrial != AltarTrial::None) return "Trial already active.";
+            if (hero.altarReward.valid()) return "Free a bag slot to claim your reward.";
+            if (!endless() && depth >= DRAGON_DEPTH) return "No Red Dragon ahead.";
+            break;
+        case TRIAL_OF_MIGHT:
+            if (hero.altarTrial != AltarTrial::None) return "Trial already active.";
+            if (!endless() && depth >= QUEEN_DEPTH - 1) return "No time to spend the reward.";
+            break;
+        case SILVER_VOTIVE:
+            if (static_cast<int>(hero.bag.size()) >= BAG_SIZE) return "Bag full.";
+            if (hero.gold < altarVotiveGold()) return "Not enough gold.";
+            break;
+        default:
+            return "Unavailable.";
     }
+    return nullptr;
 }
 
 void Game::acceptAltarBargain(int choice) {
@@ -815,12 +842,50 @@ void Game::acceptAltarBargain(int choice) {
             hero.statPoints += ASHEN_TITHE_POINTS;
             addLog(F("Ashen Tithe: traded one potion for {0} attribute points.", ASHEN_TITHE_POINTS));
             break;
+        case DRAGON_COVENANT:
+            hero.altarTrial = AltarTrial::Dragons;
+            hero.trialMob = -1;
+            addLog(T("Dragon Covenant accepted. Three Red Dragons await."));
+            break;
+        case TRIAL_OF_MIGHT:
+            hero.altarTrial = AltarTrial::Might;
+            hero.trialMob = -1;
+            addLog(T("Trial of Might accepted. The next enemy squad will be empowered."));
+            break;
+        case SILVER_VOTIVE:
+            hero.gold -= altarVotiveGold();
+            addItem(genItem(SLOT_RING, R_EPIC, depth, hero.cls), true);
+            break;
     }
     altar->used = true;
     state = State::Exploring;
     focusId = -1;
     saveRun();
     audio.play(Sfx::Holy);
+}
+
+void Game::empowerTrialMob(Mob& mob) {
+    if (mob.altarEmpowered) return;
+    mob.altarEmpowered = true;
+    auto boost = [](int stat) {
+        return static_cast<int>(std::min((stat * (100LL + ALTAR_TRIAL_BOOST) + 50) / 100,
+                                         static_cast<long long>(std::numeric_limits<int>::max())));
+    };
+    for (Enemy& enemy : mob.squad) {
+        enemy.hp = boost(enemy.hp);
+        enemy.maxHp = boost(enemy.maxHp);
+        enemy.atk = boost(enemy.atk);
+        enemy.def = boost(enemy.def);
+        enemy.mr = boost(enemy.mr);
+        enemy.shownHp = enemy.ghostHp = static_cast<float>(enemy.hp);
+    }
+}
+
+void Game::claimAltarReward() {
+    if (!hero.altarReward.valid() || static_cast<int>(hero.bag.size()) >= BAG_SIZE) return;
+    const Item reward = hero.altarReward;
+    hero.altarReward = {};
+    addItem(reward, true);
 }
 
 void Game::settleBloodOath() {

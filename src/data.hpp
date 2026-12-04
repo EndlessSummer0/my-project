@@ -247,7 +247,10 @@ const char* const NODE_DESCS[NODE_TYPES] = {
     "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
     "Make one bargain or walk away."};
 
-enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, ALTAR_BARGAINS };
+enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE, ALTAR_BARGAINS };
+enum class AltarTrial { None, Dragons, Might };
+constexpr int ALTAR_TRIAL_BOOST = 25;
+constexpr int ALTAR_TRIAL_POINTS = 6;
 constexpr int BLOOD_OATH_HP_PERCENT = 15;
 constexpr int bloodOathHpCost(int maxHp) { return maxHp * BLOOD_OATH_HP_PERCENT / 100; }
 constexpr int CRIMSON_TRADE_HP_PERCENT = 20;

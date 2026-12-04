@@ -362,6 +362,85 @@ void checkAltarBargains(Game& game) {
     assert(game.canTakeAltarBargain(BLOOD_OATH));
 }
 
+void checkAltarTrials(Game& game) {
+    game.difficulty = 2;
+    game.mode = 0;
+    auto enterAltar = [&] {
+        game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+        game.touchProp(game.props.front());
+        assert(game.state == State::Altar);
+    };
+    game.newRun(ClassType::Swordsman);
+    game.depth = DRAGON_DEPTH - 1;
+    enterAltar();
+    game.acceptAltarBargain(DRAGON_COVENANT);
+    assert(game.loadRun() && game.hero.altarTrial == AltarTrial::Dragons);
+    assert(!game.canTakeAltarBargain(TRIAL_OF_MIGHT));
+    game.depth = DRAGON_DEPTH;
+    game.beginNode(NodeType::Boss, static_cast<int>(Theme::Lair));
+    game.startBattle(0);
+    assert(game.foeCount() == 3);
+    const int dragonHp = game.foes()[0].maxHp;
+    for (const auto& foe : game.foes()) assert(foe.kind == EnemyKind::Dragon && foe.maxHp == dragonHp);
+    game.onFoeDeath(0, 0.f);
+    game.saveRun();
+    assert(game.loadRun());
+    assert(game.mobs[0].squad.size() == 3 && !game.mobs[0].squad[0].alive);
+    assert(game.hero.altarTrial == AltarTrial::Dragons && !game.hero.altarReward.valid());
+    game.startBattle(0);
+    for (int j = 1; j < 3; ++j) game.onFoeDeath(j, 0.f);
+    Item filler;
+    filler.slot = SLOT_RING;
+    game.hero.bag.assign(BAG_SIZE, filler);
+    game.winBattle();
+    assert(game.hero.altarTrial == AltarTrial::None && game.hero.altarReward.rarity == R_LEGEND);
+    game.saveRun();
+    assert(game.loadRun() && game.hero.altarReward.valid());
+    game.hero.bag.pop_back();
+    game.claimAltarReward();
+    game.claimAltarReward();
+    assert(!game.hero.altarReward.valid() && game.hero.bag.size() == BAG_SIZE);
+    assert(std::count_if(game.hero.bag.begin(), game.hero.bag.end(),
+                         [](const Item& item) { return item.rarity == R_LEGEND; }) == 1);
+
+    game.newRun(ClassType::Paladin);
+    game.depth = DRAGON_DEPTH - 2;
+    enterAltar();
+    game.acceptAltarBargain(TRIAL_OF_MIGHT);
+    ++game.depth;
+    game.beginNode(NodeType::Fight, static_cast<int>(Theme::Crypt));
+    const Enemy base = game.mobs[1].squad.front();
+    const int ordinaryHp = game.mobs[0].squad.front().maxHp;
+    game.startBattle(1);
+    const Enemy powered = game.foes().front();
+    auto boosted = [](int value) { return (value * 125 + 50) / 100; };
+    assert(powered.maxHp == boosted(base.maxHp) && powered.atk == boosted(base.atk));
+    assert(powered.def == boosted(base.def) && powered.mr == boosted(base.mr));
+    game.foes().front().hp -= 3;
+    game.saveRun();
+    assert(game.loadRun() && game.hero.trialMob == 1);
+    assert(game.mobs[1].squad.front().hp == powered.hp - 3 && game.mobs[1].squad.front().maxHp == powered.maxHp);
+    assert(game.mobs[0].squad.front().maxHp == ordinaryHp);
+    const int points = game.hero.statPoints;
+    game.startBattle(0);
+    for (int j = 0; j < game.foeCount(); ++j) game.onFoeDeath(j, 0.f);
+    game.winBattle();
+    assert(game.hero.statPoints == points && game.hero.altarTrial == AltarTrial::Might);
+    game.startBattle(1);
+    assert(game.foes().front().maxHp == powered.maxHp);
+    for (int j = 0; j < game.foeCount(); ++j) game.onFoeDeath(j, 0.f);
+    game.winBattle();
+    game.settleAltarTrial();
+    assert(game.hero.statPoints == points + ALTAR_TRIAL_POINTS && game.hero.altarTrial == AltarTrial::None);
+
+    enterAltar();
+    assert(!game.canTakeAltarBargain(SILVER_VOTIVE));
+    const int cost = game.altarVotiveGold();
+    game.hero.gold = cost;
+    game.acceptAltarBargain(SILVER_VOTIVE);
+    assert(game.hero.gold == 0 && game.hero.bag.back().slot == SLOT_RING && game.hero.bag.back().rarity == R_EPIC);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -370,6 +449,7 @@ int main() {
     }
     assert(loadFont());
     Game game;
+    assert(g_art.propPic(ART_CURSED_ALTAR));
     for (int k = 0; k < ENEMY_KINDS; ++k)
         assert(g_art.monsterPic(static_cast<EnemyKind>(k)));
     assert(g_art.monsterPic(EnemyKind::Dragon) != g_art.monsterPic(EnemyKind::Queen));
@@ -381,6 +461,7 @@ int main() {
     checkOpeningSkillLock(game);
     checkMotionCycles(game);
     checkAltarBargains(game);
+    checkAltarTrials(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

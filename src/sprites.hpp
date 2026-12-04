@@ -522,6 +522,10 @@ void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool r
 
 // ---------- Props: merchant, campfire, treasure chest ----------
 void drawCursedAltar(sf::RenderTarget& target, RS rs, float time, bool used) {
+    if (const ArtPic* art = g_art.propPic(ART_CURSED_ALTAR)) {
+        drawPic(target, *art, rs, {0.f, 0.f}, 1.f, 1.f, used ? sf::Color(145, 139, 150) : sf::Color::White);
+        return;
+    }
     const sf::Color edge(39, 28, 46), stone(81, 66, 89), top(131, 109, 140);
     const sf::Color violet = used ? sf::Color(102, 83, 111) : sf::Color(197, 122, 248);
     target.draw(poly({{-23.f, 15.f}, {23.f, 15.f}, {28.f, 21.f}, {-28.f, 21.f}}, stone, edge, 1.2f), rs);

@@ -8,6 +8,10 @@ sf::Vector2f Game::foeBase(int i) const {
     const int n = foeCount();
     if (n <= 1) return {585.f, 235.f};
     if (n == 2) return i == 0 ? sf::Vector2f(535.f, 250.f) : sf::Vector2f(690.f, 210.f);
+    if (foes().front().kind == EnemyKind::Dragon) {
+        const sf::Vector2f dragons[3] = {{468.f, 252.f}, {605.f, 180.f}, {715.f, 256.f}};
+        return dragons[std::clamp(i, 0, 2)];
+    }
     const sf::Vector2f p3[3] = {{500.f, 255.f}, {615.f, 190.f}, {722.f, 262.f}};
     return p3[std::clamp(i, 0, 2)];
 }
@@ -17,7 +21,8 @@ float Game::foeScale(int i) const {
     const EnemyStats& st = statsOf(e);
     const float kindScale = e.kind == EnemyKind::Slime ? 1.15f : e.kind == EnemyKind::Dragon ? 1.05f
                           : e.kind == EnemyKind::Bat ? 1.1f : st.boss ? 1.25f : 1.f;
-    return (foeCount() <= 1 ? STAGE_SCALE : 2.1f) * kindScale * (e.elite >= 0 ? 1.08f : 1.f);
+    const float groupScale = e.kind == EnemyKind::Dragon ? 1.65f : 2.1f;
+    return (foeCount() <= 1 ? STAGE_SCALE : groupScale) * kindScale * (e.elite >= 0 ? 1.08f : 1.f);
 }
 
 sf::Vector2f Game::foePos(int i) const {
@@ -80,6 +85,11 @@ void Game::cycleTarget(int d) {
 // ---------- Battle start ----------
 void Game::startBattle(int mobIdx) {
     battleMob = mobIdx;
+    if (hero.altarTrial == AltarTrial::Might && hero.trialMob < 0) {
+        hero.trialMob = mobIdx;
+        empowerTrialMob(mobs[mobIdx]);
+        addLog(F("Trial of Might: +{0}% enemy combat stats.", ALTAR_TRIAL_BOOST));
+    }
     state = State::Battle;
     hasTarget = false;
     clearEffects();
@@ -1594,11 +1604,30 @@ void Game::onFoeDeath(int fi, float delay) {
     if (fi == targetIdx) fixTarget();
 }
 
+void Game::settleAltarTrial() {
+    if (hero.altarTrial == AltarTrial::Dragons && foeCount() == 3 &&
+        std::all_of(foes().begin(), foes().end(), [](const Enemy& e) { return e.kind == EnemyKind::Dragon && !e.alive; })) {
+        hero.altarTrial = AltarTrial::None;
+        addLog(T("Dragon Covenant fulfilled. Legendary equipment earned."));
+        hero.altarReward = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
+        claimAltarReward();
+        if (hero.altarReward.valid()) addLog(T("Legendary reward held safely. Free a bag slot to claim it."));
+    } else if (hero.altarTrial == AltarTrial::Might && hero.trialMob == battleMob &&
+               mobs[battleMob].altarEmpowered && allFoesDead()) {
+        hero.altarTrial = AltarTrial::None;
+        hero.trialMob = -1;
+        hero.statPoints += ALTAR_TRIAL_POINTS;
+        addLog(F("Trial of Might completed. Gained {0} attribute points.", ALTAR_TRIAL_POINTS));
+        toast(T("Trial completed"), F("+{0} attribute points", ALTAR_TRIAL_POINTS), sf::Color(204, 152, 237));
+    }
+}
+
 void Game::winBattle() {
     bool boss = false;
     int count = 0;
     for (const Enemy& e : foes()) { boss = boss || statsOf(e).boss; ++count; }
     result = BattleResult::Won;
+    settleAltarTrial();
     endTimer = boss ? 2.2f : 1.3f;
     actQueue.clear();
     pendingEnemyImpact = -1;

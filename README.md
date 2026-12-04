@@ -36,7 +36,7 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
   (tougher monsters with a trait, better loot), **Merchant**, **Campfire** (heal or train), **Treasure**
   (watch out for Mimics) or a **Boss**.
 - **Class skills** become available on your third turn of each fight.
-- **Cursed Altar** rooms offer one optional bargain. Blood Oath trades 15% max HP until the next boss for an Epic weapon. Crimson Trade exchanges current HP for gold, and Ashen Tithe exchanges one potion for two attribute points. An altar is guaranteed as an optional route before the Dragon.
+- **Cursed Altar** rooms offer one optional bargain. Blood Oath trades 15% max HP until the next boss for an Epic weapon. Crimson Trade exchanges current HP for gold, and Ashen Tithe exchanges one potion for two attribute points. Dragon Covenant makes the next Dragon encounter a fight against three Red Dragons for guaranteed Legendary gear. Trial of Might strengthens the next enemy squad by 25% for six attribute points. Silver Votive buys an Epic ring with gold. An altar is guaranteed as an optional route before the Dragon.
 - **Group fights**: monsters often come in groups of 2 or 3. Click a monster or press **Tab / Q / E** to change target.
 - **Every enemy shows its next move.** Defend against heavy attacks, kill healers first, freeze or stun a monster
   to cancel its attack.
