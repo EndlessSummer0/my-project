@@ -86,6 +86,7 @@ void Game::cycleTarget(int d) {
 
 // ---------- Battle start ----------
 void Game::startBattle(int mobIdx) {
+    lightTick = -1;
     battleMob = mobIdx;
     const bool isBoss = std::any_of(foes().begin(), foes().end(), [this](const Enemy& foe) { return statsOf(foe).boss; });
     const auto trial = hero.altarTrial;

@@ -57,6 +57,7 @@ struct Art {
     bool shaderOk = false;
     bool loaded = false;
     int motionClass = -1;
+    bool smithLoaded = false;
     int bgLoaded = -1;   // only the current area's background is kept in memory
     static constexpr const char* BG_NAMES[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
     bool enabled = true;          // "Classic art" option turns it off
@@ -166,17 +167,41 @@ struct Art {
         return name.rfind("hero_", 0) == 0 && name.substr(name.size() - 5) != "_idle";
     }
 
+    void unloadHeroMotion() {
+        if (motionClass < 0) return;
+        for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[motionClass][f] = ArtPic{};
+        for (auto& pic : step[motionClass]) pic = ArtPic{};
+        for (auto& pose : transition[motionClass])
+            for (auto& pic : pose) pic = ArtPic{};
+        motionClass = -1;
+    }
+
+    void unloadBackground() {
+        if (bgLoaded < 0) return;
+        bg[bgLoaded] = ArtPic{};
+        bgLoaded = -1;
+    }
+
+    void loadSmith() {
+#ifdef DUNGEON_EMBED_ART
+        if (!on() || smithLoaded) return;
+        for (const auto& blob : ART_BLOBS)
+            if (std::string_view(blob.name).rfind("smith_", 0) == 0) loadPic(blob);
+        smithLoaded = true;
+#endif
+    }
+
+    void unloadSmith() {
+        if (!smithLoaded) return;
+        for (auto& pic : smith) pic = ArtPic{};
+        smithLoaded = false;
+    }
+
     void loadHeroMotion(ClassType cls) {
 #ifdef DUNGEON_EMBED_ART
         const int id = static_cast<int>(cls);
         if (motionClass == id) return;
-        if (motionClass >= 0) {
-            for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[motionClass][f] = ArtPic{};
-            for (auto& pic : step[motionClass]) pic = ArtPic{};
-            for (auto& pose : transition[motionClass])
-                for (auto& pic : pose) pic = ArtPic{};
-        }
-        motionClass = -1;
+        unloadHeroMotion();
         if (id >= PAINTED_HERO_COUNT) return;
         motionClass = id;
         const auto suffix = std::string(HERO_NAMES[id]) + "_";
@@ -197,7 +222,7 @@ struct Art {
 #ifdef DUNGEON_EMBED_ART
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (!classOnly(name) && name.rfind("bg_", 0) != 0) count += loadPic(blob);
+            if (!classOnly(name) && name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0) count += loadPic(blob);
         }
 #endif
         loaded = count > 0;

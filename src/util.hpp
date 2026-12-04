@@ -52,8 +52,8 @@ constexpr float ENEMY_TURN_DELAY  = 0.8f;
 constexpr float BATTLE_INTRO_TIME = 0.55f;
 constexpr std::size_t MAX_LOG     = 5;
 constexpr std::size_t MAX_PARTICLES = 700;
-constexpr int LIGHT_SCALE = 2;
-constexpr int BG_SCALE = 2;                    // room background is pre-rendered at 2x for sharp full screen
+constexpr int LIGHT_SCALE = 4;
+constexpr float BG_SCALE = 1.5f;               // supersample the procedural floor and wall textures
 
 const sf::Vector2f HERO_STAGE_POS(210.f, 250.f);
 constexpr float STAGE_SCALE = 3.f;

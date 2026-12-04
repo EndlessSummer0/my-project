@@ -15,14 +15,14 @@ Game::Game() {
     createWindow(settings.fullscreen);
     g_art.load();
     createDotTextures(softDotTex, hardDotTex);
-    // The room background is pre-rendered at 2x so it stays crisp when scaled to full screen.
+    // Supersample the procedural background without requiring a full 2x texture.
     if (bgTex.create(WIN_W * BG_SCALE, MAP_H * TILE * BG_SCALE)) {
         bgTex.setSmooth(true);
         bgTex.setView(sf::View(sf::FloatRect(0.f, 0.f, WIN_W * 1.f, STAGE_H)));
     } else {
         std::cerr << "Warning: could not create the background texture.\n";
     }
-    // The light map is soft, so half resolution looks the same and costs 4x less.
+    // Broad, bilinearly filtered light gradients need a much smaller render target.
     lightingOk = lightTex.create(WIN_W / LIGHT_SCALE, MAP_H * TILE / LIGHT_SCALE);
     if (lightingOk) {
         lightTex.setSmooth(true);
@@ -52,8 +52,8 @@ void Game::createWindow(bool fs) {
                       "Dungeon of the Demon Queen", sf::Style::Default);
     }
     // VSync gives the smoothest motion (frames line up with the screen refresh).
-    // run() falls back to a frame limit if the driver ignores it.
-    window.setFramerateLimit(0);
+    // run() caps rendering at 60 FPS if synchronization is unavailable or the display refreshes faster.
+    window.setFramerateLimit(window.hasFocus() ? 0 : 30);
     window.setVerticalSyncEnabled(true);
     pacing = Pacing::Probe;
     pacingFrames = 0;
@@ -1591,6 +1591,7 @@ void Game::updateAmbient(float dt) {
 
 // ---------- Room background (rendered once per room) ----------
 void Game::buildBackground() {
+    lightTick = -1;
     std::mt19937 lr(static_cast<unsigned>(runSeed + depth * 7919 + 17));
     auto R  = [&](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(lr); };
     auto RF = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(lr); };

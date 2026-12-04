@@ -541,6 +541,16 @@ void Game::onKey(sf::Keyboard::Key k) {
 
 void Game::handleEvent(const sf::Event& ev) {
     switch (ev.type) {
+        case sf::Event::LostFocus:
+            window.setFramerateLimit(30);
+            if (pacing == Pacing::Probe) {
+                pacingFrames = 0;
+                pacingTime = 0.f;
+            }
+            break;
+        case sf::Event::GainedFocus:
+            window.setFramerateLimit(pacing == Pacing::Limited ? 60 : 0);
+            break;
         case sf::Event::Closed:
             if (state != State::Menu && state != State::Victory && state != State::GameOver) saveRun();
             window.close();
@@ -923,6 +933,19 @@ void Game::renderLights(bool battle) {
         gradientRect(window, {0.f, 0.f, WIN_W * 1.f, STAGE_H}, sf::Color(0, 0, 0, 60), sf::Color(0, 0, 0, 90));
         return;
     }
+    const int tick = static_cast<int>(time * 30.f);
+    if (tick != lightTick || battle != lightWasBattle) {
+        lightTick = tick;
+        lightWasBattle = battle;
+        rebuildLightMap(battle);
+    }
+    sf::Sprite s(lightTex.getTexture());
+    s.setScale(static_cast<float>(LIGHT_SCALE), static_cast<float>(LIGHT_SCALE));
+    window.draw(s, sf::BlendMultiply);
+}
+
+void Game::rebuildLightMap(bool battle) {
+    const ThemeDef& r = themeDef();
     lightTex.clear(battle ? shade(r.ambient, -25) : r.ambient);
     for (int i = 0; i < static_cast<int>(torches.size()); ++i) {
         const float f = torchFlicker(i);
@@ -970,9 +993,6 @@ void Game::renderLights(bool battle) {
         if (p.glow && p.size > 3.f) addLight(lightTex, p.pos, 30.f, alpha(p.col, 1.f) * sf::Color(120, 120, 120));
     flushLights(lightTex);
     lightTex.display();
-    sf::Sprite s(lightTex.getTexture());
-    s.setScale(static_cast<float>(LIGHT_SCALE), static_cast<float>(LIGHT_SCALE));
-    window.draw(s, sf::BlendMultiply);
 }
 
 sf::View Game::shakenView() const {
@@ -2683,6 +2703,11 @@ void Game::drawScene(State s) {
 }
 
 void Game::draw() {
+    if (state != State::Rest && state != State::Blacksmith) g_art.unloadSmith();
+    if (state == State::Menu) {
+        g_art.unloadBackground();
+        g_art.unloadHeroMotion();
+    }
     window.clear(sf::Color(18, 14, 16));
     window.setView(gameView);
     drawScene(state);
