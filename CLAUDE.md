@@ -19,7 +19,10 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **Curse levels** (Hard + Story only, `CURSE_DESCS`, `MAX_CURSE` 10): winning Story on Hard at curse N unlocks N+1 (`profile.curseUnlocked`). The Difficulty button steps Hard → Hard, Curse 1 → ... Each level adds one rule on top of the lower ones (`cursed(rule)`), and the score gets +15% per level. Saved as `curse` in the profile and run save; `scoreCurse` holds each high score's level.
 - **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
 - **Daily challenge** (`MODE_DAILY` = mode 2): Story rules on Normal, no relic, no curse. The seed (`dailySeed`) and hero (`dailyClass`, any of the 12, even locked) come from the local date, so everyone gets the same run that day. `profile.dailyDay/dailyBest/dailyTries` (profile line `daily`), run save line `daily`. `returnToMenu` puts back the player's own difficulty and relic. No server: players compare end-screen scores.
-- **Codex tasks**: `docs/CODEX_TASKS.md` holds specs for Codex (area bosses, mystery rooms, blacksmith).
+- **Codex tasks** (`docs/CODEX_TASKS.md`), done by Codex:
+  - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): areas are only one depth long, so Story/Daily has one on depth 3 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 9 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`.
+  - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 8 always offers one in Story.
+  - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`).
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.

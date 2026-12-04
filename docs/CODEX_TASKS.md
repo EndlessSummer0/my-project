@@ -117,6 +117,8 @@ Read `CLAUDE.md` first. It explains the files, how to build, and the rules below
 
 ## Already done (don't redo)
 
+- **Tasks 1-3 above.** Note: each area is one depth long, so mini-bosses sit only on depths 3 and 9 (`areaGuardian`).
+
 - **Curse levels** (`CURSE_DESCS`, `cursed()`, `profile.curseUnlocked`).
 - **Bestiary** (`profile.bestiary`, `drawBestiary()`).
 - **Cursed Elite rooms.**

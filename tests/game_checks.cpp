@@ -984,14 +984,31 @@ void checkAreaUpdate(Game& game) {
     game.mode = 0;
     game.difficulty = 1;
     game.newRun(ClassType::Swordsman);
-    for (int depth : {0, 1, 2, 3, 4, 7, 8, 10}) {
+    assert(game.nodeType == NodeType::Fight);          // the run never opens on a boss
+    // only depths 3 and 9 hold a mini-boss; the others keep their normal doors
+    for (int depth = 1; depth <= QUEEN_DEPTH; ++depth) {
+        const auto doors = game.planOptionsAt(depth);
+        const bool boss = depth == 3 || depth == 6 || depth == 9 || depth == 12;
+        assert(boss == (doors.size() == 1 && doors[0].type == NodeType::Boss));
+    }
+    // every mini-boss turns up for some run seed, on its own depth
+    std::vector<std::pair<int, unsigned>> guardians;      // depth, a seed that picks a new kind
+    {
+        std::vector<EnemyKind> seen;
+        for (unsigned seed = 1; seed < 4000 && seen.size() < 7; seed += 2)
+            for (int depth : {3, 9}) {
+                const EnemyKind k = areaGuardian(depth, seed);
+                assert(miniBoss(k));
+                if (std::find(seen.begin(), seen.end(), k) == seen.end()) { seen.push_back(k); guardians.push_back({depth, seed}); }
+            }
+        assert(seen.size() == 7);
+    }
+    for (const auto& [depth, seed] : guardians) {
+        game.runSeed = seed;
         game.depth = depth;
-        if (depth > 0) {
-            const auto doors = game.planOptionsAt(depth);
-            assert(doors.size() == 1 && doors[0].type == NodeType::Boss);
-        }
         game.beginNode(NodeType::Boss, static_cast<int>(game.themeForDepth(depth)));
         const auto kind = game.mobs.front().squad.front().kind;
+        assert(kind == areaGuardian(depth, seed));
         assert(miniBoss(kind) && game.loadRun() && game.mobs.front().squad.front().kind == kind);
         game.startBattle(0);
         game.battleIntro = 0.f;

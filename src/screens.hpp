@@ -36,7 +36,7 @@ sf::FloatRect shopBag(int i) { return {420.f, 92.f + i * 44.f, 320.f, 40.f}; }
 const sf::FloatRect SHOP_LEAVE(580.f, 458.f, 160.f, 36.f);
 sf::FloatRect mysteryButton(int i) { return {230.f, 225.f + i * 52.f, 340.f, 42.f}; }
 const sf::FloatRect SMITH_BACK(320.f, 440.f, 160.f, 34.f);
-sf::FloatRect smithCard(int i) { return {48.f + (i % 2) * 358.f, 79.f + (i / 2) * 57.f, 346.f, 53.f}; }
+sf::FloatRect smithCard(int i) { return {48.f + (i % 2) * 358.f, 74.f + (i / 2) * 47.f, 346.f, 44.f}; }   // 11 items end above the HUD
 sf::FloatRect restCard(int i) { return {48.f + i * 238.f, 170.f, 226.f, 180.f}; }
 const sf::FloatRect REST_LEAVE(320.f, 372.f, 160.f, 34.f);
 sf::FloatRect altarCard(int i) { return {54.f + i * 234.f, 104.f, 224.f, 272.f}; }
@@ -108,8 +108,8 @@ void Game::layoutWidgets() {
             addWidget(REST_LEAVE, W_REST_LEAVE);
             break;
         case State::Blacksmith:
-            for (int row = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row)
-                if (smithItem(row)->valid()) addWidget(smithCard(row), W_SMITH + row);
+            for (int row = 0, shown = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row)
+                if (smithItem(row)->valid()) addWidget(smithCard(shown++), W_SMITH + row);   // no gaps for empty slots
             addWidget(SMITH_BACK, W_SMITH_BACK);
             break;
         case State::Mystery:
@@ -2259,18 +2259,18 @@ void Game::drawBlacksmith() {
     dimScreen(180);
     drawTitle(T("Blacksmith"), 20.f, 28, sf::Color(240, 192, 112));
     drawText(window, T("Upgrade one item at this campfire."), WIN_W / 2.f, 53.f, 13, sf::Color(225, 205, 180), true);
-    for (int row = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row) {
+    for (int row = 0, shown = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row) {
         const Item& item = *smithItem(row);
         if (!item.valid()) continue;
-        const auto r = smithCard(row);
+        const auto r = smithCard(shown++);
         const bool upgradeable = item.rarity < R_EPIC;
         const std::string price = upgradeable ? F("{0} g", smithPrice(item)) : T("Maximum rarity");
         drawCard(window, r, focused(W_SMITH + row), upgradeable && hero.gold >= smithPrice(item), RARITY_COLORS[item.rarity]);
-        drawTextFit(window, T(itemName(item)), r.left + 9.f, r.top + 7.f, 14, r.width - 100.f, RARITY_COLORS[item.rarity]);
-        drawTextRight(window, price, r.left + r.width - 9.f, r.top + 7.f, 12, sf::Color(230, 191, 115));
-        drawText(window, T(row < SLOT_COUNT ? "Equipped" : "Bag"), r.left + 9.f, r.top + 28.f, 12, sf::Color(215, 200, 180));
+        drawTextFit(window, T(itemName(item)), r.left + 9.f, r.top + 4.f, 14, r.width - 100.f, RARITY_COLORS[item.rarity]);
+        drawTextRight(window, price, r.left + r.width - 9.f, r.top + 4.f, 12, sf::Color(230, 191, 115));
+        drawText(window, T(row < SLOT_COUNT ? "Equipped" : "Bag"), r.left + 9.f, r.top + 24.f, 12, sf::Color(215, 200, 180));
         drawTextRight(window, T(RARITY_NAMES[upgradeable ? item.rarity + 1 : item.rarity]),
-                      r.left + r.width - 9.f, r.top + 28.f, 12, RARITY_COLORS[upgradeable ? item.rarity + 1 : item.rarity]);
+                      r.left + r.width - 9.f, r.top + 24.f, 12, RARITY_COLORS[upgradeable ? item.rarity + 1 : item.rarity]);
     }
     drawButton(window, SMITH_BACK, T("Back"), focused(W_SMITH_BACK));
 }

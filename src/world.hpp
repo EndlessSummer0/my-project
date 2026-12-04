@@ -327,7 +327,7 @@ void Game::newRun(ClassType c) {
     turnCount = 0;
     addLog(F("You are a {0}. Good luck.", T(s.name)));
     audio.play(Sfx::Click);
-    beginNode(mode == 0 ? NodeType::Boss : NodeType::Fight, static_cast<int>(themeForDepth(0)));
+    beginNode(NodeType::Fight, static_cast<int>(themeForDepth(0)));
 }
 
 void Game::beginNode(NodeType type, int themeIdx) {
@@ -460,21 +460,20 @@ Enemy Game::makeGuardianAdd(EnemyKind boss) {
     return add;
 }
 
-EnemyKind areaGuardian(int depth) {
-    switch (depth) {
-        case 0: return EnemyKind::SlimeKing;
-        case 1: return EnemyKind::BoneLord;
-        case 2: return EnemyKind::Matriarch;
-        case 3: case 7: return EnemyKind::Lich;
-        case 4: return EnemyKind::OgreChief;
-        case 8: return EnemyKind::ForgeTitan;
-        case 10: return EnemyKind::PitLord;
-        default: return EnemyKind::Queen;
-    }
+// Story has a boss every 3 depths: a mini-boss on 3 and 9, the Red Dragon on 6, the Queen on 12.
+// Each run picks which mini-boss guards those depths from its seed. Queen means "no mini-boss here".
+const int MINI_BOSS_EARLY_DEPTH = 3, MINI_BOSS_LATE_DEPTH = 9;
+EnemyKind areaGuardian(int depth, unsigned seed) {
+    static const EnemyKind early[] = {EnemyKind::SlimeKing, EnemyKind::BoneLord, EnemyKind::Matriarch, EnemyKind::Lich};
+    static const EnemyKind late[] = {EnemyKind::OgreChief, EnemyKind::ForgeTitan, EnemyKind::PitLord};
+    const unsigned pick = (seed / 13u) ^ (seed >> 17);
+    if (depth == MINI_BOSS_EARLY_DEPTH) return early[pick % std::size(early)];
+    if (depth == MINI_BOSS_LATE_DEPTH) return late[pick % std::size(late)];
+    return EnemyKind::Queen;
 }
 
 EnemyKind Game::bossAtDepth(int d) const {
-    if (mode == 0 && miniBoss(areaGuardian(d))) return areaGuardian(d);
+    if (!endless() && miniBoss(areaGuardian(d, runSeed))) return areaGuardian(d, runSeed);
     if (!endless() || d <= QUEEN_DEPTH) return d == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
     return (d / 6) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
 }
@@ -572,7 +571,7 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
     const int th = static_cast<int>(themeForDepth(next));
     auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
     const bool storyPart = next <= QUEEN_DEPTH;
-    if ((mode == 0 && miniBoss(areaGuardian(next))) || (storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
+    if ((!endless() && miniBoss(areaGuardian(next, runSeed))) || (storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
         add(NodeType::Boss);
     } else if (next == DRAGON_DEPTH - 1) {
         add((rollInt(1, 100) <= 25) ? NodeType::Elite : NodeType::Fight);
@@ -582,7 +581,7 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
         add(NodeType::Rest);
         add(NodeType::Shop);
         add(NodeType::Altar);
-    } else if (mode == 0 && next == 9) {
+    } else if (!endless() && next == MINI_BOSS_LATE_DEPTH - 1) {
         add(NodeType::Fight);
         add(NodeType::Mystery);
         constexpr NodeType sideDoors[] = {NodeType::Shop, NodeType::Rest, NodeType::Altar, NodeType::Treasure, NodeType::Cursed};
@@ -590,7 +589,7 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
     } else {
         const int n = next >= 2 && (rollInt(1, 100) <= 35) ? 3 : 2;
         const int weights[NODE_TYPES] = {40, next >= 2 ? 16 : 0, next >= 2 ? 14 : 0, next >= 3 ? 12 : 0, 14, 0, next >= 2 ? 10 : 0,
-                                         next >= CURSED_MIN_DEPTH ? 6 : 0, 0, next >= 2 && !daily() ? 12 : 0};
+                                         next >= CURSED_MIN_DEPTH ? 6 : 0, 0, next >= 2 ? 12 : 0};
         while (static_cast<int>(options.size()) < n) {
             int total = 0;
             for (int w : weights) total += w;
