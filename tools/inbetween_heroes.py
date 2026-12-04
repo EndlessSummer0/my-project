@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 
-CLASSES = ("swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai")
+CLASSES = ("swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade")
 ART = Path("art/game")
 PIXELS_PER_UNIT = 4
 ANCHOR = (128, 265)

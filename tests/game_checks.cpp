@@ -91,17 +91,15 @@ void checkNewClassSkills(Game& game) {
         game.startFromMenu(cls);
         assert(game.hero.cls == type && game.state == State::Exploring);
         assert(game.loadRun() && game.hero.cls == type && game.hero.equip[SLOT_WEAPON].kind == CLASSES[cls].weapon);
-        if (type == ClassType::Samurai) {
-            for (int frame = 0; frame < WALK_FRAMES; ++frame) {
-                assert(g_art.walkPic(type, frame));
-                assert(g_art.stepPic(type, frame));
-            }
-            for (int pose = HF_IDLE; pose < HERO_FRAMES; ++pose) {
-                assert(g_art.heroPic(type, pose));
-                if (pose != HF_IDLE)
-                    for (int frame = 0; frame < POSE_INBETWEENS; ++frame)
-                        assert(g_art.transitionPic(type, pose, frame));
-            }
+        for (int frame = 0; frame < WALK_FRAMES; ++frame) {
+            assert(g_art.walkPic(type, frame));
+            assert(g_art.stepPic(type, frame));
+        }
+        for (int pose = HF_IDLE; pose < HERO_FRAMES; ++pose) {
+            assert(g_art.heroPic(type, pose));
+            if (pose != HF_IDLE)
+                for (int frame = 0; frame < POSE_INBETWEENS; ++frame)
+                    assert(g_art.transitionPic(type, pose, frame));
         }
         game.startBattle(0);
         game.foes().assign(3, game.makeEnemy(EnemyKind::Golem, false, ELITE_NONE));

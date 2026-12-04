@@ -562,6 +562,9 @@ bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, b
             break;
         default: {
             frame = g_heroSkillPose || pose == Pose::Heavy ? HF_SKILL : HF_ATTACK;
+            const bool otherSkill = (cls == ClassType::Lancer && pose == Pose::Swing) ||
+                                    (cls == ClassType::Spellblade && pose == Pose::Cast);
+            if (g_heroSkillPose && otherSkill && g_art.heroPic(cls, HF_FOCUS)) frame = HF_FOCUS;
             // Time the painted contact pose around the strike, then unwind
             // through recovery with the continuous body motion below.
             const float contact = pose == Pose::Stab ? 0.44f : pose == Pose::Cast ? 0.59f : 0.48f;
