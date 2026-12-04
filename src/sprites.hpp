@@ -555,7 +555,8 @@ bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, b
             phase = pp < 0.16f ? pp / 0.16f : (1.f - pp) / 0.84f;
             break;
         case Pose::Block:
-            frame = g_heroSkillPose ? HF_SKILL : HF_IDLE;
+            frame = g_heroSkillPose ? HF_FOCUS : HF_GUARD;
+            if (!g_art.heroPic(cls, frame)) frame = g_heroSkillPose ? HF_SKILL : HF_IDLE;
             phase = std::min({1.f, pp / 0.27f, (1.f - pp) / 0.32f});
             push = phase * 3.f;
             break;

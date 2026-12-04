@@ -1470,7 +1470,7 @@ void Game::drawMenu() {
         const bool unlocked = classUnlocked(i);
         drawCard(window, r, foc, unlocked);
         RS rs;
-        const float scale = i >= NORMAL_CLASS_END ? 0.9f : 1.2f;
+        const float scale = g_art.heroPic(static_cast<ClassType>(i), HF_IDLE) ? 1.2f : 0.9f;
         rs.transform.translate(r.left + 29.f, r.top + r.height / 2.f + 4.f).scale(scale, scale);
         g_alpha = unlocked ? 1.f : 0.45f;
         drawHeroSprite(window, rs, static_cast<ClassType>(i), time * 10.f, foc && unlocked, time + i);
