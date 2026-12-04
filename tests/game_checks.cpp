@@ -529,6 +529,27 @@ void checkAltarRarity(Game& game) {
     assert(game.hero.statPoints == before + 11);
 }
 
+void checkCharacterPotion(Game& game) {
+    game.difficulty = 1;
+    game.mode = 0;
+    game.newRun(ClassType::Archer);
+    game.openCharacter(false);
+    game.charTab = 1;
+    game.layoutWidgets();
+    game.hero.cons[C_POTION] = 2;
+    game.hero.hp = 1;
+    game.activate(W_CH_POTION);
+    assert(game.hero.cons[C_POTION] == 1 && game.hero.hp > 1 && game.state == State::Character);
+    game.hero.hp = game.hero.maxHp;
+    game.activate(W_CH_POTION);  // full health: nothing is used
+    assert(game.hero.cons[C_POTION] == 1);
+    game.hero.hp = 1;
+    game.hero.cons[C_POTION] = 0;
+    game.activate(W_CH_POTION);
+    assert(game.hero.hp == 1 && game.hero.cons[C_POTION] == 0);
+    game.closeCharacter(true);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -551,6 +572,7 @@ int main() {
     checkAltarBargains(game);
     checkAltarTrials(game);
     checkAltarRarity(game);
+    checkCharacterPotion(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

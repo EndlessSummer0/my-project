@@ -3,6 +3,9 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    // Character screen: drink a potion
+    {"Drink Potion ({0})", {"Beber poción ({0})", "Beber poção ({0})", "Boire une potion ({0})"}},
+    {"HP {0}/{1}", {"PV {0}/{1}", "PV {0}/{1}", "PV {0}/{1}"}},
     // Cursed Altar rarity
     {"Cost", {"Coste", "Custo", "Coût"}},
     {"Reward", {"Recompensa", "Recompensa", "Récompense"}},
