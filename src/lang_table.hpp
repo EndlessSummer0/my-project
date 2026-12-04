@@ -3,6 +3,13 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Daily", {"Diario", "Diário", "Quotidien"}},
+    {"Not today's hero", {"No es el héroe de hoy", "Não é o herói de hoje", "Pas le héros du jour"}},
+    {"Daily challenge: everyone gets the same dungeon and hero today ({0}). Compare scores with friends!", {"Reto diario: hoy todos tienen la misma mazmorra y el mismo héroe ({0}). ¡Compara puntos con tus amigos!", "Desafio diário: hoje todos têm a mesma masmorra e o mesmo herói ({0}). Compare pontos com os amigos!", "Défi du jour : aujourd'hui, tout le monde a le même donjon et le même héros ({0}). Comparez vos scores !"}},
+    {"Today's best: {0} (tries: {1})", {"Mejor de hoy: {0} (intentos: {1})", "Melhor de hoje: {0} (tentativas: {1})", "Meilleur du jour : {0} (essais : {1})"}},
+    {"The Daily challenge always uses Normal and no relic.", {"El reto diario siempre usa Normal y ninguna reliquia.", "O desafio diário sempre usa Normal e nenhuma relíquia.", "Le défi du jour se joue toujours en Normal, sans relique."}},
+    {"Today's hero is the {0}.", {"El héroe de hoy es: {0}.", "O herói de hoje é: {0}.", "Le héros du jour : {0}."}},
+    {"Daily {0}", {"Diario {0}", "Diário {0}", "Quotidien {0}"}},
     // Curse levels
     {"Monsters deal 10% more damage", {"Los monstruos hacen un 10% más de daño", "Monstros causam 10% mais dano", "Les monstres infligent 10% de dégâts en plus"}},
     {"Shop prices are 20% higher", {"La tienda es un 20% más cara", "Os preços da loja são 20% maiores", "La boutique est 20% plus chère"}},

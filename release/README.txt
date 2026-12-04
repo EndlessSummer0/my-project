@@ -7,7 +7,7 @@ Your settings, achievements and saved run are kept in %APPDATA%\DungeonOfTheDemo
 (the Options screen shows the folder), so the exe can be in any folder.
 
 Menu
-  Pick a class (click it, or 1 - 9), the difficulty, the mode (Story / Endless) and a relic.
+  Pick a class (click it, or 1 - 9), the difficulty, the mode (Story / Endless / Daily) and a relic.
   You start with Swordsman, Archer and Berserker. Win Story mode to unlock more:
     Normal or higher -> Mage, Rogue, Paladin
     Hard or higher -> Samurai, Lancer, Spellblade
@@ -15,6 +15,7 @@ Menu
   Curse levels: win Story on Hard to unlock Curse 1, then win at each level to unlock the next (up to 10).
     Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
+  Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.
   Continue: go on with your saved run (it is saved when you go back to the menu or quit).

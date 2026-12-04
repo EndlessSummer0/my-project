@@ -121,3 +121,4 @@ Read `CLAUDE.md` first. It explains the files, how to build, and the rules below
 - **Bestiary** (`profile.bestiary`, `drawBestiary()`).
 - **Cursed Elite rooms.**
 - **The run summary** on the end screen.
+- **Daily challenge** (`MODE_DAILY`, `dailySeed()`, `dailyClass()`). New rooms and events must use the room seeding so Daily runs stay the same for everyone.

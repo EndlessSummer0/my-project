@@ -165,6 +165,7 @@ struct Profile {
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
     std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
+    int dailyDay = 0, dailyBest = 0, dailyTries = 0;   // the last Daily played (yyyymmdd), best score and tries that day
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
@@ -340,6 +341,11 @@ struct Game {
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
     float spd() const { return SPEED_MUL[settings.speed]; }
     bool endless() const { return mode == 1; }
+    bool daily() const { return mode == MODE_DAILY; }
+    int dailyDay = 0;                            // yyyymmdd of the Daily run being played
+    int dailyOverride = 0;                       // tests set this instead of reading the clock
+    int today() const;
+    bool classPlayable(int cls) const;
     bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
     std::vector<Enemy>& foes() { return mobs[battleMob].squad; }
     const std::vector<Enemy>& foes() const { return mobs[battleMob].squad; }

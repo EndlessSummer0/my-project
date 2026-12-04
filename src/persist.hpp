@@ -158,7 +158,7 @@ void Game::loadProfile() {
     profile.eliteKills = std::max(0, getInt(kv, "elites", 0));
     profile.classWins = static_cast<unsigned>(getInt(kv, "wins", 0)) & ((1u << CLASS_COUNT) - 1);
     profile.difficulty = std::clamp(getInt(kv, "difficulty", 1), 0, DIFFICULTY_COUNT - 1);
-    profile.mode = std::clamp(getInt(kv, "mode", 0), 0, 1);
+    profile.mode = std::clamp(getInt(kv, "mode", 0), 0, MODE_COUNT - 1);
     profile.relic = std::clamp(getInt(kv, "relic", 0), 0, RELIC_COUNT - 1);
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
@@ -171,7 +171,7 @@ void Game::loadProfile() {
         e.depth = std::max(0, v[i + 1]);
         e.cls = std::clamp(v[i + 2], 0, CLASS_COUNT - 1);
         e.diff = std::clamp(v[i + 3], 0, DIFFICULTY_COUNT - 1);
-        e.mode = std::clamp(v[i + 4], 0, 1);
+        e.mode = std::clamp(v[i + 4], 0, MODE_COUNT - 1);
         e.level = std::max(1, v[i + 5]);
         e.won = v[i + 6] != 0;
         if (e.won && e.mode == 0) profile.bestStoryWin = std::max(profile.bestStoryWin, e.diff);
@@ -185,6 +185,10 @@ void Game::loadProfile() {
     profile.bestiary.fill(0);
     const std::vector<int> be = getInts(kv, "bestiary");
     for (std::size_t i = 0; i < be.size() && i < profile.bestiary.size(); ++i) profile.bestiary[i] = std::max(0, be[i]);
+    const std::vector<int> da = getInts(kv, "daily");
+    profile.dailyDay = da.size() > 0 ? std::max(0, da[0]) : 0;
+    profile.dailyBest = da.size() > 1 ? std::max(0, da[1]) : 0;
+    profile.dailyTries = da.size() > 2 ? std::max(0, da[2]) : 0;
 }
 
 void Game::saveProfile() const {
@@ -198,7 +202,7 @@ void Game::saveProfile() const {
     for (const ScoreEntry& e : profile.scores) out << " " << e.curse;
     out << "\ncurse " << profile.curseUnlocked << " " << profile.curse << "\nbestiary";
     for (int k : profile.bestiary) out << " " << k;
-    out << "\n";
+    out << "\ndaily " << profile.dailyDay << " " << profile.dailyBest << " " << profile.dailyTries << "\n";
     writeFile(PROFILE_FILE, out.str());
 }
 
@@ -226,6 +230,7 @@ void Game::saveRun() {
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
     out << "curse " << curse << "\n";
+    if (daily()) out << "daily " << dailyDay << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
@@ -293,7 +298,7 @@ bool Game::loadRun() {
     Hero h;
     h.cls = static_cast<ClassType>(std::clamp(run[0], 0, CLASS_COUNT - 1));
     difficulty = std::clamp(run[1], 0, DIFFICULTY_COUNT - 1);
-    mode = std::clamp(run[2], 0, 1);
+    mode = std::clamp(run[2], 0, MODE_COUNT - 1);
     relic = std::clamp(run[3], 0, RELIC_COUNT - 1);
     depth = std::clamp(run[4], 0, 999);
     runSeed = seed | 1u;
@@ -302,6 +307,8 @@ bool Game::loadRun() {
     runEliteKills = std::max(0, run[8]);
     const std::vector<int> cu = getInts(kv, "curse");
     curse = cu.empty() ? 0 : std::clamp(cu[0], 0, MAX_CURSE);
+    const std::vector<int> da = getInts(kv, "daily");
+    dailyDay = da.empty() ? 0 : std::max(0, da[0]);
     path.clear();
     for (int p : getInts(kv, "path")) path.push_back(std::clamp(p, 0, NODE_TYPES - 1));
     h.level = std::clamp(hv[0], 1, 99);

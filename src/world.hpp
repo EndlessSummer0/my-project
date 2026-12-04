@@ -8,7 +8,7 @@ Game::Game() {
     loadSettings();
     loadProfile();
     difficulty = std::clamp(profile.difficulty, 0, DIFFICULTY_COUNT - 1);
-    mode = std::clamp(profile.mode, 0, 1);
+    mode = std::clamp(profile.mode, 0, MODE_COUNT - 1);
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
     curse = std::clamp(profile.curse, 0, profile.curseUnlocked);
     if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
@@ -248,6 +248,29 @@ bool Game::addItem(const Item& it, bool announce) {
     return true;
 }
 
+// ---------- Daily challenge ----------
+// Everyone who plays on the same date gets the same seed and hero, so scores can be compared.
+unsigned dailyHash(unsigned x) {
+    x = (x + 0x9E3779B9u) * 0x85EBCA6Bu;
+    x ^= x >> 13;
+    x *= 0xC2B2AE35u;
+    x ^= x >> 16;
+    return x;
+}
+unsigned dailySeed(int day) { return dailyHash(static_cast<unsigned>(day)) | 1u; }
+int dailyClass(int day) { return static_cast<int>(dailyHash(static_cast<unsigned>(day) * 31u + 7u) % CLASS_COUNT); }
+std::string dailyDateText(int day) {
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", day / 10000, day / 100 % 100, day % 100);
+    return buf;
+}
+int Game::today() const {
+    if (dailyOverride > 0) return dailyOverride;
+    const std::time_t now = std::time(nullptr);
+    const std::tm* t = std::localtime(&now);
+    return t ? (t->tm_year + 1900) * 10000 + (t->tm_mon + 1) * 100 + t->tm_mday : 20260101;
+}
+
 // ---------- Runs, rooms and the map ----------
 Theme Game::themeForDepth(int d) const {
     if (d < STORY_DEPTHS && !(endless() && d > QUEEN_DEPTH)) return DEPTHS[std::max(0, d)].theme;
@@ -284,7 +307,7 @@ void Game::newRun(ClassType c) {
     deriveStats(hero);
     hero.hp = hero.maxHp;
     hero.mp = hero.maxMp;
-    runSeed = std::random_device{}() | 1u;
+    runSeed = daily() ? dailySeed(dailyDay) : std::random_device{}() | 1u;
     depth = 0;
     path.clear();
     options.clear();
@@ -571,6 +594,10 @@ void Game::finishRun(bool won) {
     profile.scores.push_back(e);
     std::sort(profile.scores.begin(), profile.scores.end(), [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
     if (profile.scores.size() > 8) profile.scores.resize(8);
+    if (daily()) {
+        if (profile.dailyDay != dailyDay) { profile.dailyDay = dailyDay; profile.dailyBest = 0; profile.dailyTries = 1; }
+        profile.dailyBest = std::max(profile.dailyBest, e.score);
+    }
     if (won) {
         if (mode == 0) {
             const int previous = profile.bestStoryWin;
