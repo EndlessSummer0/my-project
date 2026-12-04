@@ -4,7 +4,7 @@
 #include "battle.hpp"
 
 // ---------- Screen layouts (shared by input and drawing) ----------
-sf::FloatRect menuCard(int i) { return {88.f + (i % 2) * 319.f, 108.f + (i / 2) * 68.f, 305.f, 62.f}; }
+sf::FloatRect menuCard(int i) { return {44.f + (i % 3) * 240.f, 108.f + (i / 3) * 68.f, 232.f, 62.f}; }
 const sf::FloatRect MENU_SEL[3] = {{88.f, 318.f, 200.f, 34.f}, {300.f, 318.f, 200.f, 34.f}, {512.f, 318.f, 200.f, 34.f}};
 sf::FloatRect menuButton(int i) { return {88.f + i * 158.f, 362.f, 148.f, 34.f}; }
 sf::FloatRect optionRow(int i) { return {170.f, 112.f + i * 46.f, 460.f, 38.f}; }
@@ -190,7 +190,21 @@ void Game::openOptions(State from) {
     audio.play(Sfx::Click);
 }
 
+bool Game::classUnlocked(int cls) const {
+    return cls >= 0 && cls < CLASS_COUNT &&
+           (cls < STARTER_CLASS_COUNT || profile.bestStoryWin >= (cls < NORMAL_CLASS_END ? 1 : 2));
+}
+
+const char* classUnlockHint(int cls) {
+    return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
+}
+
 void Game::startFromMenu(int cls) {
+    if (!classUnlocked(cls)) {
+        focusId = W_CLASS + cls;
+        audio.play(Sfx::Error);
+        return;
+    }
     profile.difficulty = difficulty;
     profile.mode = mode;
     profile.relic = relic;
@@ -1288,6 +1302,7 @@ void Game::drawBattleButtons(float y0) {
             const SkillDef& sk = info().skills[i];
             tip = std::string(T(sk.name)) + ": " + T(sk.desc) + "  " + F("({0} {1}, cooldown {2})", sk.cost, T(resName()), sk.cooldown);
         }
+    if (skillsLocked()) tip = F("Class skills unlock on turn {0}.", FIRST_SKILL_TURN);
     if (itemMenu) tip = T("Using an item takes your turn. Esc: back");
     if (focused(W_ITEM + C_POTION)) tip = F("Potion: heal {0} HP.", potionHeal());
     if (focused(W_ITEM + C_ETHER)) tip = F("Ether: restore 30 {0}.", T(resName()));
@@ -1311,10 +1326,11 @@ void Game::drawBattleButtons(float y0) {
     bool boss = false;
     for (const Enemy& e : foes()) boss = boss || (e.alive && statsOf(e).boss);
     auto skillSub = [&](int i) {
+        if (skillsLocked()) return F("Turn {0}", FIRST_SKILL_TURN);
         if (hero.skillCd[i] > 0) return F("wait {0}", hero.skillCd[i]);
         return std::to_string(info().skills[i].cost) + " " + T(resName());
     };
-    auto skillOk = [&](int i) { return hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost; };
+    auto skillOk = [&](int i) { return !skillsLocked() && hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost; };
     int items = 0;
     for (int c : hero.cons) items += c;
     const std::string labels[BATTLE_BUTTONS] = {
@@ -1451,22 +1467,29 @@ void Game::drawMenu() {
         const ClassStats& c = CLASSES[i];
         const sf::FloatRect r = menuCard(i);
         const bool foc = focused(W_CLASS + i);
-        drawCard(window, r, foc);
+        const bool unlocked = classUnlocked(i);
+        drawCard(window, r, foc, unlocked);
         RS rs;
-        rs.transform.translate(r.left + 32.f, r.top + r.height / 2.f + 4.f).scale(1.2f, 1.2f);
-        drawHeroSprite(window, rs, static_cast<ClassType>(i), time * 10.f, foc, time + i, false,
-                       foc ? Pose::Idle : Pose::Idle);
+        const float scale = i >= NORMAL_CLASS_END ? 0.9f : 1.2f;
+        rs.transform.translate(r.left + 29.f, r.top + r.height / 2.f + 4.f).scale(scale, scale);
+        g_alpha = unlocked ? 1.f : 0.45f;
+        drawHeroSprite(window, rs, static_cast<ClassType>(i), time * 10.f, foc && unlocked, time + i);
+        g_alpha = 1.f;
         const bool won = profile.classWins & (1u << i);
+        const auto title = std::to_string(i + 1) + ") " + T(c.name) + (won ? " *" : "");
+        drawTextFit(window, title, r.left + 66.f, r.top + 5.f, 17, r.width - 75.f,
+                    unlocked ? c.color : sf::Color(165, 160, 158));
+        if (!unlocked) {
+            drawTextFit(window, classUnlockHint(i), r.left + 66.f, r.top + 28.f, 11, r.width - 75.f,
+                        sf::Color(194, 175, 145));
+            continue;
+        }
+        drawTextFit(window, std::string(T(c.skills[0].name)) + " / " + T(c.skills[1].name), r.left + 66.f, r.top + 28.f,
+                    11, r.width - 75.f, sf::Color(225, 215, 200));
         std::string attrs;
-        for (int k = 0; k < ATTR_COUNT; ++k) attrs += std::string(T(ATTR_SHORT[k])) + " " + std::to_string(c.attrs[k]) + " ";
-        const float aw = textWidth(attrs, 10);
-        drawTextFit(window, std::to_string(i + 1) + ") " + T(c.name) + (won ? " *" : ""), r.left + 66.f, r.top + 4.f, 17,
-                    r.width - 82.f - aw, c.color);
-        drawTextRight(window, attrs, r.left + r.width - 8.f, r.top + 8.f, 10, sf::Color(190, 190, 190));
-        drawTextFit(window, std::string(T(c.skills[0].name)) + " / " + T(c.skills[1].name), r.left + 66.f, r.top + 25.f, 11,
-                    r.width - 76.f, sf::Color(225, 215, 200));
-        const std::string passive = T(c.passive);
-        drawText(window, passive, r.left + 66.f, r.top + 42.f, fitSize(passive, 10, r.width - 74.f, 5), sf::Color(170, 165, 160));
+        for (int k = 0; k < ATTR_COUNT; ++k)
+            attrs += std::string(T(ATTR_SHORT[k])) + " " + std::to_string(c.attrs[k]) + "  ";
+        drawTextFit(window, attrs, r.left + 66.f, r.top + 44.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
     }
 
     const std::string sel[3] = {F("Difficulty: {0}", T(diff().name)), F("Mode: {0}", T(MODE_NAMES[mode])),
@@ -1487,8 +1510,10 @@ void Game::drawMenu() {
     if (focusId == W_RELIC) tip = std::string(T(RELICS[relic].desc)) + "  -  " + T("Unlock more relics with achievements.");
     if (focusId == W_CONTINUE) tip = save ? T("Continue your saved run.") : T("No saved run.");
     if (focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT) {
-        const ClassStats& c = CLASSES[focusId - W_CLASS];
-        tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " +
+        const int cls = focusId - W_CLASS;
+        const ClassStats& c = CLASSES[cls];
+        if (!classUnlocked(cls)) tip = classUnlockHint(cls);
+        else tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " +
               T(c.skills[1].desc) + ".";
     }
     drawWrapped(window, tip, 90.f, 408.f, 13, 620.f, 16.f, sf::Color(200, 190, 175), 2);
@@ -1735,7 +1760,7 @@ void Game::drawCharacter() {
     } else {
         const float physCrit = heroCritMultiplier(false);
         const int hybridPower = (heroAttackPower() + heroSpellPower()) / 2;
-        const std::string power = hero.cls == ClassType::Paladin
+        const std::string power = hero.cls == ClassType::Paladin || hero.cls == ClassType::Spellblade
             ? F("Attack {0}  /  Magic {1}  /  Hybrid {2}", heroAttackPower(), heroSpellPower(), hybridPower)
             : F("Attack {0}  /  Magic {1}", heroAttackPower(), heroSpellPower());
         const std::string crit = F("{0}% crit chance  /  {1}% physical, 150% magic crit damage",
@@ -2026,6 +2051,8 @@ void Game::drawEnd() {
                          "  -  " + T(diff().name),
              WIN_W / 2.f, 330.f, 15, sf::Color(220, 210, 190), true);
     drawText(window, F("Depth {0}   Score {1}", depth, runScore(won)), WIN_W / 2.f, 356.f, 18, sf::Color(255, 215, 90), true);
+    if (won && !classUnlockNotice.empty())
+        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 391.f, 16, 700.f, sf::Color(142, 235, 165), true);
     if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
         drawText(window, T("New high score!"), WIN_W / 2.f, 384.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
                  true);

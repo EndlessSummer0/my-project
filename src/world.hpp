@@ -155,6 +155,17 @@ void Game::deriveStats(Hero& h) {
     }
     auto perk = [&](int tier, int choice) { return h.perk[tier] == choice; };
     switch (h.cls) {
+        case ClassType::Samurai:
+            if (perk(1, 0)) g[ST_CRIT] += 8;
+            if (perk(2, 1)) { g[ST_DEF] += 4; g[ST_RES] += 4; }
+            break;
+        case ClassType::Lancer:
+            if (perk(2, 1)) { g[ST_HP] += 20; g[ST_DEF] += 3; }
+            break;
+        case ClassType::Spellblade:
+            if (perk(2, 0)) { g[ST_ATK] += 5; g[ST_MAG] += 5; }
+            if (perk(2, 1)) { g[ST_RES] += 6; g[ST_MP] += 12; }
+            break;
         case ClassType::Swordsman: if (perk(2, 1)) { g[ST_DEF] += 4; g[ST_RES] += 4; } break;
         case ClassType::Archer:    if (perk(1, 1)) g[ST_CRIT] += 12; if (perk(2, 1)) g[ST_DODGE] += 10; break;
         case ClassType::Berserker: if (perk(0, 1)) { g[ST_HP] += 25; g[ST_DEF] += 2; } break;
@@ -234,6 +245,7 @@ void Game::newRun(ClassType c) {
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
     hero.cls = c;
+    g_art.loadHeroMotion(c);
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;
@@ -478,6 +490,7 @@ int Game::runScore(bool won) const {
 void Game::finishRun(bool won) {
     if (!runActive) return;
     runActive = false;
+    classUnlockNotice.clear();
     ScoreEntry e;
     e.score = runScore(won);
     e.depth = depth;
@@ -490,6 +503,16 @@ void Game::finishRun(bool won) {
     std::sort(profile.scores.begin(), profile.scores.end(), [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
     if (profile.scores.size() > 8) profile.scores.resize(8);
     if (won) {
+        if (mode == 0) {
+            const int previous = profile.bestStoryWin;
+            profile.bestStoryWin = std::max(previous, difficulty);
+            if (previous < 1 && profile.bestStoryWin >= 2)
+                classUnlockNotice = T("Six new classes unlocked!");
+            else if (previous < 2 && profile.bestStoryWin >= 2)
+                classUnlockNotice = T("Unlocked: Samurai, Lancer and Spellblade");
+            else if (previous < 1 && profile.bestStoryWin >= 1)
+                classUnlockNotice = T("Unlocked: Mage, Rogue and Paladin");
+        }
         profile.classWins |= 1u << static_cast<int>(hero.cls);
         int n = 0;
         for (int i = 0; i < CLASS_COUNT; ++i) if (profile.classWins & (1u << i)) ++n;

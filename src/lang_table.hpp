@@ -3,6 +3,16 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Class skills unlock on turn {0}.", {"Las habilidades de clase se habilitan en el turno {0}.", "As habilidades de classe são liberadas no turno {0}.", "Les techniques de classe se débloquent au tour {0}."}},
+    {"Turn {0}", {"Turno {0}", "Turno {0}", "Tour {0}"}},
+    {"Samurai", {"Samurái", "Samurai", "Samouraï"}},
+    {"Lancer", {"Lancero", "Lanceiro", "Lancier"}},
+    {"Spellblade", {"Espadachín arcano", "Espadachim arcano", "Lame arcanique"}},
+    {"Win Story on Normal or higher", {"Gana Historia en Normal o superior", "Vença a História no Normal ou acima", "Gagnez en Histoire en Normal ou plus"}},
+    {"Win Story on Hard or higher", {"Gana Historia en Difícil o superior", "Vença a História no Difícil ou acima", "Gagnez en Histoire en Difficile ou plus"}},
+    {"Six new classes unlocked!", {"¡Seis clases desbloqueadas!", "Seis classes desbloqueadas!", "Six classes débloquées !"}},
+    {"Unlocked: Samurai, Lancer and Spellblade", {"Desbloqueados: Samurái, Lancero y Espadachín arcano", "Desbloqueados: Samurai, Lanceiro e Espadachim arcano", "Débloqués : Samouraï, Lancier et Lame arcanique"}},
+    {"Unlocked: Mage, Rogue and Paladin", {"Desbloqueados: Mago, Pícaro y Paladín", "Desbloqueados: Mago, Ladino e Paladino", "Débloqués : Mage, Voleur et Paladin"}},
     {"Infinite Escalation", {"Escalada infinita", "Escalada infinita", "Escalade infinie"}},
     {"{0} kills  +{1}%  {2}x next room", {"{0} bajas  +{1}%  {2}x próxima sala", "{0} abates  +{1}%  {2}x próxima sala", "{0} éliminations  +{1}%  {2}x salle suivante"}},
     {"Elite {0}", {"{0} de élite", "{0} de elite", "{0} d'élite"}},

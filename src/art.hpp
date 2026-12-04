@@ -3,6 +3,7 @@
 // (made by tools/embed_art.cpp). Without them the game falls back to the
 // shapes in sprites.hpp, so it always runs.
 #pragma once
+#include <string_view>
 #include "data.hpp"
 
 #if defined(__has_include)
@@ -32,11 +33,17 @@ enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_PROP_C
 
 constexpr int HERO_FRAMES = 4;      // idle, attack, skill, hurt
 constexpr int WALK_FRAMES = 6;
+constexpr int POSE_INBETWEENS = 4;
 enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT };
 
 struct Art {
-    ArtPic hero[6][HERO_FRAMES];
-    ArtPic walk[6][WALK_FRAMES];
+    static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin"};
+    static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
+
+    ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
+    ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
+    ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
+    ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
     ArtPic monster[ENEMY_KINDS];
     ArtPic prop[ART_PROP_COUNT];
     ArtPic icon[ICON_COUNT];
@@ -46,11 +53,30 @@ struct Art {
     sf::Shader flashShader;
     bool shaderOk = false;
     bool loaded = false;
+    int motionClass = -1;
     bool enabled = true;          // "Classic art" option turns it off
 
     bool on() const { return loaded && enabled; }
-    const ArtPic* heroPic(ClassType c, int f) const { const ArtPic& p = hero[static_cast<int>(c)][f]; return on() && p.ok ? &p : nullptr; }
-    const ArtPic* walkPic(ClassType c, int f) const { const ArtPic& p = walk[static_cast<int>(c)][f]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* heroPic(ClassType c, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        const ArtPic& p = hero[static_cast<int>(c)][f];
+        return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* walkPic(ClassType c, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        const ArtPic& p = walk[static_cast<int>(c)][f];
+        return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* stepPic(ClassType c, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        const ArtPic& p = step[static_cast<int>(c)][f];
+        return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* transitionPic(ClassType c, int pose, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        const ArtPic& p = transition[static_cast<int>(c)][pose - 1][f];
+        return on() && p.ok ? &p : nullptr;
+    }
     const ArtPic* monsterPic(EnemyKind k) const { const ArtPic& p = monster[static_cast<int>(k)]; return on() && p.ok ? &p : nullptr; }
     const ArtPic* propPic(int i) const { return on() && prop[i].ok ? &prop[i] : nullptr; }
     const ArtPic* iconPic(int i) const { return on() && i >= 0 && i < ICON_COUNT && icon[i].ok ? &icon[i] : nullptr; }
@@ -60,7 +86,6 @@ struct Art {
 
     // Finds where a picture with this name belongs.
     ArtPic* slot(const std::string& n) {
-        static const char* const CLS[6] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin"};
         static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt"};
         static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
                                                      "ogre", "golem", "dragon", "demon", "queen", "mimic"};
@@ -71,11 +96,18 @@ struct Art {
         static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss"};
         static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
         static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
-        for (int c = 0; c < 6; ++c) {
+        for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
             for (int f = 0; f < HERO_FRAMES; ++f)
-                if (n == std::string("hero_") + CLS[c] + "_" + POSE[f]) return &hero[c][f];
-            for (int f = 0; f < WALK_FRAMES; ++f)
-                if (n == std::string("walk_") + CLS[c] + "_" + std::to_string(f)) return &walk[c][f];
+                if (n == std::string("hero_") + HERO_NAMES[c] + "_" + POSE[f]) return &hero[c][f];
+            for (int f = 0; f < WALK_FRAMES; ++f) {
+                const auto suffix = std::string(HERO_NAMES[c]) + "_" + std::to_string(f);
+                if (n == "walk_" + suffix) return &walk[c][f];
+                if (n == "step_" + suffix) return &step[c][f];
+            }
+            for (int f = HF_ATTACK; f < HERO_FRAMES; ++f)
+                for (int i = 0; i < POSE_INBETWEENS; ++i)
+                    if (n == std::string("pose_") + HERO_NAMES[c] + "_" + POSE[f] + "_" + std::to_string(i))
+                        return &transition[c][f - 1][i];
         }
         for (int i = 0; i < ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
         for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
@@ -86,21 +118,50 @@ struct Art {
         return nullptr;
     }
 
+#ifdef DUNGEON_EMBED_ART
+    bool loadPic(const ArtBlob& blob) {
+        ArtPic* pic = slot(blob.name);
+        if (!pic || !pic->tex.loadFromMemory(blob.data, blob.size)) return false;
+        pic->anchor = {blob.ax, blob.ay};
+        pic->upp = blob.upp;
+        pic->foot = blob.foot;
+        pic->tex.setSmooth(true);
+        if (std::string_view(blob.name).rfind("bg_", 0) != 0) pic->tex.generateMipmap();
+        pic->ok = true;
+        return true;
+    }
+#endif
+    void loadHeroMotion(ClassType cls) {
+#ifdef DUNGEON_EMBED_ART
+        const int id = static_cast<int>(cls);
+        if (motionClass == id) return;
+        if (motionClass >= 0) {
+            for (auto& pic : step[motionClass]) pic = ArtPic{};
+            for (auto& pose : transition[motionClass])
+                for (auto& pic : pose) pic = ArtPic{};
+        }
+        motionClass = -1;
+        if (id >= PAINTED_HERO_COUNT) return;
+        motionClass = id;
+        const auto suffix = std::string(HERO_NAMES[id]) + "_";
+        const auto walkPrefix = "step_" + suffix;
+        const auto posePrefix = "pose_" + suffix;
+        for (const auto& blob : ART_BLOBS) {
+            const std::string_view name = blob.name;
+            if (name.rfind(walkPrefix, 0) == 0 || name.rfind(posePrefix, 0) == 0) loadPic(blob);
+        }
+#else
+        (void)cls;
+#endif
+    }
+
     void load() {
         int count = 0;
 #ifdef DUNGEON_EMBED_ART
-        for (int i = 0; i < ART_BLOB_COUNT; ++i) {
-            const ArtBlob& b = ART_BLOBS[i];
-            ArtPic* p = slot(b.name);
-            if (!p || !p->tex.loadFromMemory(b.data, b.size)) continue;
-            p->anchor = {b.ax, b.ay};
-            p->upp = b.upp;
-            p->foot = b.foot;
-            p->tex.setSmooth(true);
-            // pictures are often drawn smaller than they are stored; mipmaps keep them clean
-            if (std::string(b.name).rfind("bg_", 0) != 0) p->tex.generateMipmap();
-            p->ok = true;
-            ++count;
+        for (const auto& blob : ART_BLOBS) {
+            const std::string_view name = blob.name;
+            if (name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) continue;
+            count += loadPic(blob);
         }
 #endif
         loaded = count > 0;
@@ -159,7 +220,11 @@ void drawIcon(sf::RenderTarget& t, const ArtPic& p, sf::Vector2f c, float size, 
 // Icon picture for an item, or -1.
 int itemIcon(const Item& it) {
     if (!it.valid()) return -1;
-    if (it.slot == SLOT_WEAPON) return ICON_SWORD + std::clamp(it.kind, 0, 5);
+    if (it.slot == SLOT_WEAPON) {
+        if (it.kind == W_LANCE) return ICON_STAFF;
+        if (it.kind == W_KATANA || it.kind == W_SPELLSWORD) return ICON_SWORD;
+        return ICON_SWORD + std::clamp(it.kind, 0, static_cast<int>(W_MACE));
+    }
     if (it.slot == SLOT_ARMOR) return it.kind ? ICON_ARMOR_HEAVY : ICON_ARMOR_LIGHT;
     return ICON_RING;
 }

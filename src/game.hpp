@@ -143,6 +143,7 @@ struct Profile {
     unsigned ach = 0;
     int eliteKills = 0;
     unsigned classWins = 0;
+    int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int difficulty = 1, mode = 0, relic = 0;
 };
@@ -253,7 +254,7 @@ struct Game {
     float heroPoseT = 0.f, heroPoseDur = 1.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f;
     float hitStop = 0.f;
-    int turnCount = 0;
+    int turnCount = 0;                  // player turns completed in the current fight
 
     // character screen
     int charTab = 0;
@@ -264,6 +265,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
+    std::string classUnlockNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -388,6 +390,8 @@ struct Game {
     void respec();
 
     // ----- battle (battle.hpp) -----
+    static constexpr int FIRST_SKILL_TURN = 3;
+    bool skillsLocked() const { return turnCount < FIRST_SKILL_TURN - 1; }
     void startBattle(int mobIdx);
     bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }
     sf::Vector2f foeBase(int i) const;
@@ -460,6 +464,7 @@ struct Game {
     bool focused(int id) const { return focusId == id; }
     void pause();
     void openOptions(State from);
+    bool classUnlocked(int cls) const;
     void startFromMenu(int cls);
     void returnToMenu();
     void pollJoystick(float dt);

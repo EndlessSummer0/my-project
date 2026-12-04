@@ -3,8 +3,10 @@
 #include "lang.hpp"
 
 // ---------- Classes ----------
-enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin };
-constexpr int CLASS_COUNT = 6;
+enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, Count };
+constexpr int CLASS_COUNT = static_cast<int>(ClassType::Count);
+constexpr int STARTER_CLASS_COUNT = static_cast<int>(ClassType::Mage);
+constexpr int NORMAL_CLASS_END = static_cast<int>(ClassType::Samurai);
 
 // The four primary attributes. Everything else (HP, damage, defence...) is derived from them.
 enum Attr { STR, DEX, INT, CON, ATTR_COUNT };
@@ -19,7 +21,7 @@ const sf::Color ELEM_COLORS[ELEM_COUNT] = {
     {220, 220, 220}, {255, 150, 60}, {150, 220, 255}, {150, 255, 90}, {180, 150, 255}, {255, 235, 140}, {200, 90, 255}};
 constexpr int bit(Elem e) { return 1 << e; }
 
-enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE };
+enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE, W_KATANA, W_LANCE, W_SPELLSWORD, WEAPON_COUNT };
 
 struct SkillDef {
     const char* name;
@@ -42,7 +44,7 @@ struct ClassStats {
     const char* basicName;
     SkillDef skills[2];
     PerkDef perks[PERK_TIERS][2];
-    bool usesMana;                       // Mage and Paladin use Mana, everyone else Stamina
+    bool usesMana;                       // Spellcasting classes use Mana, other classes use Stamina
     int regen;                           // resource regained every round
     bool dexWeapon;                      // attack scales with DEX instead of STR
     int attrs[ATTR_COUNT];               // starting attributes
@@ -95,6 +97,27 @@ const ClassStats CLASSES[CLASS_COUNT] = {
       {{"Aegis", "Divine Shield absorbs 50% max HP"}, {"Judgement", "Holy Smite stuns 35% of the time"}},
       {{"Crusader", "+6 Attack and +6 Magic Power"}, {"Lay on Hands", "Once per battle, heal 50% when below 25% HP"}}},
      true, 4, false, {5, 1, 4, 6}, 74, 3, 2, 5, 4, 4, 2, sf::Color(235, 200, 90), W_MACE, true},
+    {"Samurai", "Physical critical hits deal 1.8x damage", "Katana Cut",
+     {{"Iaijutsu", "1.6x physical Attack. Focus can guarantee a critical hit", 10, 3},
+      {"Still Mind", "Gain Focus for your next successful strike and a 15% HP barrier for 2 rounds", 8, 4}},
+     {{{"Clean Draw", "Iaijutsu deals 1.9x Attack"}, {"Composure", "Still Mind barrier absorbs 25% max HP"}},
+      {{"Precision", "Gain 8 percentage points of critical chance"}, {"Second Breath", "Still Mind cures poison, burn, weakness and sunder"}},
+      {{"Keen Edge", "Physical critical hits deal 2x damage"}, {"Duelist", "Gain 4 Defense and 4 Magic Res"}}},
+     false, 4, true, {4, 6, 2, 5}, 66, 2, 0, 4, 3, 9, 5, sf::Color(212, 100, 94), W_KATANA, true},
+    {"Lancer", "Physical attacks ignore 25% of enemy Defense", "Thrust",
+     {{"Skewer", "1.75x physical Attack against one foe", 10, 3},
+      {"Sweeping Lance", "0.9x physical Attack against the target and 0.65x against every other foe", 12, 4}},
+     {{{"Bodkin", "Skewer deals 2.05x Attack"}, {"Long Reach", "Sweeping Lance deals 0.85x to secondary targets"}},
+      {{"Brace", "Defend blocks 75% damage"}, {"Hamstring", "Sweeping Lance weakens enemies it hits for 2 rounds"}},
+      {{"Armor Piercer", "Physical attacks ignore 45% of enemy Defense"}, {"Veteran", "Gain 20 max HP and 3 Defense"}}},
+     false, 4, false, {6, 3, 1, 6}, 74, 3, 0, 5, 2, 5, 4, sf::Color(103, 190, 177), W_LANCE, true},
+    {"Spellblade", "Runic Cut restores 2 Mana on a hit", "Runic Cut",
+     {{"Arcane Edge", "Arcane magic at 1.65x average Attack and Magic Power. 1.95x with a barrier", 11, 3},
+      {"Runic Ward", "Gain a barrier equal to 25% max HP for 2 rounds", 9, 4}},
+     {{{"Enchanted Edge", "Arcane Edge uses 1.85x hybrid power, or 2.15x with a barrier"}, {"Warding Mastery", "Runic Ward absorbs 35% max HP"}},
+      {{"Conduit", "Runic Cut restores 4 Mana on a hit"}, {"Dispel", "Runic Ward cures poison, burn, weakness and sunder"}},
+      {{"Runesmith", "Gain 5 Attack and 5 Magic Power"}, {"Spellguard", "Gain 6 Magic Res and 12 max Mana"}}},
+     true, 4, false, {5, 2, 5, 5}, 64, 2, 4, 3, 4, 5, 4, sf::Color(131, 157, 246), W_SPELLSWORD, false},
 };
 
 // ---------- Monsters ----------
@@ -238,13 +261,16 @@ enum Rarity { R_COMMON, R_RARE, R_EPIC, R_LEGEND, RARITY_COUNT };
 const char* const RARITY_NAMES[RARITY_COUNT] = {"Common", "Rare", "Epic", "Legendary"};
 const sf::Color RARITY_COLORS[RARITY_COUNT] = {{225, 225, 225}, {110, 170, 255}, {200, 120, 255}, {255, 165, 50}};
 
-const char* const WEAPON_ITEM_NAMES[6][4] = {
+const char* const WEAPON_ITEM_NAMES[WEAPON_COUNT][4] = {
     {"Shortsword", "Longsword", "Knight's Blade", "Runeblade"},
     {"Hunting Bow", "Longbow", "Elven Bow", "Dragonbone Bow"},
     {"Hatchet", "Battle Axe", "War Axe", "Doom Axe"},
     {"Oak Staff", "Crystal Staff", "Arcane Staff", "Archmage Staff"},
     {"Knife", "Dirk", "Shadow Fang", "Kingslayer"},
     {"Club", "Mace", "Holy Mace", "Sunhammer"},
+    {"Iron Katana", "Steel Katana", "Moon Katana", "Storm Katana"},
+    {"Iron Lance", "War Lance", "Silver Pike", "Dragonlance"},
+    {"Rune Sword", "Glyph Blade", "Spellsteel", "Starforged Blade"},
 };
 const char* const ARMOR_ITEM_NAMES[2][4] = {
     {"Cloth Robe", "Studded Vest", "Silk Cloak", "Starweave Robe"},
@@ -293,7 +319,7 @@ Item genItem(int slot, int rarity, int depth, ClassType cls) {
     switch (slot) {
         case SLOT_WEAPON:
             primary = c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK;
-            secondary = {ST_CRIT, cls == ClassType::Paladin ? ST_MAG : ST_HP, ST_MP, ST_DODGE, ST_RES};
+            secondary = {ST_CRIT, (cls == ClassType::Paladin || cls == ClassType::Spellblade) ? ST_MAG : ST_HP, ST_MP, ST_DODGE, ST_RES};
             break;
         case SLOT_ARMOR:
             primary = ST_DEF;

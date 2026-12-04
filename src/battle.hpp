@@ -82,6 +82,7 @@ void Game::startBattle(int mobIdx) {
     state = State::Battle;
     hasTarget = false;
     clearEffects();
+    turnCount = 0;
     battleIntro = BATTLE_INTRO_TIME;
     flashWhite = 1.f;
     actQueue.clear();
@@ -155,6 +156,7 @@ int Game::heroSpellPower() const {
 float Game::heroCritMultiplier(bool magic) const {
     if (magic) return 1.5f;
     if (hero.cls == ClassType::Rogue) return 1.45f;
+    if (hero.cls == ClassType::Samurai) return hasPerk(2, 0) ? 2.f : 1.8f;
     if (hero.cls == ClassType::Archer && hasPerk(1, 1)) return 2.f;
     return 1.6f;
 }
@@ -200,7 +202,10 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     if (hero.cls == ClassType::Archer && hasPerk(2, 0) && e.poisonTurns > 0) a *= 1.25f;
     if (hero.cls == ClassType::Mage && hasPerk(2, 0) && magic) a *= 1.25f;
     const float em = elemMul(e, el);
-    const int dmg = std::max(1, static_cast<int>(dmgTo(a, magic ? effMr(e) : effDef(e)) * em));
+    int defense = magic ? effMr(e) : effDef(e);
+    if (!magic && hero.cls == ClassType::Lancer)
+        defense = static_cast<int>(defense * (hasPerk(2, 0) ? 55LL : 75LL) / 100);
+    const int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
     sf::Color col = el == E_PHYS ? sf::Color::White : ELEM_COLORS[el];
@@ -273,13 +278,16 @@ void Game::basicAttack() {
         default: {
             heroLunge = 0.4f;
             const bool rogue = hero.cls == ClassType::Rogue;
-            setPose(rogue ? Pose::Stab : Pose::Swing, 0.4f);
+            const bool thrust = rogue || hero.cls == ClassType::Lancer;
+            setPose(thrust ? Pose::Stab : Pose::Swing, 0.4f);
             const Elem el = hero.cls == ClassType::Paladin ? E_HOLY : E_PHYS;
             const sf::Vector2f at = foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi));
             fx(rogue ? FxKind::Cross : FxKind::Slash, at, el == E_HOLY ? sf::Color(255, 240, 160) : sf::Color(255, 255, 255),
                0.25f, 0.16f, 1.f, randFloat(-20.f, 20.f));
             const float mult = hero.cls == ClassType::Paladin ? 1.15f : 1.f;
             const int d = heroHit(fi, mult, el, 0.18f);
+            if (d > 0 && hero.cls == ClassType::Spellblade)
+                hero.mp = std::min(hero.maxMp, hero.mp + (hasPerk(1, 0) ? 4 : 2));
             if (d > 0) addLog(F("You hit {0} for {1}.", name, d));
             else addLog(F("{0} evades your attack!", name));
             if (rogue && d > 0 && e.alive) {
@@ -517,6 +525,67 @@ bool Game::useSkill(int idx) {
                 audio.play(Sfx::Shield, 60.f);
             }
             return true;
+        case ClassType::Samurai:
+            if (idx == 0) {
+                heroLunge = 0.4f;
+                setPose(Pose::Swing, 0.46f, true);
+                fx(FxKind::Slash, at, info().color, 0.32f, 0.21f, 1.65f, -15.f);
+                const int hit = heroHit(fi, hasPerk(0, 0) ? 1.9f : 1.6f, E_PHYS, 0.22f);
+                addLog(F("Iaijutsu deals {0} damage.", hit));
+                playLater(Sfx::Swing, 0.18f);
+            } else {
+                hero.nextCrit = true;
+                hero.barrier = hero.maxHp * (hasPerk(0, 1) ? 25 : 15) / 100;
+                hero.barrierTurns = 2;
+                if (hasPerk(1, 1)) hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                setPose(Pose::Block, 0.55f, true);
+                fx(FxKind::Bubble, HERO_STAGE_POS, info().color, 0.65f);
+                addLog(T("Still Mind: your next successful strike will crit."));
+                audio.play(Sfx::Shield);
+            }
+            return true;
+        case ClassType::Lancer: {
+            const bool sweep = idx != 0;
+            heroLunge = 0.4f;
+            setPose(sweep ? Pose::Swing : Pose::Stab, 0.48f, true);
+            int total = 0;
+            for (int j = 0; j < foeCount(); ++j) {
+                if (!foes()[j].alive || (!sweep && j != fi)) continue;
+                const float power = sweep ? (j == fi ? 0.9f : hasPerk(0, 1) ? 0.85f : 0.65f)
+                                          : (hasPerk(0, 0) ? 2.05f : 1.75f);
+                const int hit = heroHit(j, power, E_PHYS, 0.24f, j == fi, false, j == fi);
+                total += hit;
+                if (sweep && hit > 0 && hasPerk(1, 1)) foes()[j].weakTurns = 2;
+                fx(FxKind::Slash, foeBase(j), info().color, 0.33f, 0.21f, 1.4f, sweep ? 10.f : 0.f);
+            }
+            addLog(F(sweep ? "Sweeping Lance deals {0} damage." : "Skewer deals {0} damage.", total));
+            playLater(Sfx::Swing, 0.18f);
+            return true;
+        }
+        case ClassType::Spellblade:
+            if (idx == 0) {
+                heroLunge = 0.4f;
+                setPose(Pose::Swing, 0.52f, true);
+                const float power = 1.65f + (hasPerk(0, 0) ? 0.2f : 0.f) + (hero.barrier > 0 ? 0.3f : 0.f);
+                const int hybrid = (heroAttackPower() + heroSpellPower()) / 2;
+                const int bonus = static_cast<int>(hybrid * power) - heroSpellPower();
+                fx(FxKind::Slash, at, ELEM_COLORS[E_ARCANE], 0.42f, 0.24f, 1.75f, -35.f);
+                const int hit = heroHit(fi, 1.f, E_ARCANE, 0.26f, true, true, true, bonus);
+                addLog(F("Arcane Edge deals {0} damage.", hit));
+                playLater(Sfx::Zap, 0.22f);
+            } else {
+                hero.barrier = hero.maxHp * (hasPerk(0, 1) ? 35 : 25) / 100;
+                hero.barrierTurns = 2;
+                if (hasPerk(1, 1)) hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                setPose(Pose::Cast, 0.55f, true);
+                fx(FxKind::Rune, HERO_STAGE_POS, ELEM_COLORS[E_ARCANE], 0.6f);
+                fx(FxKind::Bubble, HERO_STAGE_POS, ELEM_COLORS[E_ARCANE], 0.7f);
+                addLog(F("Runic Ward absorbs {0} damage.", hero.barrier));
+                audio.play(Sfx::Shield);
+            }
+            return true;
+        case ClassType::Count:
+            break;
     }
     return false;
 }
@@ -603,6 +672,11 @@ void Game::battleAction(int choice) {
                 break;
             case 2:
             case 3: {
+                if (skillsLocked()) {
+                    addLog(F("Class skills unlock on turn {0}.", FIRST_SKILL_TURN));
+                    audio.play(Sfx::Error);
+                    return;
+                }
                 const int idx = choice - 2;
                 const SkillDef& sk = info().skills[idx];
                 if (hero.skillCd[idx] > 0) {
@@ -732,7 +806,8 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         return false;
     }
     if (hero.defending) {
-        const float keep = hero.cls == ClassType::Swordsman ? 0.2f : 0.4f;
+        const float keep = hero.cls == ClassType::Swordsman ? 0.2f
+                         : hero.cls == ClassType::Lancer && hasPerk(1, 0) ? 0.25f : 0.4f;
         dmg = std::max(1, static_cast<int>(dmg * keep));
         floatText(p + sf::Vector2f(0, -24), T("BLOCKED"), sf::Color(150, 200, 255), 14);
         audio.play(Sfx::Shield, 60.f);
