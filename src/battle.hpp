@@ -88,7 +88,7 @@ void Game::startBattle(int mobIdx) {
     if (hero.altarTrial == AltarTrial::Might && hero.trialMob < 0) {
         hero.trialMob = mobIdx;
         empowerTrialMob(mobs[mobIdx]);
-        addLog(F("Trial of Might: +{0}% enemy combat stats.", ALTAR_TRIAL_BOOST));
+        addLog(F("Trial of Might: +{0}% enemy combat stats.", altarTrialBoost(hero.trialRarity)));
     }
     state = State::Battle;
     hasTarget = false;
@@ -108,6 +108,8 @@ void Game::startBattle(int mobIdx) {
     itemMenu = false;
     focusId = -1;
     battleXp = battleGold = 0;
+    battleStartHp.clear();
+    for (int i = 0; i < foeCount(); ++i) battleStartHp.push_back(foes()[i].alive ? std::max(0, foes()[i].hp) : 0);
     battleHurt = false;
     heroLunge = heroFlash = 0.f;
     heroPose = Pose::Idle;
@@ -224,6 +226,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     const int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
+    hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
     sf::Color col = el == E_PHYS ? sf::Color::White : ELEM_COLORS[el];
     std::string s = std::to_string(dealt);
     if (crit) { s = F("CRIT {0}!", dealt); col = sf::Color(255, 220, 60); }
@@ -741,6 +744,7 @@ void Game::useConsumable(int c) {
             break;
     }
     --hero.cons[c];
+    if (c == C_POTION) ++hero.stats.potions;
 }
 
 void Game::battleAction(int choice) {
@@ -889,6 +893,7 @@ void Game::applyHeroDamage(int dmg) {
         audio.play(Sfx::Roar, 70.f);
         return;
     }
+    hero.stats.taken += std::min(hero.hp, dmg);
     hero.hp = std::max(0, hero.hp - dmg);
     if (hero.cls == ClassType::Paladin && hasPerk(2, 1) && !hero.layUsed && hero.hp > 0 && hero.hp * 4 < hero.maxHp) {
         hero.layUsed = true;
@@ -1616,9 +1621,10 @@ void Game::settleAltarTrial() {
                mobs[battleMob].altarEmpowered && allFoesDead()) {
         hero.altarTrial = AltarTrial::None;
         hero.trialMob = -1;
-        hero.statPoints += ALTAR_TRIAL_POINTS;
-        addLog(F("Trial of Might completed. Gained {0} attribute points.", ALTAR_TRIAL_POINTS));
-        toast(T("Trial completed"), F("+{0} attribute points", ALTAR_TRIAL_POINTS), sf::Color(204, 152, 237));
+        const int pts = altarTrialPoints(hero.trialRarity);
+        hero.statPoints += pts;
+        addLog(F("Trial of Might completed. Gained {0} attribute points.", pts));
+        toast(T("Trial completed"), F("+{0} attribute points", pts), sf::Color(204, 152, 237));
     }
 }
 
@@ -1697,6 +1703,10 @@ void Game::rollLoot(const Enemy& e) {
 
 void Game::finishBattle() {
     Mob& mob = mobs[battleMob];
+    // damage total for the run summary: HP the enemies lost during this fight
+    for (std::size_t i = 0; i < battleStartHp.size() && i < mob.squad.size(); ++i)
+        hero.stats.dealt += std::max(0, battleStartHp[i] - std::max(0, mob.squad[i].hp));
+    battleStartHp.clear();
     hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
     hero.defending = false;
     hero.smokeTurns = hero.barrier = hero.barrierTurns = 0;
@@ -1747,6 +1757,13 @@ void Game::finishBattle() {
                 for (const Enemy& e : mob.squad) rollLoot(e);
             }
             if (roomClear()) {
+                ++hero.stats.rooms;
+                if (nodeType == NodeType::Cursed) {
+                    addLog(T("The curse breaks! A Legendary prize, and a Cursed Altar rises from the floor."));
+                    addItem(genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls), true);
+                    playLater(Sfx::Pickup, 0.9f);
+                    openCursedAltar();
+                }
                 const int heal = hero.maxHp / 10;
                 hero.hp = std::min(hero.maxHp, hero.hp + heal);
                 addLog(F("Room cleared! +{0} HP. The door is open.", heal));

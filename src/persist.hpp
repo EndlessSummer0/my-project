@@ -213,9 +213,12 @@ void Game::saveRun() {
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
-    out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << "\n";
-    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << "\n";
+    out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
+    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
+    out << "stats " << static_cast<long long>(h.stats.seconds) << " " << h.stats.dealt << " " << h.stats.taken << " "
+        << h.stats.bestHit << " " << h.stats.goldEarned << " " << h.stats.potions << " " << h.stats.rooms << "\n";
+    if (h.stats.bestItem.valid()) out << "bestItem " << itemToStr(h.stats.bestItem) << "\n";
     out << "path";
     for (int p : path) out << " " << p;
     out << "\nhero " << h.level << " " << h.xp << " " << h.xpNext << " " << h.statPoints << " " << h.spentPoints << " " << h.hp
@@ -293,13 +296,33 @@ bool Game::loadRun() {
     h.spentPoints = std::clamp(hv[4], 0, 999);
     h.gold = std::clamp(hv[7], 0, 999999);
     h.kills = std::max(0, hv[8]);
-    h.bloodOath = getInt(kv, "bloodOath", 0) != 0;
+    const auto oath = getInts(kv, "bloodOath");
+    h.bloodOath = !oath.empty() && oath[0] != 0;
+    h.bloodOathRarity = oath.size() > 1 ? altarR(oath[1]) : 1;  // older saves: the plain (Rare) bargain
     const auto trial = getInts(kv, "altarTrial");
     if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Might)));
     if (trial.size() > 1 && h.altarTrial == AltarTrial::Might) h.trialMob = std::clamp(trial[1], -1, 63);
+    h.trialRarity = trial.size() > 2 ? altarR(trial[2]) : 1;
     const auto reward = getInts(kv, "altarReward");
     std::size_t rewardPos = 0;
     h.altarReward = itemFromInts(reward, rewardPos);
+    // run summary numbers (older saves have none and start from zero)
+    if (kv.count("stats")) {
+        std::istringstream ss(kv.at("stats"));
+        long long v[7] = {};
+        for (long long& x : v) if (!(ss >> x)) x = 0;
+        const auto toInt = [](long long x) { return static_cast<int>(std::clamp(x, 0LL, 2000000000LL)); };
+        h.stats.seconds = static_cast<float>(std::clamp(v[0], 0LL, 100000000LL));
+        h.stats.dealt = std::max(0LL, v[1]);
+        h.stats.taken = std::max(0LL, v[2]);
+        h.stats.bestHit = toInt(v[3]);
+        h.stats.goldEarned = toInt(v[4]);
+        h.stats.potions = toInt(v[5]);
+        h.stats.rooms = toInt(v[6]);
+    }
+    const auto best = getInts(kv, "bestItem");
+    std::size_t bestPos = 0;
+    h.stats.bestItem = itemFromInts(best, bestPos);
     for (int i = 0; i < ATTR_COUNT; ++i) h.attr[i] = std::clamp(attr[i], 0, 999);
     const std::vector<int> perk = getInts(kv, "perk");
     for (int t = 0; t < PERK_TIERS && t < static_cast<int>(perk.size()); ++t) h.perk[t] = std::clamp(perk[t], -1, 1);
@@ -388,6 +411,8 @@ void Game::restoreRoom(const std::vector<int>& r) {
         i += n;
     }
     if (hero.trialMob >= static_cast<int>(mobs.size())) hero.trialMob = -1;
-    if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss))
+    openCursedAltar(serviceUsed);   // a cleared Cursed Elite room keeps its altar
+    if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss ||
+                        nodeType == NodeType::Cursed))
         audio.playTrack(Track::Calm, themeDef().musicPitch);
 }

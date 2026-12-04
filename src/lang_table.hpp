@@ -3,6 +3,38 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    // Cursed Elite rooms
+    {"Cursed Elites", {"Élites malditos", "Elites amaldiçoados", "Élites maudits"}},
+    {"Very dangerous. Win for a Legendary item and a Cursed Altar.", {"Muy peligroso. Gana y obtén un objeto legendario y un altar maldito.", "Muito perigoso. Vença para ganhar um item lendário e um altar amaldiçoado.", "Très dangereux. Gagnez un objet légendaire et un autel maudit."}},
+    {"Cursed elites stalk this room. Defeat them all for a Legendary prize.", {"Élites malditos acechan esta sala. Derrótalos a todos para ganar un premio legendario.", "Elites amaldiçoados rondam esta sala. Derrote todos por um prêmio lendário.", "Des élites maudits rôdent ici. Battez-les tous pour un trésor légendaire."}},
+    {"The curse breaks! A Legendary prize, and a Cursed Altar rises from the floor.", {"¡La maldición se rompe! Un premio legendario, y un altar maldito surge del suelo.", "A maldição se quebra! Um prêmio lendário, e um altar amaldiçoado surge do chão.", "La malédiction est brisée ! Un trésor légendaire, et un autel maudit surgit du sol."}},
+    {"CURSED", {"MALDITO", "AMALDIÇOADO", "MAUDIT"}},
+    // Run summary
+    {"Run summary", {"Resumen de la partida", "Resumo da jornada", "Résumé de la partie"}},
+    {"Time played", {"Tiempo jugado", "Tempo jogado", "Temps de jeu"}},
+    {"Depth reached", {"Profundidad alcanzada", "Profundidade alcançada", "Profondeur atteinte"}},
+    {"Rooms cleared", {"Salas despejadas", "Salas limpas", "Salles nettoyées"}},
+    {"Monsters slain", {"Monstruos abatidos", "Monstros abatidos", "Monstres tués"}},
+    {"Elites slain", {"Élites abatidos", "Elites abatidos", "Élites tués"}},
+    {"Damage dealt", {"Daño causado", "Dano causado", "Dégâts infligés"}},
+    {"Damage taken", {"Daño recibido", "Dano recebido", "Dégâts subis"}},
+    {"Biggest hit", {"Golpe más fuerte", "Maior golpe", "Plus gros coup"}},
+    {"Gold earned", {"Oro ganado", "Ouro ganho", "Or gagné"}},
+    {"Potions drunk", {"Pociones bebidas", "Poções bebidas", "Potions bues"}},
+    {"Best item found", {"Mejor objeto encontrado", "Melhor item encontrado", "Meilleur objet trouvé"}},
+    {"None", {"Ninguno", "Nenhum", "Aucun"}},
+    {"Score {0}", {"Puntos {0}", "Pontos {0}", "Score {0}"}},
+    // Character screen: drink a potion
+    {"Drink Potion ({0})", {"Beber poción ({0})", "Beber poção ({0})", "Boire une potion ({0})"}},
+    {"HP {0}/{1}", {"PV {0}/{1}", "PV {0}/{1}", "PV {0}/{1}"}},
+    // Cursed Altar rarity
+    {"Cost", {"Coste", "Custo", "Coût"}},
+    {"Reward", {"Recompensa", "Recompensa", "Récompense"}},
+    {"Blood Oath accepted. Defeat the next boss to restore your max HP and earn a reward weapon.", {"Juramento de sangre aceptado. Vence al próximo jefe para recuperar tus PV máximos y ganar un arma de recompensa.", "Juramento de sangue aceito. Derrote o próximo chefe para recuperar a vida máxima e ganhar uma arma de recompensa.", "Serment de sang accepté. Battez le prochain boss pour récupérer vos PV max et gagner une arme en récompense."}},
+    {"Defeat the next boss to restore max HP and gain a Rare weapon.", {"Recupera tus PV máximos y gana un arma rara al vencer al próximo jefe.", "Recupere a vida máxima e ganhe uma arma rara ao derrotar o próximo chefe.", "Récupérez vos PV max et gagnez une arme rare en battant le prochain boss."}},
+    {"Defeat the next boss to restore max HP and gain a Legendary weapon.", {"Recupera tus PV máximos y gana un arma legendaria al vencer al próximo jefe.", "Recupere a vida máxima e ganhe uma arma lendária ao derrotar o próximo chefe.", "Récupérez vos PV max et gagnez une arme légendaire en battant le prochain boss."}},
+    {"Receive a Rare ring immediately.", {"Recibe un anillo raro al instante.", "Receba um anel raro na hora.", "Recevez immédiatement un anneau rare."}},
+    {"Receive a Legendary ring immediately.", {"Recibe un anillo legendario al instante.", "Receba um anel lendário na hora.", "Recevez immédiatement un anneau légendaire."}},
     // Cursed Altar: menu, status, logs
     {"Three Red Dragons", {"Tres Dragones Rojos", "Três Dragões Vermelhos", "Trois Dragons Rouges"}},
     {"Guaranteed Legendary gear if you win.", {"Equipo legendario garantizado si ganas.", "Equipamento lendário garantido se vencer.", "Équipement légendaire garanti si vous gagnez."}},

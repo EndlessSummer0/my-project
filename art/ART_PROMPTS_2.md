@@ -134,3 +134,30 @@ no text, no characters.
 - [ ] optional: monster walks, floors, `bg_menu.png`
 
 Also tell me which **Paladin** to use. The winged-helmet one from the big single sheet is my pick.
+
+---
+
+## Monsters that look straight at the screen (5 new pictures)
+
+The Slime, Wraith, Golem, Demon and Demon Queen are painted looking straight at the camera.
+In battle they stand on the **right**, so they should turn toward the hero on the **left**.
+Flipping a front view changes nothing, so these 5 need new pictures.
+
+Attach the old 12-monster image and paste the **STYLE RULES** block first. Then paste one prompt at a time:
+
+```
+Redraw the [MONSTER] from the attached monster sheet as a single character.
+Same design, colours, size and style. Change only the pose: a three-quarter side view,
+body and face turned to the LEFT, as if facing an enemy standing to its left, ready to fight.
+Full body, nothing cut off. Transparent background, no ground, no shadow, no text, no frame.
+```
+
+Replace `[MONSTER]` with one of these. Save each picture under the file name shown:
+
+| `[MONSTER]` | Extra detail to add at the end | File name |
+|---|---|---|
+| green slime | its eyes and the front of its body lean to the left | `mon_slime.png` |
+| hooded purple wraith | its clawed hands reach toward the left | `mon_wraith.png` |
+| stone golem with the blue rune | it steps forward with the left fist raised | `mon_golem.png` |
+| red horned demon | the hand with the pink fireball is held out toward the left | `mon_demon.png` |
+| Demon Queen | the hand with the purple magic flame is held out toward the left | `mon_queen.png` |

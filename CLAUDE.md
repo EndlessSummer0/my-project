@@ -14,7 +14,9 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **12 monsters**: Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic. Elite monsters exist too.
 - **Story mode**: 9 themed areas. The Demon Queen waits at depth 12.
 - **Endless mode.** Difficulties: Easy, Normal, Hard, Infinite Escalation (enemies scale with kills).
-- **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss).
+- **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss, cursed altar, cursed elites).
+  - **Cursed Elites** (`NodeType::Cursed`, depth 4+, rare): every monster is elite and +30% HP / +15% ATK (`curseEnemy`). Clearing the room gives a Legendary item and opens a Cursed Altar (`openCursedAltar`, also rebuilt on reload).
+- **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
 - **Input**: keyboard, mouse and controller.

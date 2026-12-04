@@ -487,6 +487,10 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
     // These paintings face left in the source sheet. Match the right-facing
     // fallback convention before the scene transform orients the monster.
     if (k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre) sx = -sx;
+    // These look straight at the screen. Drawn mirrored they look wrong, so cancel
+    // the scene's flip and show them exactly as painted.
+    if (k == EnemyKind::Slime || k == EnemyKind::Wraith || k == EnemyKind::Golem || k == EnemyKind::Demon ||
+        k == EnemyKind::Queen) sx = -sx;
     if (alt && (k == EnemyKind::Dragon || k == EnemyKind::Queen) && walkWeight <= 0.f) {
         walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
         walkWeight = 0.75f;
