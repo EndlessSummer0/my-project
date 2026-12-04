@@ -245,6 +245,7 @@ struct Game {
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
     Pose heroPose = Pose::Idle;
+    bool heroPoseSkill = false;      // the pose belongs to a skill, not a basic attack
     float heroPoseT = 0.f, heroPoseDur = 1.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f;
     float hitStop = 0.f;
@@ -327,7 +328,7 @@ struct Game {
     void fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur = 0.35f, float delay = 0.f, float size = 1.f,
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
-    void setPose(Pose p, float dur) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; }
+    void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; }
     void clearEffects();
     void addShake(float s) { if (settings.shake) shake = std::max(shake, s); }
     static sf::Color projColor(ProjKind k);
@@ -463,6 +464,7 @@ struct Game {
     void drawTexts();
     void drawFx();
     void drawProjectiles();
+    bool drawProjectileArt(const Projectile& p, sf::Vector2f pos, sf::Vector2f d);
     void drawShadow(sf::Vector2f c, float rx, float ry, float a = 0.35f);
     float torchFlicker(int i) const;
     void drawFlame(sf::Vector2f p, float f, float scale = 1.f);

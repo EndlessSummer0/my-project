@@ -307,7 +307,7 @@ bool Game::useSkill(int idx) {
         case ClassType::Swordsman:
             if (idx == 0) {
                 heroLunge = 0.4f;
-                setPose(Pose::Heavy, 0.55f);
+                setPose(Pose::Heavy, 0.55f, true);
                 fx(FxKind::Slash, at, sf::Color(140, 200, 255), 0.35f, 0.2f, 1.6f, -30.f);
                 const int d = heroHit(fi, 2.f, E_PHYS, 0.22f);
                 burst(foeBase(fi), 24, sf::Color(140, 190, 255), 100.f, 300.f, 2.f, 4.f, 0.5f, 0.f, true);
@@ -325,7 +325,7 @@ bool Game::useSkill(int idx) {
                 const int before = hero.hp;
                 hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * (hasPerk(0, 1) ? 40 : 25) / 100);
                 hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
-                setPose(Pose::Cast, 0.6f);
+                setPose(Pose::Cast, 0.6f, true);
                 addLog(F("RALLY! +{0} HP, ailments cured.", hero.hp - before));
                 floatText(HERO_STAGE_POS + sf::Vector2f(0, -70), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120), 22);
                 fx(FxKind::Beam, HERO_STAGE_POS, sf::Color(255, 230, 140), 0.7f, 0.f, 1.f);
@@ -335,7 +335,7 @@ bool Game::useSkill(int idx) {
             return true;
         case ClassType::Archer:
             if (idx == 0) {
-                setPose(Pose::Shoot, 0.7f);
+                setPose(Pose::Shoot, 0.7f, true);
                 const int arrows = hasPerk(0, 0) ? 5 : 3;
                 int total = 0;
                 std::vector<int> alive;
@@ -349,7 +349,7 @@ bool Game::useSkill(int idx) {
                 }
                 addLog(F("VOLLEY! {0} arrows deal {1} damage.", arrows, total));
             } else {
-                setPose(Pose::Shoot, 0.45f);
+                setPose(Pose::Shoot, 0.45f, true);
                 shoot(ProjKind::Venom, fi, 0.12f, 0.25f);
                 playLater(Sfx::Swing, 0.12f);
                 const int d = heroHit(fi, 1.f, E_PHYS, 0.37f);
@@ -376,7 +376,7 @@ bool Game::useSkill(int idx) {
                 hero.hp -= cost;
                 heroFlash = 0.15f;
                 heroLunge = 0.4f;
-                setPose(Pose::Heavy, 0.55f);
+                setPose(Pose::Heavy, 0.55f, true);
                 floatText(HERO_STAGE_POS + sf::Vector2f(0, -60), "-" + std::to_string(cost), sf::Color(255, 120, 100), 16);
                 int total = 0;
                 if (hasPerk(1, 0)) {
@@ -406,7 +406,7 @@ bool Game::useSkill(int idx) {
                     floatText(foeBase(j) + sf::Vector2f(0, -30.f * foeScale(j)), T("WEAKENED"), sf::Color(255, 170, 90), 18);
                 }
                 addLog(all ? std::string(T("WAR CRY! Every foe cowers (-30% damage).")) : F("WAR CRY! {0} cowers (-30% damage).", name));
-                setPose(Pose::Block, 0.5f);
+                setPose(Pose::Block, 0.5f, true);
                 for (int k = 0; k < 3; ++k) fx(FxKind::Ring, HERO_STAGE_POS, sf::Color(255, 120, 60), 0.6f, k * 0.12f, 1.5f + k * 0.5f);
                 burst(HERO_STAGE_POS, 30, sf::Color(255, 120, 60), 60.f, 200.f, 2.f, 4.f, 0.7f, 0.f, true);
                 addShake(8.f);
@@ -415,7 +415,7 @@ bool Game::useSkill(int idx) {
             return true;
         case ClassType::Mage:
             fx(FxKind::Rune, HERO_STAGE_POS + sf::Vector2f(0.f, 58.f), idx == 0 ? sf::Color(255, 140, 60) : sf::Color(150, 220, 255), 0.7f);
-            setPose(Pose::Cast, 0.55f);
+            setPose(Pose::Cast, 0.55f, true);
             if (idx == 0) {
                 shoot(ProjKind::Fireball, fi, 0.15f, 0.3f);
                 audio.play(Sfx::Fire);
@@ -442,7 +442,7 @@ bool Game::useSkill(int idx) {
         case ClassType::Rogue:
             if (idx == 0) {
                 heroLunge = 0.4f;
-                setPose(Pose::Stab, 0.4f);
+                setPose(Pose::Stab, 0.4f, true);
                 const bool weak = e.stunned || e.frozen || e.poisonTurns > 0;
                 const float mult = weak ? (hasPerk(0, 0) ? 4.f : 3.f) : 2.f;
                 fx(FxKind::Cross, at, weak ? sf::Color(255, 90, 90) : sf::Color(255, 255, 255), 0.3f, 0.18f, 1.5f);
@@ -458,7 +458,7 @@ bool Game::useSkill(int idx) {
             } else {
                 hero.smokeTurns = 2;
                 if (hasPerk(1, 1)) hero.nextCrit = true;
-                setPose(Pose::Block, 0.4f);
+                setPose(Pose::Block, 0.4f, true);
                 for (int k = 0; k < 40; ++k)
                     particles.push_back(Particle{HERO_STAGE_POS + sf::Vector2f(randFloat(-60, 60), randFloat(-50, 50)),
                                                  {randFloat(-25, 25), randFloat(-30, 5)}, 1.6f, 1.6f, randFloat(10.f, 22.f), 0.f, 0.95f,
@@ -469,7 +469,7 @@ bool Game::useSkill(int idx) {
             return true;
         case ClassType::Paladin:
             if (idx == 0) {
-                setPose(Pose::Heavy, 0.55f);
+                setPose(Pose::Heavy, 0.55f, true);
                 const bool all = hasPerk(0, 0);
                 int total = 0;
                 for (int j = 0; j < foeCount(); ++j) {
@@ -488,7 +488,7 @@ bool Game::useSkill(int idx) {
                 hero.barrier = hero.maxHp * (hasPerk(1, 0) ? 50 : 30) / 100;
                 hero.barrierTurns = 2;
                 hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
-                setPose(Pose::Cast, 0.6f);
+                setPose(Pose::Cast, 0.6f, true);
                 fx(FxKind::Bubble, HERO_STAGE_POS, sf::Color(255, 230, 140), 0.7f, 0.f, 1.f);
                 addLog(F("DIVINE SHIELD! It absorbs {0} damage.", hero.barrier));
                 audio.play(Sfx::Holy);

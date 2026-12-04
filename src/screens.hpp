@@ -623,10 +623,51 @@ void Game::drawFx() {
             case FxKind::Bubble: {
                 const float r = 70.f * (0.8f + 0.2f * std::min(1.f, p * 4.f));
                 window.draw(circ(r, alpha(f.col, 0.18f * a), {0.f, 0.f}, alpha(f.col, 0.8f * a), 2.f, {0.75f, 1.f}), rs);
+                if (const ArtPic* pic = g_art.fxPic(FXA_SHIELD)) {
+                    sf::Sprite sp(pic->tex);
+                    sp.setOrigin(pic->anchor);
+                    sp.setScale(pic->upp * r * 1.6f, pic->upp * r * 2.1f);
+                    sp.setColor(sf::Color(255, 255, 255, u8(150 * a)));
+                    RS r2 = rs;
+                    r2.blendMode = sf::BlendAdd;
+                    window.draw(sp, r2);
+                }
                 break;
             }
         }
     }
+}
+
+// Painted projectiles. They point along their flight direction (the arc's tangent).
+bool Game::drawProjectileArt(const Projectile& p, sf::Vector2f pos, sf::Vector2f d) {
+    int pic = -1;
+    float size = 34.f, spin = 0.f;
+    switch (p.kind) {
+        case ProjKind::Arrow:    pic = FXA_ARROW; size = 38.f; break;
+        case ProjKind::Venom:    pic = FXA_VENOM; size = 42.f; break;
+        case ProjKind::Fireball: pic = FXA_FIREBALL; size = 46.f; break;
+        case ProjKind::Frost:    pic = FXA_ICE; size = 40.f; break;
+        case ProjKind::Arcane:
+        case ProjKind::DarkOrb:  pic = FXA_ORB; size = 32.f; spin = time * 360.f; break;
+        case ProjKind::Dagger:   pic = FXA_DAGGER; size = 30.f; spin = time * 1500.f; break;
+        default: break;
+    }
+    const ArtPic* a = pic >= 0 ? g_art.fxPic(pic) : nullptr;
+    if (p.kind == ProjKind::Bomb) a = g_art.iconPic(ICON_BOMB), size = 24.f, spin = time * 400.f;
+    if (!a) return false;
+    // direction including the arc
+    const float f = p.t / p.dur, arc = p.kind == ProjKind::Bomb ? 90.f : 30.f;
+    const sf::Vector2f vel = (p.to - p.from) / p.dur + sf::Vector2f(0.f, -std::cos(f * PI) * PI * arc / p.dur);
+    const float ang = spin != 0.f ? spin : std::atan2(vel.y, vel.x) * 180.f / PI;
+    (void)d;
+    const sf::Color glow = p.kind == ProjKind::Bomb ? NONE : alpha(projColor(p.kind), 0.3f);
+    if (glow.a) window.draw(circ(size * 0.45f, glow, pos), sf::BlendAdd);
+    drawIcon(window, *a, pos, size, sf::Color::White, ang);
+    if (p.kind == ProjKind::Fireball || p.kind == ProjKind::Bomb || randInt(0, 2) == 0)
+        particles.push_back(Particle{pos, {randFloat(-25, 25), randFloat(-25, 25)}, 0.3f, 0.3f, p.kind == ProjKind::Fireball ? 4.f : 2.5f,
+                                     p.kind == ProjKind::Fireball ? -50.f : 0.f, 0.9f,
+                                     p.kind == ProjKind::Bomb ? sf::Color(255, 200, 80) : projColor(p.kind), true});
+    return true;
 }
 
 void Game::drawProjectiles() {
@@ -636,6 +677,7 @@ void Game::drawProjectiles() {
         const float arc = p.kind == ProjKind::Bomb ? 90.f : 30.f;
         const sf::Vector2f pos = p.from + (p.to - p.from) * f + sf::Vector2f(0.f, -std::sin(f * PI) * arc);
         const sf::Vector2f d = normalized(p.to - p.from);
+        if (drawProjectileArt(p, pos, d)) continue;
         switch (p.kind) {
             case ProjKind::Venom:
                 window.draw(circ(10.f, sf::Color(120, 255, 80, 70), pos), sf::BlendAdd);
@@ -924,16 +966,37 @@ void Game::drawStatusIcon(float& x, float y, const std::string& label, int turns
 
 void Game::drawBattleStage() {
     window.setView(shakenView());
-    drawWallMargins(0.5f);
-    sf::Sprite bg(bgTex.getTexture());
-    bg.setScale(1.f / BG_SCALE, 1.f / BG_SCALE);
-    bg.setColor(sf::Color(140, 140, 140));
-    window.draw(bg);
-    gradientRect(window, {0.f, 0.f, WIN_W * 1.f, STAGE_H}, sf::Color(0, 0, 0, 170), sf::Color(0, 0, 0, 40));
+    const ArtPic* bgArt = g_art.bgPic(static_cast<int>(theme));
+    if (bgArt) {
+        // the painted room covers everything above the HUD, keeping its shape; the floor stays in view
+        const float pad = 60.f;
+        const sf::FloatRect area(viewRect.left - pad, std::min(0.f, viewRect.top) - pad, viewRect.width + 2.f * pad,
+                                 STAGE_H - std::min(0.f, viewRect.top) + pad);
+        const sf::Vector2u ts = bgArt->tex.getSize();
+        const float sc = std::max(area.width / ts.x, area.height / ts.y);
+        sf::Sprite bg(bgArt->tex);
+        bg.setScale(sc, sc);
+        bg.setPosition(area.left + (area.width - ts.x * sc) / 2.f, STAGE_H + 25.f - ts.y * sc);
+        if (bg.getPosition().y > area.top) bg.setPosition(bg.getPosition().x, area.top);
+        bg.setColor(sf::Color(205, 200, 195));
+        window.draw(bg);
+        gradientRect(window, {area.left, area.top, area.width, STAGE_H - area.top}, sf::Color(0, 0, 0, 130), sf::Color(0, 0, 0, 10));
+    } else {
+        drawWallMargins(0.5f);
+        sf::Sprite bg(bgTex.getTexture());
+        bg.setScale(1.f / BG_SCALE, 1.f / BG_SCALE);
+        bg.setColor(sf::Color(140, 140, 140));
+        window.draw(bg);
+        gradientRect(window, {0.f, 0.f, WIN_W * 1.f, STAGE_H}, sf::Color(0, 0, 0, 170), sf::Color(0, 0, 0, 40));
+    }
 
     // platforms
     const ThemeDef& th = themeDef();
     auto platform = [&](sf::Vector2f p, float r) {
+        if (bgArt) {   // the painting has its own floor: just a soft shadow
+            window.draw(circ(r * 0.8f, sf::Color(0, 0, 0, 110), p + sf::Vector2f(0, 4), NONE, 0.f, {1.f, 0.22f}));
+            return;
+        }
         window.draw(circ(r + 5.f, sf::Color(0, 0, 0, 120), p + sf::Vector2f(0, 8), NONE, 0.f, {1.f, 0.24f}));
         window.draw(circ(r, shade(th.floorB, -10), p, shade(th.floorB, 40), 3.f, {1.f, 0.22f}));
         window.draw(circ(r * 0.78f, shade(th.floorB, 10), p + sf::Vector2f(0, -2), NONE, 0.f, {1.f, 0.16f}));
@@ -959,7 +1022,9 @@ void Game::drawBattleStage() {
             particles.push_back(Particle{hp + sf::Vector2f(randFloat(-40, 40), randFloat(-20, 50)), {randFloat(-10, 10), -15.f},
                                          1.2f, 1.2f, randFloat(8.f, 16.f), 0.f, 1.f, sf::Color(150, 150, 165, 90), false});
         const float pp = heroPose != Pose::Idle ? clamp01(heroPoseT / heroPoseDur) : 0.f;
+        g_heroSkillPose = heroPoseSkill;
         drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging(), heroPose, pp);
+        g_heroSkillPose = false;
         g_flash = 0.f;
         g_alpha = 1.f;
     }
@@ -1194,8 +1259,13 @@ void Game::drawBattleButtons(float y0) {
         const std::string sub[CONS_COUNT] = {"x" + std::to_string(hero.cons[C_POTION]), "x" + std::to_string(hero.cons[C_ETHER]),
                                              "x" + std::to_string(hero.cons[C_BOMB])};
         for (int i = 0; i < CONS_COUNT; ++i)
+        {
             drawButton(window, BATTLE_RECTS[i], std::to_string(i + 1) + " " + T(CONS_NAMES[i]), canAct && focused(W_ITEM + i),
                        canAct && hero.cons[i] > 0, sub[i], 14);
+            if (const ArtPic* ic = g_art.iconPic(ICON_POTION + i))
+                drawIcon(window, *ic, {BATTLE_RECTS[i].left + 16.f, BATTLE_RECTS[i].top + BATTLE_RECTS[i].height / 2.f},
+                         std::min(24.f, BATTLE_RECTS[i].height - 6.f), hero.cons[i] > 0 ? sf::Color::White : sf::Color(120, 120, 120, 150));
+        }
         drawButton(window, BATTLE_RECTS[3], std::string("4 ") + T("Back"), focused(W_ITEM_BACK), true, "", 14);
         return;
     }
@@ -1356,6 +1426,8 @@ void Game::drawMenu() {
     const std::string sel[3] = {F("Difficulty: {0}", T(diff().name)), F("Mode: {0}", T(MODE_NAMES[mode])),
                                 F("Relic: {0}", T(RELICS[relic].name))};
     for (int i = 0; i < 3; ++i) drawButton(window, MENU_SEL[i], sel[i], focused(W_DIFF + i), true, "", 13);
+    if (const ArtPic* ic = g_art.iconPic(relicIcon(relic)))
+        drawIcon(window, *ic, {MENU_SEL[2].left + 14.f, MENU_SEL[2].top + MENU_SEL[2].height / 2.f}, std::min(22.f, MENU_SEL[2].height - 4.f));
     const bool save = hasSave();
     const std::string btn[4] = {T("Continue"), T("Options"), T("Records"), T("Quit")};
     for (int i = 0; i < 4; ++i)
@@ -1470,7 +1542,9 @@ void Game::drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item*
         return;
     }
     const sf::Color rc = RARITY_COLORS[it.rarity];
-    drawTextFit(window, T(itemName(it)), r.left + 8.f, r.top + 4.f, 14, r.width - 16.f, rc);
+    const ArtPic* ic = g_art.iconPic(itemIcon(it));
+    if (ic) drawIcon(window, *ic, {r.left + r.width - 15.f, r.top + 13.f}, 22.f);
+    drawTextFit(window, T(itemName(it)), r.left + 8.f, r.top + 4.f, 14, r.width - (ic ? 36.f : 16.f), rc);
     int line = 0;
     for (int k = 0; k < STAT_COUNT && line < 4; ++k) {
         if (!it.stat[k]) continue;
@@ -1650,10 +1724,12 @@ void Game::drawPerkChoice() {
         const PerkDef& p = info().perks[perkTier][c];
         RS rs;
         rs.transform.translate(r.left + r.width / 2.f, r.top + 60.f).scale(1.6f, 1.6f);
+        g_heroSkillPose = c == 1;
         drawHeroSprite(window, rs, hero.cls, 0.f, false, time + c, false, c == 0 ? Pose::Swing : Pose::Cast,
                        foc ? std::fmod(time, 1.f) : 0.f);
         drawTextFit(window, std::to_string(c + 1) + ") " + T(p.name), r.left + r.width / 2.f, r.top + 110.f, 20, r.width - 20.f,
                     foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
+        g_heroSkillPose = false;
         drawWrapped(window, T(p.desc), r.left + 18.f, r.top + 145.f, 14, r.width - 36.f, 18.f, sf::Color(215, 210, 200), 4);
     }
 }
@@ -1664,6 +1740,10 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
     rs.transform.translate(c).scale(s, s);
     const sf::Color glow = lit ? sf::Color(255, 210, 120, 60) : sf::Color(255, 210, 120, 20);
     window.draw(circ(22.f, glow, {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+    if (const ArtPic* p = g_art.nodePic(t)) {
+        drawIcon(window, *p, c, 46.f * s, lit ? sf::Color::White : sf::Color(200, 195, 190));
+        return;
+    }
     switch (t) {
         case NodeType::Fight:
             window.draw(seg({-12.f, 12.f}, {12.f, -12.f}, 3.f, sf::Color(220, 220, 230)), rs);
@@ -1781,8 +1861,12 @@ void Game::drawShop() {
         }
         const bool afford = hero.gold >= price && !sold;
         drawCard(window, r, foc, afford);
-        drawTextFit(window, name, r.left + 10.f, r.top + 4.f, 14, r.width - 90.f, sold ? sf::Color(120, 115, 110) : nc);
-        drawTextFit(window, desc, r.left + 10.f, r.top + 24.f, 11, r.width - 90.f, sf::Color(190, 185, 175));
+        const ArtPic* ic = g_art.iconPic(i < CONS_COUNT ? ICON_POTION + i : i == 3 ? ICON_SCROLL : itemIcon(shopItems[i - 4]));
+        const float tx = ic ? 40.f : 10.f;
+        if (ic) drawIcon(window, *ic, {r.left + 21.f, r.top + r.height / 2.f}, std::min(30.f, r.height - 6.f),
+                         sold ? sf::Color(110, 110, 110, 160) : sf::Color::White);
+        drawTextFit(window, name, r.left + tx, r.top + 4.f, 14, r.width - 80.f - tx, sold ? sf::Color(120, 115, 110) : nc);
+        drawTextFit(window, desc, r.left + tx, r.top + 24.f, 11, r.width - 80.f - tx, sf::Color(190, 185, 175));
         drawTextRight(window, sold ? std::string(T("SOLD")) : F("{0} g", price), r.left + r.width - 10.f, r.top + 12.f, 15,
                       sold ? sf::Color(150, 145, 140) : afford ? sf::Color(255, 215, 80) : sf::Color(200, 100, 90));
     }
@@ -1875,7 +1959,9 @@ void Game::drawEnd() {
     rs.transform.translate(WIN_W / 2.f, 270.f).scale(2.f, 2.f);
     if (!won) rs.transform.rotate(90.f);
     g_alpha = won ? 1.f : 0.6f;
+    g_heroSkillPose = won;
     drawHeroSprite(window, rs, hero.cls, 0.f, false, time, false, won ? Pose::Cast : Pose::Idle, won ? std::fmod(time, 1.f) : 0.f);
+    g_heroSkillPose = false;
     g_alpha = 1.f;
     drawText(window, std::string(T(info().name)) + "  -  " + F("Lv {0}", hero.level) + "  -  " + F("{0} monsters slain", hero.kills) +
                          "  -  " + T(diff().name),

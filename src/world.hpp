@@ -12,6 +12,7 @@ Game::Game() {
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
     if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
     createWindow(settings.fullscreen);
+    g_art.load();
     createDotTextures(softDotTex, hardDotTex);
     // The room background is pre-rendered at 2x so it stays crisp when scaled to full screen.
     if (bgTex.create(WIN_W * BG_SCALE, MAP_H * TILE * BG_SCALE)) {
