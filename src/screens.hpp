@@ -46,26 +46,46 @@ const sf::FloatRect TREASURE_OPEN(300.f, 330.f, 200.f, 40.f);
 const sf::FloatRect TREASURE_LEAVE(300.f, 400.f, 200.f, 36.f);
 const sf::FloatRect END_BUTTON(290.f, 440.f, 220.f, 38.f);
 
+constexpr int W_HOME_HEROES = 3000, W_HOME_KING = 3001, W_HOME_MEDALS = 3002, W_HOME_BACK = 3003,
+              W_MEDAL_HERO = 3004, W_MEDAL_KING = 3005, W_HERO_STORY = 3010;
+sf::FloatRect hubButton(int i) { return {256.f, 155.f + 58.f * i, 288.f, 46.f}; }
+sf::FloatRect heroModeButton(int i) { return {96.f + 130.f * i, 317.f, 122.f, 34.f}; }
+sf::FloatRect subMenuButton(int i) { return {16.f + 129.f * i, 362.f, 124.f, 34.f}; }
+
 // ---------- Widgets ----------
 void Game::layoutWidgets() {
     widgets.clear();
-    if (kingActive) { kingWidgets(); return; }
+    if (kingActive && state != State::Medals && state != State::Options) { kingWidgets(); return; }
     switch (state) {
         case State::Menu:
+            if (frontMenu) {
+                const int ids[] = {W_HOME_HEROES, W_HOME_KING, W_HOME_MEDALS, W_OPTIONS, W_QUIT};
+                for (int i = 0; i < 5; ++i) addWidget(hubButton(i), ids[i]);
+                break;
+            }
             if (mode == MODE_DEMON_KING) {
-                addWidget(MENU_SEL[1], W_MODE);
+                addWidget(MENU_SEL[1], W_HOME_BACK);
                 addWidget(menuButton(0), W_KING_NEW);
                 addWidget(menuButton(1), W_OPTIONS);
-                addWidget(menuButton(2), W_RECORDS);
+                addWidget(menuButton(2), W_HOME_MEDALS);
                 addWidget(menuButton(3), W_QUIT);
                 break;
             }
             for (int i = 0; i < CLASS_COUNT; ++i) addWidget(menuCard(i), W_CLASS + i);
-            for (int i = 0; i < 3; ++i) addWidget(MENU_SEL[i], W_DIFF + i);
-            if (hasSave()) addWidget(menuButton(0), W_CONTINUE);
-            addWidget(menuButton(1), W_OPTIONS);
-            addWidget(menuButton(2), W_RECORDS);
-            addWidget(menuButton(3), W_QUIT);
+            for (int i = 0; i < 3; ++i) addWidget(heroModeButton(i), W_HERO_STORY + i);
+            addWidget({492.f, 317.f, 144.f, 34.f}, W_DIFF);
+            addWidget({642.f, 317.f, 145.f, 34.f}, W_RELIC);
+            if (hasSave()) addWidget(subMenuButton(0), W_CONTINUE);
+            addWidget(subMenuButton(1), W_HOME_MEDALS);
+            addWidget(subMenuButton(2), W_OPTIONS);
+            addWidget(subMenuButton(3), W_RECORDS);
+            addWidget(subMenuButton(4), W_HOME_BACK);
+            addWidget(subMenuButton(5), W_QUIT);
+            break;
+        case State::Medals:
+            addWidget({180.f, 64.f, 210.f, 38.f}, W_MEDAL_HERO);
+            addWidget({410.f, 64.f, 210.f, 38.f}, W_MEDAL_KING);
+            addWidget(REC_BACK, W_HOME_BACK);
             break;
         case State::Options:
             for (int i = 0; i < 6; ++i) addWidget(optionRow(i), W_OPT_LANG + i);
@@ -184,6 +204,7 @@ const Widget* Game::widgetAt(sf::Vector2f p) const {
 
 // Moves the focus to the nearest widget in a direction (keyboard arrows, d-pad, stick).
 void Game::onNav(int dx, int dy) {
+    if (kingActive && kingNav(dx, dy)) return;
     keyboardNav = true;
     if (state == State::Options && dx != 0 && focusId >= W_OPT_LANG && focusId <= W_OPT_DISPLAY) {
         adjust(focusId, dx);
@@ -311,7 +332,23 @@ void Game::adjust(int id, int d) {
 }
 
 void Game::activate(int id) {
-    if (kingActive) { kingActivate(id); return; }
+    if (state == State::Medals) {
+        if (id == W_MEDAL_HERO || id == W_MEDAL_KING) demonMedals = id == W_MEDAL_KING;
+        else if (id == W_HOME_BACK) { state = medalsFromKing ? State::KingDungeon : State::Menu; focusId = -1; }
+        return;
+    }
+    if (state == State::Menu) {
+        if (id == W_HOME_HEROES || id == W_HOME_KING) {
+            frontMenu = false;
+            mode = id == W_HOME_KING ? MODE_DEMON_KING : adventureMode;
+            focusId = -1;
+            return;
+        }
+        if (id == W_HOME_MEDALS) { openMedals(!frontMenu && mode == MODE_DEMON_KING); return; }
+        if (id == W_HOME_BACK) { frontMenu = true; focusId = -1; return; }
+        if (id >= W_HERO_STORY && id < W_HERO_STORY + 3) { mode = adventureMode = id - W_HERO_STORY; return; }
+    }
+    if (kingActive && state != State::Options) { kingActivate(id); return; }
     if (state == State::Menu && mode == MODE_DEMON_KING && id == W_KING_NEW) { openKing(); return; }
     if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
     if (id >= W_SMITH && id < W_SMITH + SLOT_COUNT + BAG_SIZE) { smithUpgrade(id - W_SMITH); return; }
@@ -397,7 +434,9 @@ void Game::activate(int id) {
 
 // Escape / controller B.
 void Game::onBack() {
-    if (kingActive) { kingActivate(W_KING_BACK); return; }
+    if (state == State::Medals) { activate(W_HOME_BACK); return; }
+    if (state == State::Menu && !frontMenu) { activate(W_HOME_BACK); return; }
+    if (kingActive && state != State::Options) { kingActivate(W_KING_BACK); return; }
     switch (state) {
         case State::Menu: break;
         case State::Options: activate(W_OPT_BACK); break;
@@ -448,7 +487,7 @@ void Game::onKey(sf::Keyboard::Key k) {
     if (k == K::Escape) { onBack(); return; }
     switch (state) {
         case State::Menu:
-            if (digit >= 1 && digit <= CLASS_COUNT) startFromMenu(digit - 1);
+            if (!frontMenu && digit >= 1 && digit <= CLASS_COUNT) startFromMenu(digit - 1);
             break;
         case State::Battle:
             if (kingActive) {
@@ -1630,6 +1669,14 @@ static std::string diffLabel(int d, int curse) {
 }
 
 void Game::drawMenu() {
+    if (frontMenu) {
+        drawBackdrop();
+        drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 67.f, 40, sf::Color(235, 190, 90));
+        const char* labels[] = {"Heroes Mode", "Demon King Mode", "Achievements", "Options", "Exit"};
+        const int ids[] = {W_HOME_HEROES, W_HOME_KING, W_HOME_MEDALS, W_OPTIONS, W_QUIT};
+        for (int i = 0; i < 5; ++i) drawButton(window, hubButton(i), T(labels[i]), focused(ids[i]));
+        return;
+    }
     if (mode == MODE_DEMON_KING) {
         drawBackdrop();
         drawTitle(T("Demon King"), 84.f, 41, sf::Color(190, 164, 245));
@@ -1637,9 +1684,9 @@ void Game::drawMenu() {
         regent.transform.translate(400.f, 236.f).scale(2.f, 2.f);
         drawEnemySprite(window, regent, EnemyKind::Queen, time, false, 0.f, 0.f, sf::Color(110, 195, 255));
         drawText(window, F("Best defense streak: {0}", profile.demonKingBest), 400.f, 270.f, 15, sf::Color::White, true);
-        drawButton(window, MENU_SEL[1], T("Demon King"), focused(W_MODE));
-        const char* buttons[] = {"Open campaign", "Options", "Records", "Quit"};
-        const int ids[] = {W_KING_NEW, W_OPTIONS, W_RECORDS, W_QUIT};
+        drawButton(window, MENU_SEL[1], T("Main Menu"), focused(W_HOME_BACK));
+        const char* buttons[] = {"Open campaign", "Options", "Achievements", "Exit"};
+        const int ids[] = {W_KING_NEW, W_OPTIONS, W_HOME_MEDALS, W_QUIT};
         for (int i = 0; i < 4; ++i) drawButton(window, menuButton(i), T(buttons[i]), focused(ids[i]));
         return;
     }
@@ -1680,15 +1727,14 @@ void Game::drawMenu() {
         drawTextFit(window, attrs, r.left + 66.f, r.top + 33.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
     }
 
-    const std::string sel[3] = {F("Difficulty: {0}", daily() ? diffLabel(1, 0) : diffLabel(difficulty, cursed(1) ? curse : 0)),
-                                F("Mode: {0}", T(MODE_NAMES[mode])), F("Relic: {0}", T(RELICS[daily() ? 0 : relic].name))};
-    for (int i = 0; i < 3; ++i) drawButton(window, MENU_SEL[i], sel[i], focused(W_DIFF + i), true, "", 13);
-    if (const ArtPic* ic = g_art.iconPic(relicIcon(relic)))
-        drawIcon(window, *ic, {MENU_SEL[2].left + 14.f, MENU_SEL[2].top + MENU_SEL[2].height / 2.f}, std::min(22.f, MENU_SEL[2].height - 4.f));
+    for (int i = 0; i < 3; ++i)
+        drawButton(window, heroModeButton(i), T(MODE_NAMES[i]), focused(W_HERO_STORY + i) || mode == i);
+    drawButton(window, {492.f, 317.f, 144.f, 34.f}, diffLabel(difficulty, curse), focused(W_DIFF), !daily(), "", 12);
+    drawButton(window, {642.f, 317.f, 145.f, 34.f}, T(RELICS[relic].name), focused(W_RELIC), !daily(), "", 12);
     const bool save = hasSave();
-    const std::string btn[4] = {T("Continue"), T("Options"), T("Records"), T("Quit")};
-    for (int i = 0; i < 4; ++i)
-        drawButton(window, menuButton(i), btn[i], focused(W_CONTINUE + i), i != 0 || save, "", 15);
+    const char* labels[] = {"Continue", "Achievements", "Options", "Records", "Main Menu", "Exit"};
+    const int ids[] = {W_CONTINUE, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
+    for (int i = 0; i < 6; ++i) drawButton(window, subMenuButton(i), T(labels[i]), focused(ids[i]), i != 0 || save, "", 12);
 
     // description of whatever is focused
     std::string tip = T("Explore the dungeon, choose your path, and defeat the Demon Queen.");
@@ -1823,7 +1869,7 @@ void Game::drawRecords() {
     drawTitle(T("RECORDS"), 22.f, 28, sf::Color(235, 190, 90));
     // achievements, two columns
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
-    for (int i = 0; i < ACH_COUNT; ++i) {
+    for (int i = 0; i < ACH_DAILY; ++i) {
         const bool got = profile.ach & (1u << i);
         const float x = 50.f + (i % 2) * 175.f, y = 88.f + (i / 2) * 58.f;
         const sf::FloatRect r(x, y, 168.f, 52.f);
@@ -2609,7 +2655,8 @@ void Game::drawOverlays() {
 }
 
 void Game::drawScene(State s) {
-    if (kingActive) { drawKing(); return; }
+    if (s == State::Medals) { drawMedals(); return; }
+    if (kingActive && s != State::Options) { drawKing(); return; }
     switch (s) {
         case State::Menu:       drawMenu(); break;
         case State::Options:    drawOptions(); break;
@@ -2641,4 +2688,30 @@ void Game::draw() {
     drawScene(state);
     drawOverlays();
     window.display();
+}
+
+void Game::openMedals(bool demons, bool fromKing) {
+    demonMedals = demons;
+    medalsFromKing = fromKing;
+    state = State::Medals;
+    focusId = -1;
+}
+
+void Game::drawMedals() {
+    drawBackdrop();
+    drawTitle(T("Achievements"), 18.f, 30, sf::Color(235, 190, 90));
+    drawButton(window, {180.f, 64.f, 210.f, 38.f}, T("Heroes Mode"), focused(W_MEDAL_HERO) || !demonMedals);
+    drawButton(window, {410.f, 64.f, 210.f, 38.f}, T("Demon King Mode"), focused(W_MEDAL_KING) || demonMedals);
+    const unsigned bits = demonMedals ? profile.kingMedals : profile.ach;
+    const int size = demonMedals ? static_cast<int>(std::size(KING_MEDALS)) : ACH_COUNT;
+    const AchDef* medals = demonMedals ? KING_MEDALS : ACHIEVEMENTS;
+    for (int i = 0; i < size; ++i) {
+        const bool got = bits & (1u << i);
+        const sf::FloatRect r{25.f + (i % 3) * 252.f, 113.f + (i / 3) * 56.f, 247.f, 51.f};
+        drawCard(window, r, false, true, got ? sf::Color(226, 191, 104) : sf::Color(100, 84, 120));
+        drawTextFit(window, T(medals[i].name), r.left + 9, r.top + 5, 14, r.width - 18,
+                    got ? sf::Color(250, 222, 150) : sf::Color(171, 155, 178));
+        drawWrapped(window, T(medals[i].desc), r.left + 9, r.top + 24, 11, r.width - 18, 12, sf::Color(205, 193, 207), 2);
+    }
+    drawButton(window, REC_BACK, T("Back"), focused(W_HOME_BACK));
 }

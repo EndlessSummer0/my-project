@@ -173,6 +173,7 @@ void Game::loadProfile() {
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
     if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
+    profile.kingMedals = static_cast<unsigned>(getInt(kv, "kingMedals", 0)) & 255u;
     profile.demonKingBest = std::max(0, getInt(kv, "demonKingBest", 0));
     profile.scores.clear();
     const std::vector<int> v = getInts(kv, "scores");
@@ -214,6 +215,7 @@ void Game::saveProfile() const {
     out << "\ncurse " << profile.curseUnlocked << " " << profile.curse << "\nbestiary";
     for (int k : profile.bestiary) out << " " << k;
     out << "\ndaily " << profile.dailyDay << " " << profile.dailyBest << " " << profile.dailyTries << "\n";
+    out << "kingMedals " << profile.kingMedals << "\n";
     out << "demonKingBest " << profile.demonKingBest << "\n";
     writeFile(PROFILE_FILE, out.str());
 }

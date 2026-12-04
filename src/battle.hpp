@@ -1998,6 +1998,7 @@ void Game::finishBattle() {
             break;
     }
     if (endless() && depth >= 24) unlock(ACH_ABYSS);
+    if (endless() && depth >= 32) unlock(ACH_ENDLESS);
     if (leveled && perkPending()) openPerkChoice();
     else if (leveled && hero.statPoints > 0) openCharacter(true);
 }

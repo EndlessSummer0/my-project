@@ -170,6 +170,7 @@ struct Profile {
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int demonKingBest = 0;
+    unsigned kingMedals = 0;
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
     std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
@@ -177,7 +178,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -567,6 +568,20 @@ struct Game {
     void openOptions(State from);
     bool classUnlocked(int cls) const;
     void startFromMenu(int cls);
+    bool frontMenu = true, demonMedals = false, medalsFromKing = false;
+    int adventureMode = 0;
+    void drawMedals();
+    void drawKingGrid(bool travel);
+    void openMedals(bool demons, bool fromKing = false);
+    void awardKingMedal(int medal);
+    int kingNewDifficulty = 1;
+    bool kingNav(int dx, int dy);
+    int kingHistoryPage = 0;
+    bool kingEditRoom(bool build);
+    int kingPickRoom(int current, unsigned visited, const KingMemory& invader) const;
+    KingMemory kingPreview(int index) const;
+    void kingRemember(KingTrail& trail);
+    void kingFinishTrail(bool defeated);
     KingCampaign king;
     bool kingActive = false, kingFast = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
     float kingTravel = 0.f;
