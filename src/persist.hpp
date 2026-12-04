@@ -213,7 +213,9 @@ void Game::saveRun() {
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
-    out << "roomEntryKills " << roomEntryKills << "\n";
+    out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << "\n";
+    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << "\n";
+    if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
     out << "path";
     for (int p : path) out << " " << p;
     out << "\nhero " << h.level << " " << h.xp << " " << h.xpNext << " " << h.statPoints << " " << h.spentPoints << " " << h.hp
@@ -232,14 +234,14 @@ void Game::saveRun() {
     for (const Item& it : h.bag) out << " " << itemToStr(it);
     out << "\n";
     // what has already happened inside the current room
-    bool chestUsed = false, fireUsed = false, chestGone = true;
+    bool chestUsed = false, serviceUsed = false, chestGone = true;
     for (const Prop& p : props) {
         if (p.kind == PROP_CHEST) { chestUsed = chestUsed || p.used; chestGone = false; }
-        if (p.kind == PROP_FIRE) fireUsed = fireUsed || p.used;
+        if (p.kind == PROP_FIRE || p.kind == PROP_ALTAR) serviceUsed = serviceUsed || p.used;
     }
     if (nodeType != NodeType::Treasure) chestGone = false;
     out << "room " << static_cast<int>(h.pos.x) << " " << static_cast<int>(h.pos.y) << " " << (treasureOpened ? 1 : 0) << " "
-        << ((chestUsed || chestGone) ? 1 : 0) << " " << (fireUsed ? 1 : 0);
+        << ((chestUsed || chestGone) ? 1 : 0) << " " << (serviceUsed ? 1 : 0);
     for (bool b : shopBought) out << " " << (b ? 1 : 0);
     out << " " << mobs.size();
     for (const Mob& m : mobs) {
@@ -291,6 +293,13 @@ bool Game::loadRun() {
     h.spentPoints = std::clamp(hv[4], 0, 999);
     h.gold = std::clamp(hv[7], 0, 999999);
     h.kills = std::max(0, hv[8]);
+    h.bloodOath = getInt(kv, "bloodOath", 0) != 0;
+    const auto trial = getInts(kv, "altarTrial");
+    if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Might)));
+    if (trial.size() > 1 && h.altarTrial == AltarTrial::Might) h.trialMob = std::clamp(trial[1], -1, 63);
+    const auto reward = getInts(kv, "altarReward");
+    std::size_t rewardPos = 0;
+    h.altarReward = itemFromInts(reward, rewardPos);
     for (int i = 0; i < ATTR_COUNT; ++i) h.attr[i] = std::clamp(attr[i], 0, 999);
     const std::vector<int> perk = getInts(kv, "perk");
     for (int t = 0; t < PERK_TIERS && t < static_cast<int>(perk.size()); ++t) h.perk[t] = std::clamp(perk[t], -1, 1);
@@ -341,11 +350,11 @@ void Game::restoreRoom(const std::vector<int>& r) {
     if (!blocked(pos.x, pos.y)) hero.pos = pos;
     treasureOpened = r[i++] != 0;
     const bool chestUsed = r[i++] != 0;
-    const bool fireUsed = r[i++] != 0;
+    const bool serviceUsed = r[i++] != 0;
     for (std::size_t b = 0; b < SHOP_N; ++b) shopBought[b] = r[i++] != 0;
     for (Prop& p : props) {
         if (p.kind == PROP_CHEST) p.used = chestUsed;
-        if (p.kind == PROP_FIRE) p.used = fireUsed;
+        if (p.kind == PROP_FIRE || p.kind == PROP_ALTAR) p.used = serviceUsed;
     }
     const int nMobs = std::clamp(r[i++], 0, 64);
     // an opened mimic chest turned into a monster
@@ -366,6 +375,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
         if (i + n > r.size()) return;
         if (k < static_cast<int>(mobs.size())) {
             Mob& m = mobs[k];
+            if (hero.altarTrial == AltarTrial::Might && hero.trialMob == k) empowerTrialMob(m);
             if (!blocked(static_cast<float>(x), static_cast<float>(y))) m.pos = sf::Vector2f(static_cast<float>(x), static_cast<float>(y));
             for (int e = 0; e < n && e < static_cast<int>(m.squad.size()); ++e) {
                 Enemy& en = m.squad[e];
@@ -377,6 +387,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
         }
         i += n;
     }
+    if (hero.trialMob >= static_cast<int>(mobs.size())) hero.trialMob = -1;
     if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss))
         audio.playTrack(Track::Calm, themeDef().musicPitch);
 }
