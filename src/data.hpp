@@ -213,7 +213,44 @@ const Difficulty DIFFICULTIES[DIFFICULTY_COUNT] = {
     {"Infinite Escalation", 1.2f, 1.15f, 1.0f, 3, 2.0f},
 };
 
-const char* const MODE_NAMES[2] = {"Story", "Endless"};
+const int MODE_COUNT = 3, MODE_DAILY = 2;          // Daily: Story rules, same seed and hero for everyone that day
+const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily"};
+
+// Curse levels: unlocked one by one by winning Story on Hard. Each level adds
+// its own rule on top of every lower level, and raises the score.
+constexpr int CURSE_DIFFICULTY = 2;      // only Hard runs can be cursed
+constexpr int MAX_CURSE = 10;
+constexpr float CURSE_SCORE_STEP = 0.15f;
+enum CurseRule { CU_ATK1 = 1, CU_SHOP, CU_POTION, CU_ELITE_HP, CU_HP, CU_REST, CU_GOLD, CU_BOSS_HP, CU_ATK2, CU_POTION_HEAL };
+const char* const CURSE_DESCS[MAX_CURSE + 1] = {
+    "No curse",
+    "Monsters deal 10% more damage",
+    "Shop prices are 20% higher",
+    "You start with one fewer Potion",
+    "Elite monsters have 20% more HP",
+    "Monsters have 10% more HP",
+    "Resting heals 30% instead of 40%",
+    "Battles give 25% less gold",
+    "Bosses have 25% more HP",
+    "Monsters deal another 10% more damage",
+    "Potions heal 25% less",
+};
+
+// Bestiary: a short funny note for every monster (same order as EnemyKind).
+const char* const BESTIARY_NOTES[12] = {
+    "Mostly water. The rest is regret.",
+    "Hangs upside down to save on chairs.",
+    "Has a bone to pick with everyone.",
+    "Cold-blooded. Also cold-hearted.",
+    "Its healing spells come with a 3-day warranty.",
+    "Very good at hide and seek. Bad at walls.",
+    "Thinks a club is a hug from far away.",
+    "Rock solid opinions. Very hard to change.",
+    "Sleeps on gold. Snores fire. Bad roommate.",
+    "Reads the small print on every contract.",
+    "Rules the dungeon. Never says please.",
+    "Not a chest. Please stop opening it.",
+};
 
 // ---------- Rooms ----------
 enum class Theme { Moss, Bones, Swamp, Crypt, Hall, Forge, Lair, Hell, Throne };
@@ -238,14 +275,19 @@ const ThemeDef THEMES[THEME_COUNT] = {
 };
 
 // ---------- Map ----------
-enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Passage };
-constexpr int NODE_TYPES = 8;
-const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Hidden Passage"};
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Cursed, Passage };
+constexpr int NODE_TYPES = 9;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Cursed Elites", "Hidden Passage"};
 const char* const NODE_DESCS[NODE_TYPES] = {
     "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
     "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
     "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
-    "Make one bargain or walk away.", "Bypass this battle without combat rewards."};
+    "Make one bargain or walk away.",
+    "Very dangerous. Win for a Legendary item and a Cursed Altar.",
+    "Bypass this battle without combat rewards."};
+// Cursed Elite rooms: every monster is elite and this much stronger (percent).
+constexpr int CURSED_HP_BOOST = 30, CURSED_ATK_BOOST = 15;
+constexpr int CURSED_MIN_DEPTH = 4;
 
 enum AltarBargain {
     BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE,
@@ -256,7 +298,6 @@ enum class AltarTrial { None, Dragons, Might, Court, Satchel, Borrowed, Debt, La
 enum class BargainRarity { Normal, Rare, Epic, Legendary };
 enum class AltarChoice { None, CollectorItem, CollectorSlot, Blessing, Prize };
 enum class BossBlessing { None, Ward, Might, Renewal };
-constexpr int ALTAR_OFFERS = 3;
 struct BargainDef { const char* name; BargainRarity rarity; bool immediate; };
 constexpr BargainDef ALTAR_DEFS[ALTAR_BARGAINS] = {
     {"Blood Oath", BargainRarity::Rare, false},
@@ -294,12 +335,30 @@ constexpr AltarTrial bargainTrial(int bargain) {
         default: return AltarTrial::None;
     }
 }
-constexpr int ALTAR_TRIAL_BOOST = 25;
-constexpr int ALTAR_TRIAL_POINTS = 6;
+// Each altar offers ALTAR_OFFERS random bargains, each with its own rarity.
+// Rare is the plain version; Common is weaker, Epic and Legendary are stronger.
+constexpr int ALTAR_OFFERS = 3;
+struct AltarOffer { int bargain = BLOOD_OATH; int rarity = 1; };
+constexpr int altarR(int r) { return r < 0 ? 0 : r > 3 ? 3 : r; }
+constexpr int ALTAR_TRIAL_BOOST_BY[4] = {20, 25, 35, 50};
+constexpr int ALTAR_TRIAL_POINTS_BY[4] = {4, 6, 8, 11};
+constexpr int altarTrialBoost(int r) { return ALTAR_TRIAL_BOOST_BY[altarR(r)]; }
+constexpr int altarTrialPoints(int r) { return ALTAR_TRIAL_POINTS_BY[altarR(r)]; }
+constexpr int ALTAR_TRIAL_BOOST = ALTAR_TRIAL_BOOST_BY[1];
+constexpr int ALTAR_TRIAL_POINTS = ALTAR_TRIAL_POINTS_BY[1];
+constexpr int bloodOathPercent(int r) { return altarR(r) == 2 ? 10 : 15; }
+constexpr int bloodOathHpCost(int maxHp, int r = 1) { return maxHp * bloodOathPercent(r) / 100; }
 constexpr int BLOOD_OATH_HP_PERCENT = 15;
-constexpr int bloodOathHpCost(int maxHp) { return maxHp * BLOOD_OATH_HP_PERCENT / 100; }
+constexpr int BLOOD_OATH_WEAPON_BY[4] = {1, 2, 2, 3};   // Rare, Epic, Epic, Legendary
+constexpr int bloodOathWeapon(int r) { return BLOOD_OATH_WEAPON_BY[altarR(r)]; }
 constexpr int CRIMSON_TRADE_HP_PERCENT = 20;
-constexpr int ASHEN_TITHE_POINTS = 2;
+constexpr int CRIMSON_GOLD_PERCENT_BY[4] = {70, 100, 150, 250};
+constexpr int ASHEN_TITHE_POINTS_BY[4] = {1, 2, 3, 4};
+constexpr int ashenPoints(int r) { return ASHEN_TITHE_POINTS_BY[altarR(r)]; }
+constexpr int ASHEN_TITHE_POINTS = ASHEN_TITHE_POINTS_BY[1];
+constexpr int VOTIVE_RING_BY[4] = {1, 2, 2, 3};
+constexpr int VOTIVE_PRICE_PERCENT_BY[4] = {60, 100, 75, 150};
+constexpr int votiveRing(int r) { return VOTIVE_RING_BY[altarR(r)]; }
 
 constexpr int STORY_DEPTHS = 13;          // depth 0 .. 12, the Queen waits at depth 12
 constexpr int DRAGON_DEPTH = 6;

@@ -1,0 +1,39 @@
+Dungeon of the Demon Queen - Windows build
+
+Double-click DungeonOfTheDemonQueen.exe to play. It starts in full screen.
+Press F11 (or Alt+Enter) to switch between full screen and a window.
+No DLLs or other files are needed: SFML, OpenAL (sound) and the font are all built into the exe.
+Your settings, achievements and saved run are kept in %APPDATA%\DungeonOfTheDemonQueen
+(the Options screen shows the folder), so the exe can be in any folder.
+
+Menu
+  Pick a class (click it, or 1 - 9), the difficulty, the mode (Story / Endless / Daily) and a relic.
+  You start with Swordsman, Archer and Berserker. Win Story mode to unlock more:
+    Normal or higher -> Mage, Rogue, Paladin
+    Hard or higher -> Samurai, Lancer, Spellblade
+    Infinite Escalation -> Martial Artist, Necromancer, Runesmith
+  Curse levels: win Story on Hard to unlock Curse 1, then win at each level to unlock the next (up to 10).
+    Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
+  Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
+  Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
+  Options: language (English, Espanol, Portugues, Francais), music and sound volume,
+  battle speed, screen shake, full screen / window.
+  Continue: go on with your saved run (it is saved when you go back to the menu or quit).
+
+Controls
+  Anywhere:  mouse or arrows + Enter, Esc = back / pause, F11 = full screen, M = mute
+  Explore:   WASD / ZQSD / arrows or click to move, H = potion, C = character sheet
+  Battle:    1 Attack, 2 / 3 Skills (from turn 3), 4 Defend, 5 Items, 6 Flee
+             Tab / Q / E or click a monster to change the target
+  Character: tabs Attributes / Equipment / Skills. Click a bag item to equip it,
+             right-click or Delete to drop it.
+
+Controller (Xbox layout; PlayStation pads work through Steam or DS4Windows)
+  Left stick / d-pad move and choose, A confirm, B back, Start pause,
+  X potion (explore) / Defend (battle), Y character (explore) / Items (battle),
+  LB / RB change target or character tab.
+
+Tip: every enemy shows its next move. Defend against heavy attacks!
+
+If Windows SmartScreen says "Windows protected your PC", click "More info" -> "Run anyway"
+(the exe is not code-signed, which is normal for hobby games).

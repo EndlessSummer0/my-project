@@ -6,6 +6,14 @@
 #include "sprites.hpp"
 
 // ---------- Run-time structures ----------
+// Numbers for the end-of-run summary screen. Saved with the run.
+struct RunStats {
+    float seconds = 0.f;         // time spent playing (menus and pause don't count)
+    long long dealt = 0, taken = 0;
+    int bestHit = 0, goldEarned = 0, potions = 0, rooms = 0;
+    Item bestItem;               // rarest (then most valuable) item found
+};
+
 struct Hero {
     ClassType cls{};
     int level = 1, xp = 0, xpNext = 20, statPoints = 0, spentPoints = 0;
@@ -28,12 +36,16 @@ struct Hero {
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
     int kills = 0;
     bool bloodOath = false;
+    int bloodOathRarity = 1;  // rarity of the bargain, sets the HP cost and the weapon
+    int trialRarity = 1;      // rarity of the Trial of Might
     AltarTrial altarTrial = AltarTrial::None;
     int trialMob = -1, trialWinsLeft = 0;
     int altarPrizeDepth = -1, oracleUntil = -1;
+    int altarPrizeSlots = (1 << SLOT_COUNT) - 1;
     bool passage = false;
     BossBlessing bossBlessing = BossBlessing::None;
     Item altarReward;
+    RunStats stats;           // shown on the end-of-run summary
 };
 
 // What an enemy will do on its next turn. It is shown to the player in advance.
@@ -49,7 +61,7 @@ struct Enemy {
     int healTarget = 0;                      // ally a healer will heal
     int shieldTurns = 0, phaseTurns = 0;
     int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0;
-    bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false;
+    bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     // battle animation
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
@@ -144,7 +156,7 @@ struct Settings {
 };
 
 struct ScoreEntry {
-    int score = 0, depth = 0, cls = 0, diff = 1, mode = 0, level = 1;
+    int score = 0, depth = 0, cls = 0, diff = 1, mode = 0, level = 1, curse = 0;
     bool won = false;
 };
 
@@ -156,6 +168,9 @@ struct Profile {
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int difficulty = 1, mode = 0, relic = 0;
+    int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
+    std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
+    int dailyDay = 0, dailyBest = 0, dailyTries = 0;   // the last Daily played (yyyymmdd), best score and tries that day
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
@@ -187,9 +202,9 @@ int digitOf(sf::Keyboard::Key k) {
 enum WidgetId {
     W_CLASS = 80, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
     W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
-    W_REC_BACK = 300,
+    W_REC_BACK = 300, W_REC_PAGE,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
-    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
+    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
     W_PERK = 600,
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
@@ -223,6 +238,8 @@ struct Game {
     // run
     Hero hero;
     int difficulty = 1, mode = 0, relic = 0;
+    int curse = 0;                 // curse level of this run (Hard only)
+    int recPage = 0;               // Records screen: 0 records, 1 bestiary
     int depth = 0;
     unsigned runSeed = 1;
     NodeType nodeType = NodeType::Fight;
@@ -260,10 +277,10 @@ struct Game {
     bool itemMenu = false;
     int battleXp = 0, battleGold = 0;
     BossBlessing battleBlessing = BossBlessing::None;
-    std::array<int, ALTAR_OFFERS> altarOffers = {-1, -1, -1};
     AltarChoice altarChoice = AltarChoice::None;
     int collectorIndex = -1;
     std::array<Item, SLOT_COUNT> altarPrizes;
+    std::vector<int> battleStartHp;     // enemy HP when the fight began, for the damage total
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
     Pose heroPose = Pose::Idle;
@@ -288,7 +305,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
-    std::string classUnlockNotice;
+    std::string classUnlockNotice, curseUnlockNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -326,9 +343,19 @@ struct Game {
     const ClassStats& info() const { return CLASSES[static_cast<int>(hero.cls)]; }
     const char* resName() const { return info().usesMana ? "MP" : "SP"; }
     const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
+    // true when this run's curse includes the given rule
+    bool cursed(int rule) const { return difficulty == CURSE_DIFFICULTY && curse >= rule; }
+    int restHeal() const { return hero.maxHp * (cursed(CU_REST) ? 3 : 4) / 10; }
+    int shopPrice(int i) const;
+    int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
     float spd() const { return SPEED_MUL[settings.speed]; }
     bool endless() const { return mode == 1; }
+    bool daily() const { return mode == MODE_DAILY; }
+    int dailyDay = 0;                            // yyyymmdd of the Daily run being played
+    int dailyOverride = 0;                       // tests set this instead of reading the clock
+    int today() const;
+    bool classPlayable(int cls) const;
     bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
     std::vector<Enemy>& foes() { return mobs[battleMob].squad; }
     const std::vector<Enemy>& foes() const { return mobs[battleMob].squad; }
@@ -367,7 +394,7 @@ struct Game {
     void recalcStats();
     int gearStat(int s) const;
     bool heroRaging() const;
-    int potionHeal() const { return 25 + hero.maxHp / 5; }
+    int potionHeal() const { const int h = 25 + hero.maxHp / 5; return cursed(CU_POTION_HEAL) ? h * 3 / 4 : h; }
     void unlock(Ach a);
     void checkGoldAchievement();
     void gainGold(int g);
@@ -380,6 +407,8 @@ struct Game {
     void buildBackground();
     Enemy makeEnemy(EnemyKind k, bool follower, int elite);
     void spawnMobs();
+    void curseEnemy(Enemy& e);
+    void openCursedAltar(bool used = false);
     void openMap();
     std::vector<MapNode> planOptionsAt(int next) const;
     void genOptions();
@@ -399,10 +428,19 @@ struct Game {
     void shopSell(int i);
     void restChoice(bool train);
     int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }
-    int altarTradeGold() const { return 30 + depth * 5; }
-    int altarVotiveGold() const { return 60 + depth * 8; }
-    const char* altarBargainBlock(int choice) const;
+    std::array<AltarOffer, ALTAR_OFFERS> altarOffers{};
+    int altarRarity(int bargain) const {
+        for (const AltarOffer& o : altarOffers) if (o.bargain == bargain) return o.rarity;
+        return 1;
+    }
+    bool altarOffered(int bargain) const {
+        for (const AltarOffer& o : altarOffers) if (o.bargain == bargain) return true;
+        return false;
+    }
     void rollAltarOffers();
+    int altarTradeGold() const { return (30 + depth * 5) * CRIMSON_GOLD_PERCENT_BY[altarR(altarRarity(CRIMSON_TRADE))] / 100; }
+    int altarVotiveGold() const { return (60 + depth * 8) * VOTIVE_PRICE_PERCENT_BY[altarR(altarRarity(SILVER_VOTIVE))] / 100; }
+    const char* altarBargainBlock(int choice) const;
     int altarOracleGold() const { return 15 + 2 * depth; }
     int altarDebtGold() const { return 50 + 5 * depth; }
     void finishAltarBargain();
@@ -545,6 +583,7 @@ struct Game {
     void drawMenu();
     void drawOptions();
     void drawRecords();
+    void drawBestiary();
     void drawCharacter();
     void drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item* compare);
     void drawItemTooltip(const Item& it, float x, float y, const Item* compare);

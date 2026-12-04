@@ -1,0 +1,200 @@
+# Dungeon of the Demon Queen: handoff notes
+
+Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.md` automatically.)
+
+## What the game is
+
+- A 2D dungeon crawler in **C++17 + SFML 2.6.1**.
+- **Exploring**: you walk around a top-down room. Touching a monster group starts a battle.
+- **Battles**: turn based, side view, up to 3 monsters at a time. Every enemy shows its next move ("intents").
+- **12 classes**: Swordsman, Archer, Berserker (start unlocked); Mage, Rogue, Paladin (win Story on Normal+); Samurai, Lancer, Spellblade (Hard+); Martial Artist, Necromancer, Runesmith (Infinite Escalation). Unlocks use `profile.bestStoryWin`.
+  - Each has 2 skills. Skills unlock on the third player turn of a fight (`FIRST_SKILL_TURN`).
+  - After every level-up the player gets attribute points to spend.
+  - Each class has a perk tree.
+- **12 monsters**: Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic. Elite monsters exist too.
+- **Story mode**: 9 themed areas. The Demon Queen waits at depth 12.
+- **Endless mode.** Difficulties: Easy, Normal, Hard, Infinite Escalation (enemies scale with kills).
+- **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss, cursed altar, cursed elites).
+  - **Cursed Elites** (`NodeType::Cursed`, depth 4+, rare): every monster is elite and +30% HP / +15% ATK (`curseEnemy`). Clearing the room gives a Legendary item and opens a Cursed Altar (`openCursedAltar`, also rebuilt on reload).
+- **Curse levels** (Hard + Story only, `CURSE_DESCS`, `MAX_CURSE` 10): winning Story on Hard at curse N unlocks N+1 (`profile.curseUnlocked`). The Difficulty button steps Hard → Hard, Curse 1 → ... Each level adds one rule on top of the lower ones (`cursed(rule)`), and the score gets +15% per level. Saved as `curse` in the profile and run save; `scoreCurse` holds each high score's level.
+- **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
+- **Daily challenge** (`MODE_DAILY` = mode 2): Story rules on Normal, no relic, no curse. The seed (`dailySeed`) and hero (`dailyClass`, any of the 12, even locked) come from the local date, so everyone gets the same run that day. `profile.dailyDay/dailyBest/dailyTries` (profile line `daily`), run save line `daily`. `returnToMenu` puts back the player's own difficulty and relic. No server: players compare end-screen scores.
+- **Codex tasks**: `docs/CODEX_TASKS.md` holds specs for Codex (area bosses, mystery rooms, blacksmith).
+- **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
+- **Extras**: relics, achievements, an Options screen, and saving.
+- **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
+- **Input**: keyboard, mouse and controller.
+
+## Working with the user
+
+- They play on **Windows**. Always ship a **Windows .exe** at `release/DungeonOfTheDemonQueen-windows.zip`. The zip holds the exe and `README.txt` with CRLF line endings.
+- The exe must be **one standalone file**, with no DLLs. SFML, OpenAL, the font and all art are built in.
+- It must run **fullscreen with no black bars**.
+- **All game code stays in C++.** The Python scripts in `art/tools/` are only used to prepare the pictures.
+- They write short, informal English. Reply in simple, plain English and avoid jargon.
+- They make the art with **ChatGPT** from prompts I write. See `art/ART_PROMPTS.md` and `art/ART_PROMPTS_2.md`.
+  - Ask for PNG files with a **transparent background, no text and no frames**.
+  - **Pictures sent mid-turn are not saved to disk**, so ask them to send those again in a new message.
+- Git:
+  - Work on branch `claude/clever-turing-8kgrzp`.
+  - Push there; nothing is merged to main yet.
+  - Don't open a PR unless they ask.
+- They care about **low memory use and smooth frame rate**.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `dungeon_sfml.cpp` | Entry point. It includes `src/persist.hpp`, which pulls in all the other files (one translation unit). |
+| `src/util.hpp` | Constants: TILE 40, MAP 20x9, WIN 800x520 game units, HUD_H 160, STAGE_SCALE 3. Also RNG, colours, shape and text helpers, `g_flash` / `g_alpha`, and the `textWidth` cache. |
+| `src/lang.hpp`, `src/lang_table.hpp` | `T("text")` and `F("text {0}", v)`. New strings need a manual EN→ES/PT/FR entry in `TR_TABLE`. |
+| `src/data.hpp` | Classes, skills, perks, items, monsters (`EnemyKind`), themes (`THEMES[9]`), node types, relics and achievements. |
+| `src/art.hpp` | Loads the embedded pictures into `g_art` and provides `drawPic()` / `drawIcon()`. It has a white-flash shader, plus `itemIcon()` and `relicIcon()`. |
+| `src/motion.hpp` | 12-key-pose motion curves for hero skills and enemy actions. |
+| `src/sprites.hpp` | `drawEnemyArt` / `drawHeroArt` animate the pictures. The old shape drawings are kept as a fallback. |
+| `src/game.hpp` | The `Game` struct and the main loop, including frame pacing (VSync probe, otherwise a 120 fps cap). |
+| `src/world.hpp` | Window, rooms, map, exploration, shop, rest, treasure and character sheet. |
+| `src/battle.hpp` | Battles, skills and enemy AI. |
+| `src/screens.hpp` | Input and drawing for every screen. |
+| `src/persist.hpp` | Settings, profile and the run save. |
+| `font_data.hpp` | The embedded font (from `tools/embed_font.cpp`). |
+| `art_data.hpp` | Embedded PNGs, about 7 MB of source. Made by `tools/embed_art.cpp` from `art/game/` and the manifest. |
+| `art/game/*.png` + `manifest.txt` | About 460 cut-out pictures (12 heroes with 6 poses, in-betweens and walk steps), colour-reduced to 256-colour PNG. Manifest columns: `name anchorX anchorY unitsPerPixel footY`. |
+| `art/source/` | The original sheets from ChatGPT, plus the cleaned Mage and Paladin sheets. |
+| `art/tools/` | Python (numpy + Pillow) asset scripts: `build.py`, `clean.py`, `contact.py`, `lib.py`. |
+| `tests/game_checks.cpp` | Codex's automated checks (options, saves, loot, classes). Build like the game with `tests/game_checks.cpp` instead of `dungeon_sfml.cpp`, run with a display; prints "Game checks passed". |
+| `tools/inbetween_heroes.py` | Makes the in-between hero frames (`pose_*`, `step_*`). |
+| `tools/screenshot_test.cpp` | Test program that plays the game and saves screenshots (menu, explore, battle, attack, skill, map, shop). |
+| `release/` | The Windows zip and its `README.txt`. |
+
+### Save files
+
+- **Windows**: `%APPDATA%\DungeonOfTheDemonQueen`. **Linux**: `~/.local/share/DungeonOfTheDemonQueen`.
+- `settings.cfg`, `profile.txt`, `savegame.txt`.
+- Files are written to a `.tmp` file first, then renamed over the old one.
+- Files from older versions sitting next to the exe are still read.
+- `saveRun()` runs when leaving to the menu, on Exit, and when the window closes. It stores the exact spot in the room (the `room` line); `restoreRoom()` puts it back.
+
+## How the art works
+
+- Every picture is drawn the way the old shapes were: around the origin, about 40 game units tall, **facing right**. The caller flips and scales it.
+- Feet are at local y = 17 for heroes and about 18 for monsters (the `footY` column).
+- **Heroes** have 6 battle frames: idle, attack, skill, hurt, focus, guard, plus 4 in-between frames per pose (`pose_<cls>_<pose>_<n>`) and 6 extra walk steps (`step_`).
+- **Loading**: at startup only what the menu needs is loaded (idle + walk of every class, monsters, icons, etc.). `Art::loadHeroMotion(cls)` loads the playing class's action poses, in-betweens and steps and frees the previous class's (`Art::classOnly()` decides). Called from `newRun` and `loadRun`.
+  - `heroPoseSkill` is set by `setPose(..., true)` inside `useSkill`. It picks the skill frame; basic attacks use the attack frame.
+  - Walking uses 6 frames picked from `hero.walk`.
+  - Idle breathes slightly.
+- **Monsters** move per kind: slime squish, bat and wraith float, everyone else breathes.
+- **Second forms**: wraith phased (see-through), golem hardened (blue tint), dragon flying (lifted), queen enraged (red aura).
+- **Battle background**: `bg_<theme>` covers the visible stage area. The sources are only about 220 px wide, so they look blurry. Full-size backgrounds from the user would fix this.
+- **Where else art shows**:
+  - Map node icons, shop and item-card icons, the consumable buttons in battle, and the relic icon in the menu.
+  - Projectiles: arrow, venom arrow, fireball, ice, orb, dagger and bomb.
+  - The Bubble effect (shield).
+
+### To change or add art
+
+1. Put the sheet in `art/source/` and adjust the cut positions in `art/tools/build.py`.
+   - It finds pieces as connected shapes and assigns them by grid position or centre.
+   - Heroes: 4 cells of 500 px across a 2000-wide sheet.
+   - If a sheet has a white background or frames, clean it first with something like `clean.py`.
+2. Run `python3 art/tools/build.py` from the project folder.
+3. Check with `python3 art/tools/contact.py hero_ 5`, which writes a contact sheet into the current folder.
+4. Rebuild `art_data.hpp`:
+   ```bash
+   g++ -std=c++17 -O2 tools/embed_art.cpp -o /tmp/embed_art
+   ```
+   ```bash
+   /tmp/embed_art art/game art_data.hpp
+   ```
+5. A new picture name must also be added to `Art::slot()` in `src/art.hpp`.
+
+## Building
+
+### Linux (for testing)
+
+Install SFML:
+```bash
+apt-get install -y libsfml-dev
+```
+Build (about 20 s, mostly because of `art_data.hpp`):
+```bash
+g++ -std=c++17 -O2 dungeon_sfml.cpp -o /tmp/dungeon -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system
+```
+
+### Screenshots with no display
+
+Start a virtual display:
+```bash
+Xvfb :92 -screen 0 1920x1080x24 &
+```
+Build the screenshot test:
+```bash
+g++ -std=c++17 -O1 tools/screenshot_test.cpp -o /tmp/shot -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system
+```
+Run it. Arguments are `<class 0-5> [monster kind 0-11]`, and pictures go to `/tmp/shots/`, which must exist:
+```bash
+mkdir -p /tmp/shots && DISPLAY=:92 /tmp/shot 3 8
+```
+- `tools/screenshot_test.cpp` includes the game through an absolute path (`/home/user/my-project/dungeon_sfml.cpp`). Change it if the project is elsewhere.
+- Rendering is in software (llvmpipe), so it's slow, and textures count as normal RAM there.
+
+### Windows exe (cross-compiled on Linux)
+
+1. Install the compiler:
+   ```bash
+   apt-get install -y mingw-w64 cmake
+   ```
+   Use the `-posix` compilers.
+2. Make a toolchain file `tc.cmake` with: `CMAKE_SYSTEM_NAME Windows`, `x86_64-w64-mingw32-gcc-posix`, `x86_64-w64-mingw32-g++-posix`, `x86_64-w64-mingw32-windres`, and `CMAKE_FIND_ROOT_PATH /usr/x86_64-w64-mingw32`.
+3. Build **OpenAL Soft 1.23.1** statically:
+   ```bash
+   cmake -DCMAKE_TOOLCHAIN_FILE=tc.cmake -DLIBTYPE=STATIC -DCMAKE_INSTALL_PREFIX=$P
+   ```
+   Then build and install it.
+4. Build **SFML 2.6.1** statically: `-DBUILD_SHARED_LIBS=OFF`, the same toolchain, install to `$P`.
+   - Copy SFML's `extlibs/libs-mingw/x64` libraries (FLAC, vorbis, ogg, freetype) into `$P/lib`.
+   - Make sure the static OpenAL library is `$P/lib/libOpenAL32.a`.
+5. Build the exe:
+   ```bash
+   P=/tmp/win/prefix
+   x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -DSFML_STATIC -DAL_LIBTYPE_STATIC dungeon_sfml.cpp -o DungeonOfTheDemonQueen.exe \
+     -I$P/include -L$P/lib -lsfml-graphics-s -lsfml-window-s -lsfml-audio-s -lsfml-system-s $P/lib/libOpenAL32.a \
+     -lFLAC -lvorbisenc -lvorbisfile -lvorbis -logg -lfreetype -lopengl32 -lwinmm -lgdi32 -lole32 -loleaut32 -luuid -lavrt -lshlwapi \
+     -static -mwindows
+   ```
+6. Zip the exe with `release/README.txt` into `release/DungeonOfTheDemonQueen-windows.zip`. Keep CRLF line endings in `README.txt`.
+
+Wine was broken in the old container, so the exe could not be run there. Test the same code on Linux instead.
+
+### Checks used before shipping
+
+- **After merging someone else's code, rebuild the Windows zip.** Codex does not rebuild it.
+- The random-input test can only pick unlocked classes: set `profile.bestStoryWin = 3` in the test to cover all 12.
+
+- **Memory errors**: build with `-fsanitize=address,undefined` and run a random-input test. It sends random keys and clicks, calls `update(1/60)` and `draw()`, and uses `startFromMenu`, `startBattle`, `basicAttack` and `useSkill`. It should report no errors.
+- **Steady memory**: memory use must not grow over a long run. A font texture leak happened before: SFML caches glyphs per (character size, bold, outline thickness), so never animate the outline thickness.
+- Test that save and restore work, including an opened Mimic and old saves with no `room` line.
+
+## History (all done and pushed)
+
+1. Improved the SFML game:
+   - Windows exe, fullscreen with no black bars.
+   - Mage class, more monsters, 9 rooms.
+   - Attribute points, enemy intents, harder fights.
+2. Added 15 features: perks, relics, achievements, endless mode, elites, controller support, languages, the options menu, and weapon and ability animations.
+3. Fixed saves:
+   - Saves the exact spot in the room.
+   - Saves moved to APPDATA, because antivirus or Controlled Folder Access could block writing next to the exe.
+   - Shows an error toast if saving fails.
+4. Fixed a font memory leak (the animated title outline). Added frame pacing.
+5. Added all the painted art: heroes, walk cycles, monsters, props, icons, effects and battle backgrounds.
+6. Swapped in the new Mage and Paladin battle sheets that match their walk frames.
+7. Codex (another AI the user also uses) added: combat/AI rework, 6 more classes with unlocks, in-between frames, enemy motion poses, Infinite Escalation (PRs 3-6 on GitHub; 3 and 4 merged to main, 5 and 6 open). I merged `codex/escalation-heroes` into this branch, loaded action poses per class (about 10 MB less graphics memory), and rebuilt the Windows zip, which Codex had not rebuilt.
+
+## Ideas for next time (not started)
+
+- Full-size battle backgrounds (one wide image per area) to replace the blurry ones.
+- An Options toggle "Classic art". `g_art.enabled` already exists; it needs a settings field, a widget and translations.
+- Pictures for the exploration rooms (floor tiles, door, menu background), and hero portraits.
+- Monster attack or hurt frames (right now the code animates them).

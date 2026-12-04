@@ -94,7 +94,7 @@ struct Art {
         static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                      "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
                                                      "heart", "charm", "warpaint", "tooth", "scroll"};
-        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "passage"};
+        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage"};
         static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
         static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
         for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
@@ -132,11 +132,20 @@ struct Art {
         return true;
     }
 #endif
+    // Pictures only the class being played needs (its action poses, the
+    // in-between frames and the extra walk steps). The menu needs only the idle
+    // and walk pictures of every class, so the rest is loaded per run.
+    static bool classOnly(std::string_view name) {
+        if (name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) return true;
+        return name.rfind("hero_", 0) == 0 && name.substr(name.size() - 5) != "_idle";
+    }
+
     void loadHeroMotion(ClassType cls) {
 #ifdef DUNGEON_EMBED_ART
         const int id = static_cast<int>(cls);
         if (motionClass == id) return;
         if (motionClass >= 0) {
+            for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[motionClass][f] = ArtPic{};
             for (auto& pic : step[motionClass]) pic = ArtPic{};
             for (auto& pose : transition[motionClass])
                 for (auto& pic : pose) pic = ArtPic{};
@@ -145,11 +154,12 @@ struct Art {
         if (id >= PAINTED_HERO_COUNT) return;
         motionClass = id;
         const auto suffix = std::string(HERO_NAMES[id]) + "_";
-        const auto walkPrefix = "step_" + suffix;
-        const auto posePrefix = "pose_" + suffix;
+        const std::string prefixes[] = {"hero_" + suffix, "step_" + suffix, "pose_" + suffix};
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (name.rfind(walkPrefix, 0) == 0 || name.rfind(posePrefix, 0) == 0) loadPic(blob);
+            if (!classOnly(name)) continue;
+            for (const auto& prefix : prefixes)
+                if (name.rfind(prefix, 0) == 0) { loadPic(blob); break; }
         }
 #else
         (void)cls;
@@ -161,8 +171,7 @@ struct Art {
 #ifdef DUNGEON_EMBED_ART
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) continue;
-            count += loadPic(blob);
+            if (!classOnly(name)) count += loadPic(blob);
         }
 #endif
         loaded = count > 0;

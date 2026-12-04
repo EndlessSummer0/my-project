@@ -13,7 +13,8 @@ sf::FloatRect optionArrow(int i, int direction) {
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
 }
 const sf::FloatRect OPT_BACK(300.f, 420.f, 200.f, 38.f);
-const sf::FloatRect REC_BACK(300.f, 466.f, 200.f, 36.f);
+const sf::FloatRect REC_BACK(410.f, 466.f, 200.f, 36.f);
+const sf::FloatRect REC_PAGE(190.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
 sf::FloatRect charTabRect(int i) { return {60.f + i * 150.f, 58.f, 140.f, 28.f}; }
 sf::FloatRect charMinus(int i) { return {370.f, 140.f + i * 64.f, 34.f, 34.f}; }
@@ -21,6 +22,7 @@ sf::FloatRect charPlus(int i) { return {450.f, 140.f + i * 64.f, 34.f, 34.f}; }
 const sf::FloatRect CHAR_OK(440.f, 458.f, 180.f, 36.f);
 const sf::FloatRect CHAR_RESET(240.f, 458.f, 180.f, 36.f);
 const sf::FloatRect CHAR_CLOSE(580.f, 458.f, 160.f, 36.f);
+const sf::FloatRect CHAR_POTION(380.f, 458.f, 182.f, 36.f);
 sf::FloatRect equipRect(int s) { return {60.f, 100.f + s * 86.f, 300.f, 78.f}; }
 sf::FloatRect bagRect(int i) { return {380.f + (i % 2) * 190.f, 100.f + (i / 2) * 64.f, 182.f, 58.f}; }
 sf::FloatRect perkViewRect(int t, int c) { return {60.f + c * 345.f, 218.f + t * 80.f, 335.f, 60.f}; }
@@ -34,7 +36,7 @@ sf::FloatRect shopBag(int i) { return {420.f, 92.f + i * 44.f, 320.f, 40.f}; }
 const sf::FloatRect SHOP_LEAVE(580.f, 458.f, 160.f, 36.f);
 sf::FloatRect restCard(int i) { return {150.f + i * 260.f, 170.f, 240.f, 180.f}; }
 const sf::FloatRect REST_LEAVE(320.f, 372.f, 160.f, 34.f);
-sf::FloatRect altarCard(int i) { return {54.f + i * 234.f, 134.f, 224.f, 215.f}; }
+sf::FloatRect altarCard(int i) { return {54.f + i * 234.f, 104.f, 224.f, 272.f}; }
 sf::FloatRect altarChoiceRect(int i) { return {80.f + (i % 2) * 326.f, 108.f + (i / 2) * 64.f, 314.f, 57.f}; }
 const sf::FloatRect ALTAR_LEAVE(280.f, 393.f, 240.f, 36.f);
 const sf::FloatRect TREASURE_OPEN(300.f, 330.f, 200.f, 40.f);
@@ -58,6 +60,7 @@ void Game::layoutWidgets() {
             addWidget(OPT_BACK, W_OPT_BACK);
             break;
         case State::Records:
+            addWidget(REC_PAGE, W_REC_PAGE);
             addWidget(REC_BACK, W_REC_BACK);
             break;
         case State::Paused:
@@ -75,6 +78,7 @@ void Game::layoutWidgets() {
             } else if (charTab == 1) {
                 for (int s = 0; s < SLOT_COUNT; ++s) addWidget(equipRect(s), W_EQUIP + s);
                 for (int i = 0; i < static_cast<int>(hero.bag.size()); ++i) addWidget(bagRect(i), W_BAG + i);
+                addWidget(CHAR_POTION, W_CH_POTION);
                 addWidget(CHAR_CLOSE, W_CH_OK);
             } else {
                 for (int t = 0; t < PERK_TIERS; ++t)
@@ -100,7 +104,8 @@ void Game::layoutWidgets() {
             addWidget(REST_LEAVE, W_REST_LEAVE);
             break;
         case State::Altar:
-            for (int i = 0; i < ALTAR_OFFERS; ++i) if (altarOffers[i] >= 0) addWidget(altarCard(i), W_ALTAR + i);
+            for (int i = 0; i < ALTAR_OFFERS; ++i)
+                if (altarOffers[i].bargain >= 0) addWidget(altarCard(i), W_ALTAR + i);
             addWidget(ALTAR_LEAVE, W_ALTAR_LEAVE);
             break;
         case State::AltarChoice:
@@ -108,7 +113,9 @@ void Game::layoutWidgets() {
                 for (int i = 0; i < static_cast<int>(hero.bag.size()); ++i)
                     if (hero.bag[i].rarity == R_EPIC) addWidget(altarChoiceRect(i), W_ALCHOICE + i);
             } else {
-                for (int i = 0; i < 3; ++i) addWidget(altarChoiceRect(i), W_ALCHOICE + i);
+                for (int i = 0; i < SLOT_COUNT; ++i)
+                    if (altarChoice != AltarChoice::Prize || (hero.altarPrizeSlots & (1 << i)))
+                        addWidget(altarChoiceRect(i), W_ALCHOICE + i);
             }
             if (altarChoice != AltarChoice::Prize) addWidget(ALTAR_LEAVE, W_ALCHOICE_BACK);
             break;
@@ -211,20 +218,34 @@ bool Game::classUnlocked(int cls) const {
            profile.bestStoryWin >= classUnlockDifficulty(cls);
 }
 
+// In the Daily challenge only today's hero can be picked, even a locked one.
+bool Game::classPlayable(int cls) const {
+    return daily() ? cls == dailyClass(today()) : classUnlocked(cls);
+}
+
 const char* classUnlockHint(int cls) {
     if (cls >= HARD_CLASS_END) return T("Win Story on Infinite Escalation");
     return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
 }
 
 void Game::startFromMenu(int cls) {
-    if (!classUnlocked(cls)) {
-        focusId = W_CLASS + cls;
+    if (!classPlayable(cls)) {
+        focusId = W_CLASS + (daily() ? dailyClass(today()) : cls);
         audio.play(Sfx::Error);
         return;
     }
     profile.difficulty = difficulty;
     profile.mode = mode;
     profile.relic = relic;
+    profile.curse = curse;
+    if (daily()) {                          // fixed rules so everyone plays the same run
+        dailyDay = today();
+        if (profile.dailyDay != dailyDay) { profile.dailyDay = dailyDay; profile.dailyBest = 0; profile.dailyTries = 0; }
+        ++profile.dailyTries;
+        difficulty = 1;
+        relic = 0;
+        curse = 0;
+    }
     saveProfile();
     newRun(static_cast<ClassType>(cls));
 }
@@ -238,6 +259,11 @@ void Game::returnToMenu() {
     toasts.clear();
     if (keep) saveRun();                     // keep the exact spot
     battleMob = -1;
+    relic = profile.relic;
+    if (daily()) {                          // the Daily used fixed rules; bring back the player's own picks
+        difficulty = profile.difficulty;
+        curse = std::clamp(profile.curse, 0, profile.curseUnlocked);
+    }
     audio.playTrack(Track::Menu);
 }
 
@@ -259,7 +285,7 @@ void Game::adjust(int id, int d) {
 }
 
 void Game::activate(int id) {
-    if (id >= W_ALTAR && id < W_ALTAR_LEAVE) { acceptAltarBargain(altarOffers[id - W_ALTAR]); return; }
+    if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
     if (id >= W_ALCHOICE && id < W_ALCHOICE + BAG_SIZE) { chooseAltarOption(id - W_ALCHOICE); return; }
     if (id >= W_CLASS && id < W_CLASS + CLASS_COUNT) { startFromMenu(id - W_CLASS); return; }
     if (id >= W_MINUS && id < W_MINUS + ATTR_COUNT) { addPoint(id - W_MINUS, -1); return; }
@@ -281,9 +307,14 @@ void Game::activate(int id) {
     if (id >= W_ITEM && id < W_ITEM + CONS_COUNT) { battleAction(id - W_ITEM + 1); return; }
     if (id >= W_OPT_LANG && id <= W_OPT_DISPLAY) { adjust(id, 1); return; }
     switch (id) {
-        case W_DIFF:    difficulty = (difficulty + 1) % DIFFICULTY_COUNT; audio.play(Sfx::Click); break;
-        case W_MODE:    mode = 1 - mode; audio.play(Sfx::Click); break;
+        case W_DIFF:    // Hard steps through each unlocked curse level before moving on
+            if (daily()) { audio.play(Sfx::Error); break; }
+            if (difficulty == CURSE_DIFFICULTY && curse < profile.curseUnlocked) ++curse;
+            else { if (difficulty == CURSE_DIFFICULTY) curse = 0; difficulty = (difficulty + 1) % DIFFICULTY_COUNT; }
+            audio.play(Sfx::Click); break;
+        case W_MODE:    mode = (mode + 1) % MODE_COUNT; audio.play(Sfx::Click); break;
         case W_RELIC:
+            if (daily()) { audio.play(Sfx::Error); break; }
             for (int k = 1; k <= RELIC_COUNT; ++k) {
                 const int r = (relic + k) % RELIC_COUNT;
                 if (RELICS[r].ach < 0 || (profile.ach & (1u << RELICS[r].ach))) { relic = r; break; }
@@ -298,13 +329,15 @@ void Game::activate(int id) {
         case W_RECORDS:   state = State::Records; focusId = -1; audio.play(Sfx::Click); break;
         case W_QUIT:      window.close(); break;
         case W_OPT_BACK:  state = optionsFrom; focusId = -1; audio.play(Sfx::Click); break;
-        case W_REC_BACK:  state = State::Menu; focusId = -1; audio.play(Sfx::Click); break;
+        case W_REC_BACK:  state = State::Menu; recPage = 0; focusId = -1; audio.play(Sfx::Click); break;
+        case W_REC_PAGE:  recPage = 1 - recPage; audio.play(Sfx::Click); break;
         case W_P_RESUME:  state = pausedFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_P_OPTIONS: openOptions(State::Paused); break;
         case W_P_MENU:    audio.play(Sfx::Click); returnToMenu(); break;
         case W_P_EXIT:    saveRun(); window.close(); break;
         case W_CH_OK:     closeCharacter(true); break;
         case W_CH_RESET:  for (int& q : pending) q = 0; audio.play(Sfx::Click); break;
+        case W_CH_POTION: usePotionExploring(); break;
         case W_SHOP_LEAVE: state = State::Exploring; audio.play(Sfx::Click); break;
         case W_REST:      restChoice(false); break;
         case W_TRAIN:     restChoice(true); break;
@@ -392,6 +425,7 @@ void Game::onKey(sf::Keyboard::Key k) {
             else if (charTab == 0 && k == K::BackSpace) activate(W_CH_RESET);
             else if (charTab == 1 && (k == K::Delete || k == K::X) && focusId >= W_BAG && focusId < W_BAG + BAG_SIZE)
                 discardBag(focusId - W_BAG);
+            else if (k == K::H) usePotionExploring();
             else if (k == K::C || k == K::I) closeCharacter(true);
             break;
         case State::PerkChoice:
@@ -401,7 +435,7 @@ void Game::onKey(sf::Keyboard::Key k) {
             if (digit >= 1 && digit <= static_cast<int>(options.size())) chooseNode(digit - 1);
             break;
         case State::Altar:
-            if (digit >= 1 && digit <= ALTAR_OFFERS) acceptAltarBargain(altarOffers[digit - 1]);
+            if (digit >= 1 && digit <= ALTAR_OFFERS) acceptAltarBargain(altarOffers[digit - 1].bargain);
             break;
         case State::AltarChoice:
             if (digit >= 1) chooseAltarOption(digit - 1);
@@ -832,7 +866,8 @@ void Game::renderLights(bool battle) {
         for (const Mob& m : mobs) {
             if (!m.alive()) continue;
             const Enemy& e = m.leader();
-            if (e.elite >= 0) addLight(lightTex, m.pos, 70.f, sf::Color(130, 100, 30));
+            if (e.cursed) addLight(lightTex, m.pos, 80.f, sf::Color(120, 50, 170));
+            else if (e.elite >= 0) addLight(lightTex, m.pos, 70.f, sf::Color(130, 100, 30));
             switch (e.kind) {
                 case EnemyKind::Queen:  addLight(lightTex, m.pos, 130.f, sf::Color(120, 40, 160)); break;
                 case EnemyKind::Dragon: addLight(lightTex, m.pos, 140.f, sf::Color(140, 60, 20)); break;
@@ -943,7 +978,8 @@ void Game::drawWorld() {
             drawShadow(m.pos + sf::Vector2f(0, 15.f * scale), 13.f * scale, 4.5f * scale);
             if (lead.elite >= 0) {
                 const float p = 0.5f + 0.5f * std::sin(time * 5.f);
-                window.draw(circ(20.f * scale + p * 3.f, sf::Color(255, 200, 60, u8(40 + 40 * p)), m.pos), sf::BlendAdd);
+                const sf::Color glow = lead.cursed ? sf::Color(180, 80, 255) : sf::Color(255, 200, 60);
+                window.draw(circ(20.f * scale + p * 3.f, alpha(glow, (40 + 40 * p) / 255.f), m.pos), sf::BlendAdd);
             }
             RS rs;
             rs.transform.translate(m.pos).scale(m.facing * scale, scale);
@@ -1113,7 +1149,8 @@ void Game::drawBattleStage() {
         rs.transform.translate(ep + sf::Vector2f(0.f, deathF * 10.f * s / 3.f)).rotate(deathF * 25.f).scale(-s * (1.f + deathF * 0.15f), s * (1.f - deathF * 0.35f));
         if (e.elite >= 0 && deathF <= 0.f) {
             const float p = 0.5f + 0.5f * std::sin(time * 5.f);
-            window.draw(circ(24.f + p * 2.f, sf::Color(255, 200, 60, u8(35 + 35 * p)), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+            const sf::Color glow = e.cursed ? sf::Color(180, 80, 255) : sf::Color(255, 200, 60);
+            window.draw(circ(24.f + p * 2.f, alpha(glow, (35 + 35 * p) / 255.f), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
         }
         if (e.shieldTurns > 0)
             window.draw(circ(26.f, sf::Color(230, 225, 200, 40), {0.f, 0.f}, sf::Color(230, 225, 200, 150), 1.f), rs);
@@ -1257,6 +1294,7 @@ void Game::drawFoePlate(const Enemy& e) {
     }
     float ix = plate.left + 12.f;
     const float iy = plate.top + 64.f;
+    if (e.cursed) drawStatusIcon(ix, iy, T("CURSED"), 0, sf::Color(200, 130, 255));
     if (e.elite >= 0) drawStatusIcon(ix, iy, T(ELITE_NAMES[e.elite]), 0, sf::Color(255, 210, 90));
     if (e.graveMarked) drawStatusIcon(ix, iy, T("MARKED"), 0, sf::Color(175, 150, 205));
     if (e.lastStand) drawStatusIcon(ix, iy, T("LAST STAND"), 0, sf::Color(235, 125, 115));
@@ -1412,7 +1450,7 @@ void Game::drawHUD() {
         drawTextRight(window, text, 785.f, altarStatusY, 13, color);
         altarStatusY -= 18.f;
     };
-    if (hero.bloodOath) altarStatus(F("Blood Oath: -{0}% max HP", BLOOD_OATH_HP_PERCENT), sf::Color(235, 169, 228));
+    if (hero.bloodOath) altarStatus(F("Blood Oath: -{0}% max HP", bloodOathPercent(hero.bloodOathRarity)), sf::Color(235, 169, 228));
     if (hero.altarTrial != AltarTrial::None) {
         for (int id = 0; id < ALTAR_BARGAINS; ++id) {
             if (bargainTrial(id) != hero.altarTrial) continue;
@@ -1421,7 +1459,7 @@ void Game::drawHUD() {
         }
     }
     if (hero.altarReward.valid())
-        altarStatus(T("Legendary reward waiting: free a bag slot"), sf::Color(255, 205, 108));
+        altarStatus(T("Reward waiting: free a bag slot"), sf::Color(255, 205, 108));
 
     const bool battle = state == State::Battle || (state == State::Paused && pausedFrom == State::Battle) ||
                         ((state == State::Options) && optionsFrom == State::Paused && pausedFrom == State::Battle);
@@ -1450,8 +1488,11 @@ void Game::drawHUD() {
         drawLog(y0 + 6.f);
         drawBattleButtons(y0);
     } else {
-        drawText(window, F("Depth {0}: {1}", depth, T(themeDef().name)), 20, y0 + 8.f, 17, sf::Color(230, 190, 90));
-        drawTextRight(window, F("{0} gold", hero.gold), 390.f, y0 + 10.f, 14, sf::Color(255, 215, 80));
+        // Long area names (Spanish, French) shrink so they never run into the gold.
+        const std::string goldText = F("{0} gold", hero.gold);
+        const float areaW = 390.f - 20.f - textWidth(goldText, 14) - 12.f;
+        drawTextFit(window, F("Depth {0}: {1}", depth, T(themeDef().name)), 20, y0 + 8.f, 17, areaW, sf::Color(230, 190, 90));
+        drawTextRight(window, goldText, 390.f, y0 + 10.f, 14, sf::Color(255, 215, 80));
         drawHeroStats(y0 + 32.f);
         std::string line = F("Potions {0} (H)   Ethers {1}   Bombs {2}", hero.cons[C_POTION], hero.cons[C_ETHER], hero.cons[C_BOMB]);
         drawTextFit(window, line, 20, y0 + 94.f, 13, 370.f, sf::Color(220, 220, 220));
@@ -1523,6 +1564,13 @@ static void drawCard(sf::RenderTarget& t, sf::FloatRect r, bool focus, bool enab
     t.draw(box);
 }
 
+// "Hard" or "Hard, Curse 3".
+static std::string diffLabel(int d, int curse) {
+    std::string s = T(DIFFICULTIES[d].name);
+    if (d == CURSE_DIFFICULTY && curse > 0) s += ", " + F("Curse {0}", curse);
+    return s;
+}
+
 void Game::drawMenu() {
     drawBackdrop();
     drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 22.f, 38, sf::Color(235, 190, 90));
@@ -1532,7 +1580,7 @@ void Game::drawMenu() {
         const ClassStats& c = CLASSES[i];
         const sf::FloatRect r = menuCard(i);
         const bool foc = focused(W_CLASS + i);
-        const bool unlocked = classUnlocked(i);
+        const bool unlocked = classPlayable(i);
         drawCard(window, r, foc, unlocked);
         RS rs;
         const float scale = g_art.heroPic(static_cast<ClassType>(i), HF_IDLE) ? 0.95f : 0.9f;
@@ -1544,6 +1592,10 @@ void Game::drawMenu() {
         const auto title = (i < 9 ? std::to_string(i + 1) + ") " : std::string()) + T(c.name) + (won ? " *" : "");
         drawTextFit(window, title, r.left + 66.f, r.top + 3.f, 16, r.width - 75.f,
                     unlocked ? c.color : sf::Color(165, 160, 158));
+        if (!unlocked && daily()) {
+            drawTextFit(window, T("Not today's hero"), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f, sf::Color(165, 160, 158));
+            continue;
+        }
         if (!unlocked) {
             drawTextFit(window, classUnlockHint(i), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f,
                         sf::Color(194, 175, 145));
@@ -1557,8 +1609,8 @@ void Game::drawMenu() {
         drawTextFit(window, attrs, r.left + 66.f, r.top + 33.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
     }
 
-    const std::string sel[3] = {F("Difficulty: {0}", T(diff().name)), F("Mode: {0}", T(MODE_NAMES[mode])),
-                                F("Relic: {0}", T(RELICS[relic].name))};
+    const std::string sel[3] = {F("Difficulty: {0}", daily() ? diffLabel(1, 0) : diffLabel(difficulty, cursed(1) ? curse : 0)),
+                                F("Mode: {0}", T(MODE_NAMES[mode])), F("Relic: {0}", T(RELICS[daily() ? 0 : relic].name))};
     for (int i = 0; i < 3; ++i) drawButton(window, MENU_SEL[i], sel[i], focused(W_DIFF + i), true, "", 13);
     if (const ArtPic* ic = g_art.iconPic(relicIcon(relic)))
         drawIcon(window, *ic, {MENU_SEL[2].left + 14.f, MENU_SEL[2].top + MENU_SEL[2].height / 2.f}, std::min(22.f, MENU_SEL[2].height - 4.f));
@@ -1569,15 +1621,34 @@ void Game::drawMenu() {
 
     // description of whatever is focused
     std::string tip = T("Explore the dungeon, choose your path, and defeat the Demon Queen.");
-    if (focusId == W_DIFF) tip = T("Changes enemy strength, starting potions and the score multiplier.");
+    if (focusId == W_DIFF) {
+        tip = T("Changes enemy strength, starting potions and the score multiplier.");
+        if (cursed(1))
+            tip = F("Curse {0}: {1}, plus every lower curse. Score +{2}%.", curse, T(CURSE_DESCS[curse]),
+                    static_cast<int>(std::lround(curse * CURSE_SCORE_STEP * 100.f)));
+        else if (difficulty == CURSE_DIFFICULTY && profile.curseUnlocked > 0)
+            tip += std::string("  ") + T("Click again for Curse levels.");
+        else if (difficulty == CURSE_DIFFICULTY)
+            tip += std::string("  ") + T("Win Story on Hard to unlock Curse levels.");
+    }
     if (focusId == W_MODE) tip = mode == 0 ? T("Story: 12 depths, the Red Dragon and the Demon Queen.")
                                            : T("Endless: how deep can you go? Bosses every 6 depths.");
+    if (daily()) {
+        if (focusId == W_MODE || focusId < 0) {
+            tip = F("Daily challenge: everyone gets the same dungeon and hero today ({0}). Compare scores with friends!",
+                    T(CLASSES[dailyClass(today())].name));
+            if (profile.dailyDay == today() && profile.dailyTries > 0)
+                tip += "  " + F("Today's best: {0} (tries: {1})", profile.dailyBest, profile.dailyTries);
+        }
+        if (focusId == W_DIFF || focusId == W_RELIC) tip = T("The Daily challenge always uses Normal and no relic.");
+    }
     if (focusId == W_RELIC) tip = std::string(T(RELICS[relic].desc)) + "  -  " + T("Unlock more relics with achievements.");
     if (focusId == W_CONTINUE) tip = save ? T("Continue your saved run.") : T("No saved run.");
     if (focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT) {
         const int cls = focusId - W_CLASS;
         const ClassStats& c = CLASSES[cls];
-        if (!classUnlocked(cls)) tip = classUnlockHint(cls);
+        if (daily() && !classPlayable(cls)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
+        else if (!classPlayable(cls)) tip = classUnlockHint(cls);
         else tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " +
               T(c.skills[1].desc) + ".";
     }
@@ -1631,9 +1702,53 @@ void Game::drawOptions() {
     if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 464.f, 12, sf::Color(255, 150, 120), true);
 }
 
+// Bestiary: every monster kind with its picture, kills, weak spots and a note.
+// Monsters never defeated stay hidden.
+void Game::drawBestiary() {
+    int known = 0;
+    for (int k : profile.bestiary) if (k > 0) ++known;
+    drawTitle(T("BESTIARY"), 22.f, 28, sf::Color(235, 190, 90));
+    drawText(window, F("Monsters discovered: {0} / {1}", known, ENEMY_KINDS), WIN_W / 2.f, 58.f, 13, sf::Color(200, 190, 170), true);
+    const auto elems = [](int mask) {
+        std::string out;
+        for (int e = 0; e < ELEM_COUNT; ++e)
+            if (mask & bit(static_cast<Elem>(e))) out += (out.empty() ? "" : ", ") + std::string(T(ELEM_NAMES[e]));
+        return out.empty() ? std::string("-") : out;
+    };
+    for (int i = 0; i < ENEMY_KINDS; ++i) {
+        const EnemyStats& st = ENEMIES[i];
+        const int kills = profile.bestiary[i];
+        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + (i / 3) * 95.f, 234.f, 89.f);
+        drawCard(window, r, false, kills > 0, kills > 0 ? st.deathColor : sf::Color(80, 70, 60));
+        if (kills == 0) {
+            drawText(window, "?", r.left + 38.f, r.top + 22.f, 34, sf::Color(110, 100, 90), true);
+            drawText(window, "???", r.left + 78.f, r.top + 8.f, 15, sf::Color(140, 130, 120));
+            drawWrapped(window, T("Defeat this monster to learn about it."), r.left + 78.f, r.top + 32.f, 10, r.width - 88.f, 12.f,
+                        sf::Color(120, 115, 108), 3);
+            continue;
+        }
+        RS rs;
+        const float sc = st.boss ? 0.95f : 1.25f;
+        rs.transform.translate(r.left + 38.f, r.top + 42.f - (st.boss ? 4.f : 0.f)).scale(sc, sc);
+        drawEnemySprite(window, rs, static_cast<EnemyKind>(i), time + i * 0.7f);
+        drawTextFit(window, F("Defeated: {0}", kills), r.left + 38.f, r.top + 70.f, 10, 70.f, sf::Color(230, 220, 200), true);
+        const float tx = r.left + 80.f, tw = r.width - 88.f;
+        drawTextFit(window, T(st.name), tx, r.top + 4.f, 14, tw, st.deathColor);
+        drawTextFit(window, F("Weak: {0}", elems(st.weak)), tx, r.top + 23.f, 10, tw, sf::Color(140, 220, 150));
+        drawTextFit(window, F("Resists: {0}", elems(st.resist)), tx, r.top + 36.f, 10, tw, sf::Color(230, 150, 130));
+        drawWrapped(window, T(BESTIARY_NOTES[i]), tx, r.top + 51.f, 10, tw, 11.5f, sf::Color(185, 175, 160), 3);
+    }
+}
+
 void Game::drawRecords() {
     drawBackdrop();
     drawPanel(window, {30.f, 14.f, 740.f, 498.f});
+    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : T("Records"), focused(W_REC_PAGE));
+    if (recPage == 1) {
+        drawBestiary();
+        drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
+        return;
+    }
     drawTitle(T("RECORDS"), 22.f, 28, sf::Color(235, 190, 90));
     // achievements, two columns
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
@@ -1657,11 +1772,14 @@ void Game::drawRecords() {
         drawText(window, std::to_string(i + 1) + ".", 420.f, y, 15, sf::Color(200, 190, 170));
         drawText(window, std::to_string(s.score), 446.f, y, 15, s.won ? sf::Color(255, 215, 90) : sf::Color::White);
         const std::string line = std::string(T(CLASSES[s.cls].name)) + "  " + F("Lv {0}", s.level) + "  " +
-                                 F("Depth {0}", s.depth) + "  " + T(DIFFICULTIES[s.diff].name) + "  " + T(MODE_NAMES[s.mode]) +
+                                 F("Depth {0}", s.depth) + "  " + diffLabel(s.diff, s.curse) + "  " + T(MODE_NAMES[s.mode]) +
                                  (s.won ? std::string("  ") + T("WON") : "");
         drawTextFit(window, line, 446.f, y + 18.f, 11, 300.f, sf::Color(170, 165, 155));
     }
     drawText(window, F("Elite monsters defeated: {0}", profile.eliteKills), 420.f, 420.f, 12, sf::Color(170, 165, 155));
+    if (profile.curseUnlocked > 0)
+        drawText(window, F("Highest curse unlocked: {0} / {1}", profile.curseUnlocked, MAX_CURSE), 420.f, 438.f, 12,
+                 sf::Color(200, 140, 255));
     drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
 }
 
@@ -1815,6 +1933,11 @@ void Game::drawCharacter() {
             drawText(window, F("Potions {0}   Ethers {1}   Bombs {2}", hero.cons[C_POTION], hero.cons[C_ETHER], hero.cons[C_BOMB]),
                      60.f, 420.f, 12, sf::Color(220, 215, 205));
         }
+        // drink a potion without leaving the screen; HP is shown on the button's left
+        const bool canDrink = hero.cons[C_POTION] > 0 && hero.hp < hero.maxHp;
+        drawButton(window, CHAR_POTION, F("Drink Potion ({0})", hero.cons[C_POTION]), focused(W_CH_POTION), canDrink, "", 14);
+        drawTextRight(window, F("HP {0}/{1}", hero.hp, hero.maxHp), CHAR_POTION.left - 10.f, CHAR_POTION.top + 9.f, 15,
+                      hero.hp < hero.maxHp ? sf::Color(255, 140, 120) : sf::Color(120, 255, 140));
         drawButton(window, CHAR_CLOSE, T("Close"), focused(W_CH_OK), true, "", 14);
         if (focusId >= W_BAG && focusId < W_BAG + static_cast<int>(hero.bag.size())) {
             const Item& it = hero.bag[focusId - W_BAG];
@@ -1889,6 +2012,14 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
     rs.transform.translate(c).scale(s, s);
     const sf::Color glow = lit ? sf::Color(255, 210, 120, 60) : sf::Color(255, 210, 120, 20);
     window.draw(circ(22.f, glow, {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+    if (t == NodeType::Cursed) {
+        // the elite icon, bathed in purple curse light
+        window.draw(circ(26.f, sf::Color(170, 70, 255, lit ? 90 : 40), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+        if (const ArtPic* p = g_art.nodePic(NodeType::Elite)) {
+            drawIcon(window, *p, c, 46.f * s, lit ? sf::Color(225, 160, 255) : sf::Color(175, 130, 205));
+            return;
+        }
+    }
     if (const ArtPic* p = g_art.nodePic(t)) {
         drawIcon(window, *p, c, 46.f * s, lit ? sf::Color::White : sf::Color(200, 195, 190));
         return;
@@ -1900,7 +2031,8 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
             window.draw(seg({-14.f, 6.f}, {-6.f, 14.f}, 3.f, sf::Color(150, 100, 50)), rs);
             window.draw(seg({14.f, 6.f}, {6.f, 14.f}, 3.f, sf::Color(150, 100, 50)), rs);
             break;
-        case NodeType::Elite: {
+        case NodeType::Elite:
+        case NodeType::Cursed: {
             RS r2 = rs;
             r2.transform.scale(0.8f, 0.8f);
             drawEnemySprite(window, r2, EnemyKind::Skeleton, time, false);
@@ -1966,8 +2098,10 @@ void Game::drawMap() {
         const NodeType original = options[i].type;
         const NodeType t = hero.passage && (original == NodeType::Fight || original == NodeType::Elite)
                            ? NodeType::Passage : original;
-        drawCard(window, r, foc, true, t == NodeType::Boss ? sf::Color(200, 70, 60) : t == NodeType::Elite ? sf::Color(220, 170, 60)
-                                                                                                          : sf::Color(150, 115, 65));
+        drawCard(window, r, foc, true, t == NodeType::Boss     ? sf::Color(200, 70, 60)
+                                       : t == NodeType::Elite  ? sf::Color(220, 170, 60)
+                                       : t == NodeType::Cursed ? sf::Color(175, 90, 235)
+                                                               : sf::Color(150, 115, 65));
         drawNodeIcon(t, {r.left + r.width / 2.f, r.top + 48.f}, foc ? 1.25f + 0.05f * std::sin(time * 6.f) : 1.1f, foc);
         const bool dragonTrial = t == NodeType::Boss && hero.altarTrial == AltarTrial::Dragons &&
                                  bossAtDepth(depth + 1) == EnemyKind::Dragon;
@@ -2008,24 +2142,21 @@ void Game::drawShop() {
         const sf::FloatRect r = shopGood(i);
         const bool foc = focused(W_BUY + i);
         std::string name, desc;
-        int price = 0;
+        const int price = shopPrice(i);
         sf::Color nc(240, 230, 210);
         bool sold = false;
         if (i < CONS_COUNT) {
             name = T(CONS_NAMES[i]);
-            price = CONS_PRICES[i];
             desc = i == C_POTION ? F("Heals {0} HP", potionHeal()) : i == C_ETHER ? F("Restores 30 {0}", T(resName()))
                                                                                   : F("{0} fire damage to all foes", 22 + depth * 4);
             desc += "  " + F("(you have {0})", hero.cons[i]);
         } else if (i == 3) {
             name = T("Scroll of Forgetting");
-            price = RESPEC_PRICE;
             desc = T("Get back every attribute point you spent");
             sold = shopBought[3];
         } else {
             const Item& it = shopItems[i - 4];
             name = T(itemName(it));
-            price = shopItemPrice(it);
             desc = itemStats(it);
             nc = RARITY_COLORS[it.rarity];
             sold = shopBought[i];
@@ -2069,7 +2200,7 @@ void Game::drawRest() {
     drawTitle(T("CAMPFIRE"), 90.f, 32, sf::Color(255, 190, 100));
     drawText(window, T("The fire is warm. You can only do one thing here."), WIN_W / 2.f, 136.f, 15, sf::Color(210, 200, 185), true);
     const std::string titles[2] = {T("Rest"), T("Train")};
-    const std::string descs[2] = {F("Heal {0} HP (40%)", hero.maxHp * 2 / 5), T("Gain 2 attribute points")};
+    const std::string descs[2] = {F("Heal {0} HP ({1}%)", restHeal(), cursed(CU_REST) ? 30 : 40), T("Gain 2 attribute points")};
     for (int i = 0; i < 2; ++i) {
         const sf::FloatRect r = restCard(i);
         const bool foc = focused(W_REST + i);
@@ -2089,15 +2220,15 @@ void Game::drawAltarMenu() {
     drawExploration();
     drawHUD();
     dimScreen(175);
-    drawTitle(T("CURSED ALTAR"), 26.f, 35, sf::Color(222, 153, 243));
-    drawText(window, T("Choose one bargain or leave."), WIN_W / 2.f, 77.f, 15, sf::Color(228, 213, 226), true);
+    drawTitle(T("CURSED ALTAR"), 21.f, 32, sf::Color(222, 153, 243));
+    drawText(window, T("Choose one bargain or leave."), WIN_W / 2.f, 69.f, 14, sf::Color(228, 213, 226), true);
 
     const std::string costs[ALTAR_BARGAINS] = {
-        F("Lose {0} max HP ({1}%).", bloodOathHpCost(hero.maxHp), BLOOD_OATH_HP_PERCENT),
+        F("Lose {0} max HP ({1}%).", bloodOathHpCost(hero.maxHp, altarRarity(BLOOD_OATH)), bloodOathPercent(altarRarity(BLOOD_OATH))),
         F("Pay {0} current HP.", altarTradeHp()),
         T("Give up 1 Potion."),
         T("Fight 3 Red Dragons at the next Dragon encounter."),
-        F("Next enemy squad: +{0}% HP, Attack, Defense and Magic Res.", ALTAR_TRIAL_BOOST),
+        F("Next enemy squad: +{0}% HP, Attack, Defense and Magic Res.", altarTrialBoost(altarRarity(TRIAL_OF_MIGHT))),
         F("Pay {0} gold.", altarVotiveGold()),
         T("The next Demon Queen brings a Shaman and Golem."),
         T("Items are forbidden for your next two victories."),
@@ -2111,13 +2242,18 @@ void Game::drawAltarMenu() {
         T("Finish the next fight with at least half your HP."),
         T("Skip a battle door and give up its XP, loot and gold."),
         T("Give up your relic's ongoing stat bonus.")};
+    const int oathWeapon = bloodOathWeapon(altarRarity(BLOOD_OATH));
+    const int ringRarity = votiveRing(altarRarity(SILVER_VOTIVE));
     const std::string rewards[ALTAR_BARGAINS] = {
-        T("Next boss: restore max HP and gain an Epic weapon."),
+        T(oathWeapon == R_RARE ? "Defeat the next boss to restore max HP and gain a Rare weapon."
+          : oathWeapon == R_LEGEND ? "Defeat the next boss to restore max HP and gain a Legendary weapon."
+          : "Defeat the next boss to restore max HP and gain an Epic weapon."),
         F("Receive {0} gold immediately.", altarTradeGold()),
-        F("Gain {0} attribute points immediately.", ASHEN_TITHE_POINTS),
+        F("Gain {0} attribute points immediately.", ashenPoints(altarRarity(ASHEN_TITHE))),
         T("Defeat all 3 for guaranteed Legendary gear."),
-        F("Win the fight for {0} attribute points.", ALTAR_TRIAL_POINTS),
-        T("Receive an Epic ring immediately."),
+        F("Win the fight for {0} attribute points.", altarTrialPoints(altarRarity(TRIAL_OF_MIGHT))),
+        T(ringRarity == R_RARE ? "Receive a Rare ring immediately."
+          : ringRarity == R_LEGEND ? "Receive a Legendary ring immediately." : "Receive an Epic ring immediately."),
         T("Defeat the court to unlock the Court Sigil relic for future runs."),
         T("Earn Epic armor after the second victory."),
         T("Earn 3 attribute points after victory."),
@@ -2126,26 +2262,28 @@ void Game::drawAltarMenu() {
         T("Win and choose one of three Epic items."),
         T("Reveal the next two depths on your map."),
         T("Earn 4 attribute points after the second victory."),
-        T("Win for an Epic weapon or armor."),
+        T("Win and choose an Epic weapon or armor."),
         T("Earn an Epic ring if you meet the condition."),
         T("Reach the next depth safely without adding enemy kills."),
         T("Choose one of three blessings for your next boss.")};
 
     for (int slot = 0; slot < ALTAR_OFFERS; ++slot) {
-        const int i = altarOffers[slot];
+        const int i = altarOffers[slot].bargain;
         if (i < 0 || i >= ALTAR_BARGAINS) continue;
         const sf::FloatRect r = altarCard(slot);
         const char* locked = altarBargainBlock(i);
-        const int rarity = static_cast<int>(ALTAR_DEFS[i].rarity);
+        const int rarity = altarOffers[slot].rarity;
         const auto color = RARITY_COLORS[rarity];
         drawCard(window, r, focused(W_ALTAR + slot), !locked, color);
         drawTextFit(window, std::to_string(slot + 1) + ") " + T(ALTAR_DEFS[i].name), r.left + 11.f, r.top + 12.f,
                     16, r.width - 22.f, sf::Color(231, 182, 241));
         drawText(window, T(ALTAR_RARITY_NAMES[rarity]), r.left + 11.f, r.top + 37.f, 12, color);
-        drawWrapped(window, costs[i], r.left + 11.f, r.top + 65.f, 13, r.width - 22.f, 15.f, sf::Color(245, 163, 160), 4);
-        drawWrapped(window, rewards[i], r.left + 11.f, r.top + 130.f, 13, r.width - 22.f, 15.f, sf::Color(229, 221, 204), 3);
+        drawText(window, T("Cost"), r.left + 11.f, r.top + 59.f, 11, sf::Color(245, 163, 160));
+        drawWrapped(window, costs[i], r.left + 11.f, r.top + 77.f, 13, r.width - 22.f, 15.f, sf::Color(245, 210, 204), 4);
+        drawText(window, T("Reward"), r.left + 11.f, r.top + 144.f, 11, sf::Color(241, 197, 122));
+        drawWrapped(window, rewards[i], r.left + 11.f, r.top + 162.f, 13, r.width - 22.f, 15.f, sf::Color(229, 221, 204), 4);
         if (locked)
-            drawWrapped(window, T(locked), r.left + 11.f, r.top + 182.f, 10, r.width - 22.f, 13.f,
+            drawWrapped(window, T(locked), r.left + 11.f, r.top + 232.f, 11, r.width - 22.f, 13.f,
                         sf::Color(205, 180, 204), 2);
     }
     drawButton(window, ALTAR_LEAVE, T("Leave without a bargain"), focused(W_ALTAR_LEAVE), true, "", 14);
@@ -2173,7 +2311,8 @@ void Game::drawAltarChoice() {
             if (hero.bag[i].rarity == R_EPIC)
                 drawItemCard(hero.bag[i], r, focus, &hero.equip[hero.bag[i].slot]);
         } else if (choosingPrize) {
-            drawItemCard(altarPrizes[i], r, focus, &hero.equip[altarPrizes[i].slot]);
+            if (hero.altarPrizeSlots & (1 << i))
+                drawItemCard(altarPrizes[i], r, focus, &hero.equip[altarPrizes[i].slot]);
         } else {
             drawButton(window, r, T(blessing ? blessings[i] : slots[i]), focus, true, "", 13);
         }
@@ -2213,6 +2352,26 @@ void Game::drawPause() {
     drawText(window, T("Controller: A confirm, B back, Y character"), WIN_W / 2.f, 408.f, 11, sf::Color(170, 165, 160), true);
 }
 
+// Big numbers with thousands separators: 12,345 in English, 12.345 in the other languages.
+static std::string groupDigits(long long v) {
+    std::string d = std::to_string(v < 0 ? -v : v), out;
+    const char sep = g_lang == 0 ? ',' : '.';
+    for (std::size_t i = 0; i < d.size(); ++i) {
+        if (i > 0 && (d.size() - i) % 3 == 0) out += sep;
+        out += d[i];
+    }
+    return v < 0 ? "-" + out : out;
+}
+
+static std::string playTime(float seconds) {
+    const long long s = static_cast<long long>(seconds);
+    char buf[32];
+    if (s >= 3600) std::snprintf(buf, sizeof buf, "%lldh %02lldm", s / 3600, s / 60 % 60);
+    else std::snprintf(buf, sizeof buf, "%lldm %02llds", s / 60, s % 60);
+    return buf;
+}
+
+// End of a run: the hero on the left, a summary of the whole run on the right.
 void Game::drawEnd() {
     drawBackdrop();
     const bool won = state == State::Victory;
@@ -2220,24 +2379,75 @@ void Game::drawEnd() {
         burst({randFloat(100.f, 700.f), randFloat(80.f, 260.f)}, 30, sf::Color(255, randInt(150, 230), randInt(40, 120)), 40.f, 200.f,
               1.5f, 3.f, 1.2f, 80.f, true);
     drawParticles(particles, true);
-    drawTitle(won ? T("VICTORY!") : T("GAME OVER"), 90.f, 56, won ? sf::Color(255, 210, 90) : sf::Color(230, 70, 60));
-    drawTextFit(window, endText, WIN_W / 2.f, 180.f, 17, 740.f, sf::Color::White, true);
+    drawTitle(won ? T("VICTORY!") : T("GAME OVER"), 46.f, 48, won ? sf::Color(255, 210, 90) : sf::Color(230, 70, 60));
+    drawTextFit(window, endText, WIN_W / 2.f, 106.f, 16, 740.f, sf::Color::White, true);
+
+    // the hero
     RS rs;
-    rs.transform.translate(WIN_W / 2.f, 270.f).scale(2.f, 2.f);
+    rs.transform.translate(150.f, 250.f).scale(2.f, 2.f);
     if (!won) rs.transform.rotate(90.f);
     g_alpha = won ? 1.f : 0.6f;
     g_heroSkillPose = won;
     drawHeroSprite(window, rs, hero.cls, 0.f, false, time, false, won ? Pose::Cast : Pose::Idle, won ? std::fmod(time, 1.f) : 0.f);
     g_heroSkillPose = false;
     g_alpha = 1.f;
-    drawText(window, std::string(T(info().name)) + "  -  " + F("Lv {0}", hero.level) + "  -  " + F("{0} monsters slain", hero.kills) +
-                         "  -  " + T(diff().name),
-             WIN_W / 2.f, 330.f, 15, sf::Color(220, 210, 190), true);
-    drawText(window, F("Depth {0}   Score {1}", depth, runScore(won)), WIN_W / 2.f, 356.f, 18, sf::Color(255, 215, 90), true);
-    if (won && !classUnlockNotice.empty())
-        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 391.f, 16, 700.f, sf::Color(142, 235, 165), true);
-    if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
-        drawText(window, T("New high score!"), WIN_W / 2.f, 384.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
+    drawTextFit(window, std::string(T(info().name)) + "  " + F("Lv {0}", hero.level), 150.f, 312.f, 17, 230.f,
+                sf::Color(235, 220, 190), true);
+    drawTextFit(window, daily() ? F("Daily {0}", dailyDateText(dailyDay)) : diffLabel(difficulty, cursed(1) ? curse : 0), 150.f, 336.f,
+                13, 230.f, daily() ? sf::Color(120, 200, 255) : sf::Color(190, 175, 150), true);
+
+    // the summary
+    const sf::FloatRect panel(280.f, 140.f, 490.f, 206.f);
+    drawPanel(window, panel, sf::Color(28, 22, 26, 225), sf::Color(150, 115, 65));
+    drawText(window, T("Run summary"), panel.left + panel.width / 2.f, panel.top + 8.f, 15, sf::Color(235, 190, 90), true);
+    const RunStats& st = hero.stats;
+    const std::pair<std::string, std::string> rows[10] = {
+        {T("Time played"), playTime(st.seconds)},
+        {T("Depth reached"), std::to_string(depth)},
+        {T("Rooms cleared"), groupDigits(st.rooms)},
+        {T("Monsters slain"), groupDigits(hero.kills)},
+        {T("Elites slain"), groupDigits(runEliteKills)},
+        {T("Damage dealt"), groupDigits(st.dealt)},
+        {T("Damage taken"), groupDigits(st.taken)},
+        {T("Biggest hit"), groupDigits(st.bestHit)},
+        {T("Gold earned"), groupDigits(st.goldEarned)},
+        {T("Potions drunk"), groupDigits(st.potions)},
+    };
+    const float colW = (panel.width - 28.f - 30.f) / 2.f;
+    for (int i = 0; i < 10; ++i) {
+        const float x = panel.left + 14.f + (i / 5) * (colW + 30.f);
+        const float y = panel.top + 34.f + (i % 5) * 24.f;
+        const float valW = textWidth(rows[i].second, 14);
+        drawTextFit(window, rows[i].first, x, y + 1.f, 13, colW - valW - 10.f, sf::Color(190, 180, 165));
+        drawTextRight(window, rows[i].second, x + colW, y, 14, sf::Color(245, 235, 215));
+    }
+    const float bestY = panel.top + 34.f + 5 * 24.f + 8.f;
+    window.draw(seg({panel.left + 14.f, bestY - 4.f}, {panel.left + panel.width - 14.f, bestY - 4.f}, 1.f, sf::Color(110, 85, 55)));
+    if (st.bestItem.valid()) {
+        const Item& it = st.bestItem;
+        const sf::Vector2f ic(panel.left + 30.f, bestY + 19.f);
+        if (const ArtPic* p = g_art.iconPic(itemIcon(it))) drawIcon(window, *p, ic, 30.f);
+        drawText(window, T("Best item found"), panel.left + 52.f, bestY + 3.f, 11, sf::Color(190, 180, 165));
+        drawTextFit(window, std::string(T(itemName(it))) + "  (" + T(RARITY_NAMES[it.rarity]) + ")", panel.left + 52.f, bestY + 17.f,
+                    15, panel.width - 66.f, RARITY_COLORS[it.rarity]);
+    } else {
+        drawText(window, T("Best item found"), panel.left + 14.f, bestY + 3.f, 11, sf::Color(190, 180, 165));
+        drawText(window, T("None"), panel.left + 14.f, bestY + 17.f, 15, sf::Color(170, 165, 160));
+    }
+
+    drawText(window, F("Score {0}", groupDigits(runScore(won))), WIN_W / 2.f, 362.f, 20, sf::Color(255, 215, 90), true);
+    if (won && !classUnlockNotice.empty() && !curseUnlockNotice.empty()) {
+        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 386.f, 14, 700.f, sf::Color(142, 235, 165), true);
+        drawTextFit(window, curseUnlockNotice, WIN_W / 2.f, 408.f, 14, 700.f, sf::Color(200, 140, 255), true);
+    } else if (won && !classUnlockNotice.empty())
+        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(142, 235, 165), true);
+    else if (won && !curseUnlockNotice.empty())
+        drawTextFit(window, curseUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(200, 140, 255), true);
+    else if (daily())
+        drawTextFit(window, F("Today's best: {0} (tries: {1})", groupDigits(profile.dailyBest), profile.dailyTries), WIN_W / 2.f, 392.f,
+                    15, 700.f, sf::Color(120, 200, 255), true);
+    else if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
+        drawText(window, T("New high score!"), WIN_W / 2.f, 392.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
                  true);
     if (endScreenTime > 1.f) drawButton(window, END_BUTTON, T("Back to menu"), focused(W_END));
 }
@@ -2248,7 +2458,9 @@ void Game::drawToasts(float) {
     const Toast& t = toasts.front();
     const float in = std::min(1.f, t.t * 4.f), out = std::min(1.f, (3.6f - t.t) * 4.f);
     const float k = std::min(in, out);
-    const float w = 280.f, h = 54.f;
+    // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.
+    const float need = std::max(textWidth(t.title, 15), textWidth(t.text, 12)) + 24.f;
+    const float w = std::min(std::max(280.f, need), std::min(440.f, viewRect.width - 20.f)), h = 54.f;
     const float x = viewRect.left + viewRect.width - (w + 10.f) * k, y = std::max(10.f, viewRect.top + 10.f);
     drawPanel(window, {x, y, w, h}, sf::Color(30, 24, 20, 240), t.col);
     drawTextFit(window, t.title, x + 12.f, y + 6.f, 15, w - 24.f, t.col);

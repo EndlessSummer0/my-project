@@ -92,7 +92,7 @@ void Game::startBattle(int mobIdx) {
         hero.trialMob < 0 && (trial != AltarTrial::Mirror || !isBoss)) {
         hero.trialMob = mobIdx;
         prepareTrialMob(mobIdx);
-        if (trial == AltarTrial::Might) addLog(F("Trial of Might: +{0}% enemy combat stats.", ALTAR_TRIAL_BOOST));
+        if (trial == AltarTrial::Might) addLog(F("Trial of Might: +{0}% enemy combat stats.", altarTrialBoost(hero.trialRarity)));
     }
     battleBlessing = isBoss ? hero.bossBlessing : BossBlessing::None;
     state = State::Battle;
@@ -113,6 +113,8 @@ void Game::startBattle(int mobIdx) {
     itemMenu = false;
     focusId = -1;
     battleXp = battleGold = 0;
+    battleStartHp.clear();
+    for (int i = 0; i < foeCount(); ++i) battleStartHp.push_back(foes()[i].alive ? std::max(0, foes()[i].hp) : 0);
     battleHurt = false;
     heroLunge = heroFlash = 0.f;
     heroPose = Pose::Idle;
@@ -236,6 +238,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     const int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
+    hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
     sf::Color col = el == E_PHYS ? sf::Color::White : ELEM_COLORS[el];
     std::string s = std::to_string(dealt);
     if (crit) { s = F("CRIT {0}!", dealt); col = sf::Color(255, 220, 60); }
@@ -753,6 +756,7 @@ void Game::useConsumable(int c) {
             break;
     }
     --hero.cons[c];
+    if (c == C_POTION) ++hero.stats.potions;
 }
 
 void Game::battleAction(int choice) {
@@ -907,6 +911,7 @@ void Game::applyHeroDamage(int dmg) {
         audio.play(Sfx::Roar, 70.f);
         return;
     }
+    hero.stats.taken += std::min(hero.hp, dmg);
     hero.hp = std::max(0, hero.hp - dmg);
     if (hero.cls == ClassType::Paladin && hasPerk(2, 1) && !hero.layUsed && hero.hp > 0 && hero.hp * 4 < hero.maxHp) {
         hero.layUsed = true;
@@ -1683,8 +1688,10 @@ void Game::onFoeDeath(int fi, float delay) {
     e.hp = 0;
     e.death = -delay;
     battleXp += static_cast<int>(st.xp * diff().xpMul * (e.elite >= 0 ? 2.f : 1.f) * (e.follower ? 0.7f : 1.f));
-    battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f));
+    battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f) *
+                                   (cursed(CU_GOLD) ? 0.75f : 1.f));
     ++hero.kills;
+    ++profile.bestiary[static_cast<int>(e.kind)];
     if (hero.cls == ClassType::Necromancer && e.graveMarked) {
         classCombat.bones = std::min(3, classCombat.bones + 1);
         if (hasPerk(1, 1)) hero.mp = std::min(hero.maxMp, hero.mp + 4);
@@ -1730,12 +1737,23 @@ void Game::settleAltarTrial() {
             return;
         }
         switch (trial) {
-            case AltarTrial::Might: hero.statPoints += ALTAR_TRIAL_POINTS; break;
+            case AltarTrial::Might: {
+                const int pts = altarTrialPoints(hero.trialRarity);
+                hero.statPoints += pts;
+                toast(T("Trial completed"), F("+{0} attribute points", pts), sf::Color(204, 152, 237));
+                break;
+            }
             case AltarTrial::Borrowed: hero.statPoints += 3; break;
             case AltarTrial::Hourglass: hero.statPoints += 4; break;
             case AltarTrial::Satchel: reward(SLOT_ARMOR, R_EPIC); break;
-            case AltarTrial::LastStand: hero.altarPrizeDepth = depth; break;
-            case AltarTrial::Mirror: reward(randInt(SLOT_WEAPON, SLOT_ARMOR), R_EPIC); break;
+            case AltarTrial::LastStand:
+                hero.altarPrizeDepth = depth;
+                hero.altarPrizeSlots = (1 << SLOT_COUNT) - 1;
+                break;
+            case AltarTrial::Mirror:
+                hero.altarPrizeDepth = depth;
+                hero.altarPrizeSlots = (1 << SLOT_WEAPON) | (1 << SLOT_ARMOR);
+                break;
             case AltarTrial::Seal:
                 if (hero.hp * 2LL >= hero.maxHp) reward(SLOT_RING, R_EPIC);
                 else addLog(T("The Unbroken Seal failed. You finished below half HP."));
@@ -1826,6 +1844,10 @@ void Game::rollLoot(const Enemy& e) {
 void Game::finishBattle() {
     battleBlessing = BossBlessing::None;
     Mob& mob = mobs[battleMob];
+    // damage total for the run summary: HP the enemies lost during this fight
+    for (std::size_t i = 0; i < battleStartHp.size() && i < mob.squad.size(); ++i)
+        hero.stats.dealt += std::max(0, battleStartHp[i] - std::max(0, mob.squad[i].hp));
+    battleStartHp.clear();
     hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
     hero.defending = false;
     hero.smokeTurns = hero.barrier = hero.barrierTurns = 0;
@@ -1876,6 +1898,13 @@ void Game::finishBattle() {
                 for (const Enemy& e : mob.squad) rollLoot(e);
             }
             if (roomClear()) {
+                ++hero.stats.rooms;
+                if (nodeType == NodeType::Cursed) {
+                    addLog(T("The curse breaks! A Legendary prize, and a Cursed Altar rises from the floor."));
+                    addItem(genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls), true);
+                    playLater(Sfx::Pickup, 0.9f);
+                    openCursedAltar();
+                }
                 const int heal = hero.maxHp / 10;
                 hero.hp = std::min(hero.maxHp, hero.hp + heal);
                 addLog(F("Room cleared! +{0} HP. The door is open.", heal));
