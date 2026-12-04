@@ -8,7 +8,7 @@ Game::Game() {
     loadSettings();
     loadProfile();
     difficulty = std::clamp(profile.difficulty, 0, DIFFICULTY_COUNT - 1);
-    mode = std::clamp(profile.mode, 0, MODE_COUNT - 1);
+    mode = adventureMode = std::clamp(profile.mode, 0, MODE_DAILY);
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
     curse = std::clamp(profile.curse, 0, profile.curseUnlocked);
     if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
@@ -642,6 +642,8 @@ int Game::runScore(bool won) const {
 
 // Records the end of a run: high score, achievements, and the save is removed.
 void Game::finishRun(bool won) {
+    if (won && daily()) unlock(ACH_DAILY);
+    if (won && mode == 0 && difficulty == ESCALATION_DIFFICULTY) unlock(ACH_ESCALATION);
     if (!runActive) return;
     runActive = false;
     classUnlockNotice.clear();
@@ -953,6 +955,7 @@ void Game::smithUpgrade(int row) {
     improveItem(*item);
     recalcStats();
     fire->used = true;
+    unlock(ACH_SMITH);
     addLog(T("The blacksmith upgraded your gear."));
     state = State::Exploring;
     focusId = -1;
@@ -1047,6 +1050,7 @@ void Game::chooseMystery(int option) {
         }
     }
     if (mysteryFight >= 0) buildMysteryFight();
+    unlock(ACH_MYSTERY);
     state = State::MysteryResult;
     focusId = -1;
     saveRun();

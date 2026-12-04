@@ -1085,6 +1085,14 @@ void checkDemonKing(Game& game) {
     game.mode = MODE_DEMON_KING;
     game.openKing();
     assert(game.state == State::KingSetup);
+    game.kingActivate(W_KING_RULE + 2);
+    assert(game.kingNewRule == KingRule::Persistent);
+    game.kingActivate(W_KING_RULE);
+    game.kingActivate(W_KING_CONFIRM);
+    assert(game.state == State::KingDifficulty);
+    game.kingActivate(W_KING_DIFFICULTY + 2);
+    assert(game.kingNewDifficulty == 2);
+    game.kingActivate(W_KING_DIFFICULTY + 1);
     game.kingActivate(W_KING_CONFIRM);
     assert(game.kingActive && game.state == State::KingDungeon && game.king.dp == KING_START_DP);
     assert(!game.kingRecruit(10) && game.king.roster.empty());
@@ -1136,7 +1144,7 @@ void checkDemonKing(Game& game) {
     assert(game.state == State::KingResults && !game.king.lost && game.king.invader == 3 && game.king.wins == 6);
     int totalKills = 0;
     for (int kills : game.king.kills) totalKills += kills;
-    assert(totalKills == 3 && game.king.earned == totalKills * 30 + 55 + 3 * 15 + 2 * 18);
+    assert(totalKills + game.king.fled == 3 && game.king.earned == game.kingReward());
     game.newKing();
     game.king.dp = 1000;
     assert(game.kingRecruit(0));
@@ -1209,15 +1217,107 @@ void checkDemonKing(Game& game) {
 
     game.newKing();
     auto oldCampaign = readKeyValues(KING_FILE);
+    for (const char* key : {"grid", "route", "history", "memories", "trails", "kingDifficulty"}) oldCampaign.erase(key);
+    auto writeLegacy = [&] {
+        std::ostringstream legacy;
+        for (const auto& [key, value] : oldCampaign) legacy << key << ' ' << value << '\n';
+        return writeFile(KING_FILE, legacy.str());
+    };
+    assert(writeLegacy() && game.loadKing() && game.king.built == 31 && game.king.history.empty());
     oldCampaign.erase("progress");
     oldCampaign.erase("defenderProgress");
     oldCampaign.erase("partyProgress");
-    std::ostringstream legacy;
-    for (const auto& [key, value] : oldCampaign) legacy << key << ' ' << value << '\n';
-    assert(writeFile(KING_FILE, legacy.str()) && game.loadKing());
+    assert(writeLegacy() && game.loadKing());
     assert(game.king.command && game.king.rule == KingRule::Roguelike && game.king.level() == 1);
     game.kingActivate(W_KING_BACK);
     assert(readKeyValues(SAVE_FILE) == adventure && game.loadRun() && game.mode == 0);
+}
+
+void checkKingGrid(Game& game) {
+    game.frontMenu = true;
+    game.state = State::Menu;
+    game.activate(W_HOME_HEROES);
+    game.activate(W_HERO_STORY + MODE_DAILY);
+    assert(!game.frontMenu && game.mode == MODE_DAILY);
+    game.activate(W_HOME_BACK);
+    game.activate(W_HOME_MEDALS);
+    game.activate(W_MEDAL_KING);
+    assert(game.state == State::Medals && game.demonMedals);
+    game.activate(W_HOME_BACK);
+    game.activate(W_HOME_KING);
+    game.openKing();
+    game.kingNewRule = KingRule::Roguelike;
+    game.kingNewDifficulty = 1;
+    game.newKing();
+    game.kingSelected = 2;
+    assert(!game.kingEditRoom(false));
+    game.kingSelected = 11;
+    const unsigned base = game.king.built;
+    // Slot 11 is attached to room 2. It is disconnected if that intermediate room is absent.
+    assert(!kingLayoutValid((base & ~(1u << 2)) | (1u << 11)));
+    for (int i : {5, 6, 7, 8, 9}) {
+        game.king.dp = 1000;
+        game.kingSelected = i;
+        assert(game.kingEditRoom(true));
+    }
+    game.king.slots[5].type = KingRoom::Treasure;
+    game.kingSelected = 1;
+    assert(game.kingRecruit(0));
+    auto m = game.kingPreview(0);
+    for (int personality : {KP_BRAVE, KP_GREEDY, KP_CAUTIOUS, KP_HUNTER, KP_ZEALOT}) {
+        m.personality = personality;
+        game.king.slots[1].type = personality == KP_CAUTIOUS ? KingRoom::Trap : KingRoom::Combat;
+        const int room = game.kingPickRoom(0, 1, m);
+        assert(room == (personality == KP_BRAVE || personality == KP_ZEALOT ? 1 : 5));
+    }
+    int room = 0;
+    unsigned visited = 1;
+    while (room != KING_THRONE) {
+        room = game.kingPickRoom(room, visited, m);
+        assert(room > 0 && !(visited & (1u << room)));
+        visited |= 1u << room;
+    }
+    assert(game.saveKing() && game.loadKing() && game.king.built != base);
+
+    game.king.branching = true;
+    game.king.phase = KingPhase::Invasion;
+    game.king.invader = 0;
+    game.king.party = 1;
+    game.king.room = 1;
+    game.king.hp = 1;
+    game.hero.maxHp = 100;
+    game.king.trails[0].hero.personality = KP_CAUTIOUS;
+    game.king.trails[0].visited = 3;
+    game.king.trails[0].worst = 1;
+    game.king.serial = 1;
+    while (((199u * game.king.serial + 59u) ^ ((199u * game.king.serial + 59u) >> 5)) % 100 >= 75) ++game.king.serial;
+    game.kingFinishTrail(false);
+    assert(game.king.fled == 1 && game.king.memory.size() == 1 && game.king.trails[0].result == 2);
+    assert(game.kingReward() < game.king.earned + 20);
+    const int memoryId = game.king.memory.front().id;
+    game.king.serial |= 1;
+    const auto returning = game.kingPreview(0);
+    assert(returning.id == memoryId && returning.level > game.king.memory.front().level);
+    game.king.phase = KingPhase::Invasion;
+    game.king.invader = 0;
+    game.king.room = 1;
+    game.king.fled = 0;
+    game.king.trails[0].hero = returning;
+    game.kingFinishTrail(true);
+    assert(game.king.bounty == 35 && game.king.memory.empty());
+    const int dp = game.king.dp;
+    assert(game.loadKing() && game.king.bounty == 35);
+    game.finishInvasion(true);
+    assert(game.king.dp == dp);
+    for (int i = 0; i < 25; ++i) {
+        ++game.king.serial;
+        game.king.phase = KingPhase::Invasion;
+        game.finishInvasion(true);
+    }
+    assert(game.loadKing() && game.king.history.size() == 20 && game.king.history.front().serial == game.king.serial);
+    game.kingActivate(W_KING_BACK);
+    game.frontMenu = false;
+    assert(game.loadRun());
 }
 
 int main() {
@@ -1250,6 +1350,7 @@ int main() {
     checkBestiary(game);
     checkDailyChallenge(game);
     checkDemonKing(game);
+    checkKingGrid(game);
     checkAreaUpdate(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;

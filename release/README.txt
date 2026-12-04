@@ -41,8 +41,10 @@ If Windows SmartScreen says "Windows protected your PC", click "More info" -> "R
 (the exe is not code-signed, which is normal for hobby games).
 
 Demon King
-  Select Demon King from Mode, then Open campaign.
-  Choose a defeat rule. Spend Dungeon Points on rooms and defenders.
+  Select Demon King Mode on the title screen, then Open campaign.
+  Choose a defeat rule, then a difficulty. Build connected rooms and recruit defenders.
+  Check invader personalities in the preview, then review the route in Invasion History.
+  Heroes and Demon King have separate achievement tabs.
   Command pauses for each defender's move. Toggle Watch for AI control.
   Defenders gain levels and can evolve. The King unlocks perk choices.
   This mode has a separate campaign save (demonking.txt).

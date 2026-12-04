@@ -531,7 +531,7 @@ constexpr int BAG_SIZE = 8;
 
 // ---------- Achievements and relics ----------
 enum Ach { ACH_FIRST, ACH_DRAGON, ACH_QUEEN, ACH_HARD, ACH_ELITE, ACH_RICH, ACH_LEGEND, ACH_MIMIC,
-           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COURT, ACH_COUNT };
+           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COURT, ACH_DAILY, ACH_SMITH, ACH_MYSTERY, ACH_ENDLESS, ACH_ESCALATION, ACH_COUNT };
 
 struct AchDef {
     const char* name;
@@ -552,6 +552,11 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Master of Arms", "Win with 3 different classes"},
     {"Bloodbath", "Beat the game on Hard with the Berserker"},
     {"Courtbreaker", "Win the Queen's Court altar challenge"},
+    {"Daily Champion", "Clear a Daily challenge"},
+    {"Forged Anew", "Upgrade gear at a campfire"},
+    {"Curious Traveler", "Resolve a mystery room"},
+    {"Into the Deep", "Reach depth 32 in Endless"},
+    {"Final Challenge", "Clear Story on Infinite Escalation"},
 };
 
 struct RelicDef {
