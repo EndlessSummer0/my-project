@@ -3,6 +3,14 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    // Cursed Altar rarity
+    {"Cost", {"Coste", "Custo", "Coût"}},
+    {"Reward", {"Recompensa", "Recompensa", "Récompense"}},
+    {"Blood Oath accepted. Defeat the next boss to restore your max HP and earn a reward weapon.", {"Juramento de sangre aceptado. Vence al próximo jefe para recuperar tus PV máximos y ganar un arma de recompensa.", "Juramento de sangue aceito. Derrote o próximo chefe para recuperar a vida máxima e ganhar uma arma de recompensa.", "Serment de sang accepté. Battez le prochain boss pour récupérer vos PV max et gagner une arme en récompense."}},
+    {"Defeat the next boss to restore max HP and gain a Rare weapon.", {"Recupera tus PV máximos y gana un arma rara al vencer al próximo jefe.", "Recupere a vida máxima e ganhe uma arma rara ao derrotar o próximo chefe.", "Récupérez vos PV max et gagnez une arme rare en battant le prochain boss."}},
+    {"Defeat the next boss to restore max HP and gain a Legendary weapon.", {"Recupera tus PV máximos y gana un arma legendaria al vencer al próximo jefe.", "Recupere a vida máxima e ganhe uma arma lendária ao derrotar o próximo chefe.", "Récupérez vos PV max et gagnez une arme légendaire en battant le prochain boss."}},
+    {"Receive a Rare ring immediately.", {"Recibe un anillo raro al instante.", "Receba um anel raro na hora.", "Recevez immédiatement un anneau rare."}},
+    {"Receive a Legendary ring immediately.", {"Recibe un anillo legendario al instante.", "Receba um anel lendário na hora.", "Recevez immédiatement un anneau légendaire."}},
     // Cursed Altar: menu, status, logs
     {"Three Red Dragons", {"Tres Dragones Rojos", "Três Dragões Vermelhos", "Trois Dragons Rouges"}},
     {"Guaranteed Legendary gear if you win.", {"Equipo legendario garantizado si ganas.", "Equipamento lendário garantido se vencer.", "Équipement légendaire garanti si vous gagnez."}},

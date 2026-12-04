@@ -184,7 +184,7 @@ void Game::deriveStats(Hero& h) {
     }
     const int* a = h.attr;
     h.maxHp = c.baseHp + 8 * a[CON] + 5 * (h.level - 1) + g[ST_HP];
-    if (h.bloodOath) h.maxHp -= bloodOathHpCost(h.maxHp);
+    if (h.bloodOath) h.maxHp -= bloodOathHpCost(h.maxHp, h.bloodOathRarity);
     h.maxMp = (c.usesMana ? 10 + 5 * a[INT] : 14 + 3 * a[CON]) + g[ST_MP];
     h.atk   = c.baseAtk + (c.dexWeapon ? a[STR] + 2 * a[DEX] : 2 * a[STR] + a[DEX] / 2) + g[ST_ATK];
     h.mag   = c.baseMag + 2 * a[INT] + g[ST_MAG];
@@ -334,6 +334,7 @@ void Game::loadRoom(int savedEntryKills) {
             break;
         case NodeType::Altar:
             props.push_back(Prop{PROP_ALTAR, centre});
+            rollAltarOffers();
             break;
         case NodeType::Treasure:
             props.push_back(Prop{PROP_CHEST, centre});
@@ -785,7 +786,41 @@ void Game::restChoice(bool train) {
 }
 
 // ---------- Cursed altar ----------
+// Picks this altar's bargains and their rarities. It uses the room's seeded
+// random numbers, so reloading a save shows the same offers.
+void Game::rollAltarOffers() {
+    std::vector<int> pool, weight;
+    for (int b = 0; b < ALTAR_BARGAINS; ++b) {
+        // skip bargains the story has no room left for
+        if (!endless() && (b == BLOOD_OATH || b == DRAGON_COVENANT) && depth >= DRAGON_DEPTH) continue;
+        if (!endless() && b == TRIAL_OF_MIGHT && depth >= QUEEN_DEPTH - 1) continue;
+        pool.push_back(b);
+        weight.push_back(b == DRAGON_COVENANT ? 2 : 4);
+    }
+    const int d = std::min(depth, 10);
+    const int rarityWeight[4] = {45 - d * 2, 35, 15 + d, 5 + d / 2};
+    for (int i = 0; i < ALTAR_OFFERS; ++i) {
+        AltarOffer o;
+        if (pool.empty()) { o.bargain = -1; altarOffers[i] = o; continue; }
+        int total = 0;
+        for (int w : weight) total += w;
+        int roll = randInt(0, total - 1), k = 0;
+        while (roll >= weight[k]) roll -= weight[k++];
+        o.bargain = pool[k];
+        pool.erase(pool.begin() + k);
+        weight.erase(weight.begin() + k);
+        if (o.bargain == DRAGON_COVENANT) o.rarity = R_LEGEND;  // always the top prize
+        else {
+            int r = randInt(0, 99), t = 0;
+            while (t < 3 && r >= rarityWeight[t]) r -= rarityWeight[t++];
+            o.rarity = t;
+        }
+        altarOffers[i] = o;
+    }
+}
+
 const char* Game::altarBargainBlock(int choice) const {
+    if (!altarOffered(choice)) return "Unavailable.";
     switch (choice) {
         case BLOOD_OATH:
             if (hero.bloodOath) return "Blood Oath already active.";
@@ -817,18 +852,20 @@ const char* Game::altarBargainBlock(int choice) const {
 }
 
 void Game::acceptAltarBargain(int choice) {
-    if (state != State::Altar || !runActive || !canTakeAltarBargain(choice)) {
+    if (state != State::Altar || !runActive || choice < 0 || !canTakeAltarBargain(choice)) {
         audio.play(Sfx::Error);
         return;
     }
     const auto altar = std::find_if(props.begin(), props.end(),
                                    [](const Prop& prop) { return prop.kind == PROP_ALTAR && !prop.used; });
     if (altar == props.end()) return;
+    const int rarity = altarRarity(choice);
     switch (choice) {
         case BLOOD_OATH:
             hero.bloodOath = true;
+            hero.bloodOathRarity = rarity;
             recalcStats();
-            addLog(T("Blood Oath accepted. Defeat the next boss to restore your max HP and earn an Epic weapon."));
+            addLog(T("Blood Oath accepted. Defeat the next boss to restore your max HP and earn a reward weapon."));
             break;
         case CRIMSON_TRADE: {
             const int hp = altarTradeHp(), gold = altarTradeGold();
@@ -839,8 +876,8 @@ void Game::acceptAltarBargain(int choice) {
         }
         case ASHEN_TITHE:
             --hero.cons[C_POTION];
-            hero.statPoints += ASHEN_TITHE_POINTS;
-            addLog(F("Ashen Tithe: traded one potion for {0} attribute points.", ASHEN_TITHE_POINTS));
+            hero.statPoints += ashenPoints(rarity);
+            addLog(F("Ashen Tithe: traded one potion for {0} attribute points.", ashenPoints(rarity)));
             break;
         case DRAGON_COVENANT:
             hero.altarTrial = AltarTrial::Dragons;
@@ -849,12 +886,13 @@ void Game::acceptAltarBargain(int choice) {
             break;
         case TRIAL_OF_MIGHT:
             hero.altarTrial = AltarTrial::Might;
+            hero.trialRarity = rarity;
             hero.trialMob = -1;
             addLog(T("Trial of Might accepted. The next enemy squad will be empowered."));
             break;
         case SILVER_VOTIVE:
             hero.gold -= altarVotiveGold();
-            addItem(genItem(SLOT_RING, R_EPIC, depth, hero.cls), true);
+            addItem(genItem(SLOT_RING, votiveRing(rarity), depth, hero.cls), true);
             break;
     }
     altar->used = true;
@@ -867,8 +905,9 @@ void Game::acceptAltarBargain(int choice) {
 void Game::empowerTrialMob(Mob& mob) {
     if (mob.altarEmpowered) return;
     mob.altarEmpowered = true;
-    auto boost = [](int stat) {
-        return static_cast<int>(std::min((stat * (100LL + ALTAR_TRIAL_BOOST) + 50) / 100,
+    const long long pct = altarTrialBoost(hero.trialRarity);
+    auto boost = [pct](int stat) {
+        return static_cast<int>(std::min((stat * (100LL + pct) + 50) / 100,
                                          static_cast<long long>(std::numeric_limits<int>::max())));
     };
     for (Enemy& enemy : mob.squad) {
@@ -893,7 +932,7 @@ void Game::settleBloodOath() {
     hero.bloodOath = false;
     deriveStats(hero);  // Restore the maximum while keeping current HP.
     addLog(T("Blood Oath fulfilled. Max HP restored."));
-    addItem(genItem(SLOT_WEAPON, R_EPIC, depth, hero.cls), true);
+    addItem(genItem(SLOT_WEAPON, bloodOathWeapon(hero.bloodOathRarity), depth, hero.cls), true);
 }
 
 // ---------- Treasure ----------

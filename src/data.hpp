@@ -249,12 +249,30 @@ const char* const NODE_DESCS[NODE_TYPES] = {
 
 enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE, ALTAR_BARGAINS };
 enum class AltarTrial { None, Dragons, Might };
-constexpr int ALTAR_TRIAL_BOOST = 25;
-constexpr int ALTAR_TRIAL_POINTS = 6;
+// Each altar offers ALTAR_OFFERS random bargains, each with its own rarity.
+// Rare is the plain version; Common is weaker, Epic and Legendary are stronger.
+constexpr int ALTAR_OFFERS = 3;
+struct AltarOffer { int bargain = BLOOD_OATH; int rarity = 1; };
+constexpr int altarR(int r) { return r < 0 ? 0 : r > 3 ? 3 : r; }
+constexpr int ALTAR_TRIAL_BOOST_BY[4] = {20, 25, 35, 50};
+constexpr int ALTAR_TRIAL_POINTS_BY[4] = {4, 6, 8, 11};
+constexpr int altarTrialBoost(int r) { return ALTAR_TRIAL_BOOST_BY[altarR(r)]; }
+constexpr int altarTrialPoints(int r) { return ALTAR_TRIAL_POINTS_BY[altarR(r)]; }
+constexpr int ALTAR_TRIAL_BOOST = ALTAR_TRIAL_BOOST_BY[1];
+constexpr int ALTAR_TRIAL_POINTS = ALTAR_TRIAL_POINTS_BY[1];
+constexpr int bloodOathPercent(int r) { return altarR(r) == 2 ? 10 : 15; }
+constexpr int bloodOathHpCost(int maxHp, int r = 1) { return maxHp * bloodOathPercent(r) / 100; }
 constexpr int BLOOD_OATH_HP_PERCENT = 15;
-constexpr int bloodOathHpCost(int maxHp) { return maxHp * BLOOD_OATH_HP_PERCENT / 100; }
+constexpr int BLOOD_OATH_WEAPON_BY[4] = {1, 2, 2, 3};   // Rare, Epic, Epic, Legendary
+constexpr int bloodOathWeapon(int r) { return BLOOD_OATH_WEAPON_BY[altarR(r)]; }
 constexpr int CRIMSON_TRADE_HP_PERCENT = 20;
-constexpr int ASHEN_TITHE_POINTS = 2;
+constexpr int CRIMSON_GOLD_PERCENT_BY[4] = {70, 100, 150, 250};
+constexpr int ASHEN_TITHE_POINTS_BY[4] = {1, 2, 3, 4};
+constexpr int ashenPoints(int r) { return ASHEN_TITHE_POINTS_BY[altarR(r)]; }
+constexpr int ASHEN_TITHE_POINTS = ASHEN_TITHE_POINTS_BY[1];
+constexpr int VOTIVE_RING_BY[4] = {1, 2, 2, 3};
+constexpr int VOTIVE_PRICE_PERCENT_BY[4] = {60, 100, 75, 150};
+constexpr int votiveRing(int r) { return VOTIVE_RING_BY[altarR(r)]; }
 
 constexpr int STORY_DEPTHS = 13;          // depth 0 .. 12, the Queen waits at depth 12
 constexpr int DRAGON_DEPTH = 6;

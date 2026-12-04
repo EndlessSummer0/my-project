@@ -213,8 +213,8 @@ void Game::saveRun() {
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
-    out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << "\n";
-    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << "\n";
+    out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
+    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
     out << "path";
     for (int p : path) out << " " << p;
@@ -293,10 +293,13 @@ bool Game::loadRun() {
     h.spentPoints = std::clamp(hv[4], 0, 999);
     h.gold = std::clamp(hv[7], 0, 999999);
     h.kills = std::max(0, hv[8]);
-    h.bloodOath = getInt(kv, "bloodOath", 0) != 0;
+    const auto oath = getInts(kv, "bloodOath");
+    h.bloodOath = !oath.empty() && oath[0] != 0;
+    h.bloodOathRarity = oath.size() > 1 ? altarR(oath[1]) : 1;  // older saves: the plain (Rare) bargain
     const auto trial = getInts(kv, "altarTrial");
     if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Might)));
     if (trial.size() > 1 && h.altarTrial == AltarTrial::Might) h.trialMob = std::clamp(trial[1], -1, 63);
+    h.trialRarity = trial.size() > 2 ? altarR(trial[2]) : 1;
     const auto reward = getInts(kv, "altarReward");
     std::size_t rewardPos = 0;
     h.altarReward = itemFromInts(reward, rewardPos);

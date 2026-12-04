@@ -34,7 +34,7 @@ sf::FloatRect shopBag(int i) { return {420.f, 92.f + i * 44.f, 320.f, 40.f}; }
 const sf::FloatRect SHOP_LEAVE(580.f, 458.f, 160.f, 36.f);
 sf::FloatRect restCard(int i) { return {150.f + i * 260.f, 170.f, 240.f, 180.f}; }
 const sf::FloatRect REST_LEAVE(320.f, 372.f, 160.f, 34.f);
-sf::FloatRect altarCard(int i) { return {54.f + (i % 3) * 234.f, 100.f + (i / 3) * 144.f, 224.f, 136.f}; }
+sf::FloatRect altarCard(int i) { return {54.f + i * 234.f, 104.f, 224.f, 272.f}; }
 const sf::FloatRect ALTAR_LEAVE(280.f, 393.f, 240.f, 36.f);
 const sf::FloatRect TREASURE_OPEN(300.f, 330.f, 200.f, 40.f);
 const sf::FloatRect TREASURE_LEAVE(300.f, 400.f, 200.f, 36.f);
@@ -99,7 +99,8 @@ void Game::layoutWidgets() {
             addWidget(REST_LEAVE, W_REST_LEAVE);
             break;
         case State::Altar:
-            for (int i = 0; i < ALTAR_BARGAINS; ++i) addWidget(altarCard(i), W_ALTAR + i);
+            for (int i = 0; i < ALTAR_OFFERS; ++i)
+                if (altarOffers[i].bargain >= 0) addWidget(altarCard(i), W_ALTAR + i);
             addWidget(ALTAR_LEAVE, W_ALTAR_LEAVE);
             break;
         case State::Treasure:
@@ -249,7 +250,7 @@ void Game::adjust(int id, int d) {
 }
 
 void Game::activate(int id) {
-    if (id >= W_ALTAR && id < W_ALTAR_LEAVE) { acceptAltarBargain(id - W_ALTAR); return; }
+    if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
     if (id >= W_CLASS && id < W_CLASS + CLASS_COUNT) { startFromMenu(id - W_CLASS); return; }
     if (id >= W_MINUS && id < W_MINUS + ATTR_COUNT) { addPoint(id - W_MINUS, -1); return; }
     if (id >= W_PLUS && id < W_PLUS + ATTR_COUNT) { addPoint(id - W_PLUS, 1); return; }
@@ -382,7 +383,7 @@ void Game::onKey(sf::Keyboard::Key k) {
             if (digit >= 1 && digit <= static_cast<int>(options.size())) chooseNode(digit - 1);
             break;
         case State::Altar:
-            if (digit >= 1 && digit <= ALTAR_BARGAINS) acceptAltarBargain(digit - 1);
+            if (digit >= 1 && digit <= ALTAR_OFFERS) acceptAltarBargain(altarOffers[digit - 1].bargain);
             break;
         case State::Rest:
             if (digit == 1) restChoice(false);
@@ -1378,7 +1379,7 @@ void Game::drawHUD() {
         drawTextRight(window, text, 785.f, altarStatusY, 13, color);
         altarStatusY -= 18.f;
     };
-    if (hero.bloodOath) altarStatus(F("Blood Oath: -{0}% max HP", BLOOD_OATH_HP_PERCENT), sf::Color(235, 169, 228));
+    if (hero.bloodOath) altarStatus(F("Blood Oath: -{0}% max HP", bloodOathPercent(hero.bloodOathRarity)), sf::Color(235, 169, 228));
     if (hero.altarTrial != AltarTrial::None)
         altarStatus(T(hero.altarTrial == AltarTrial::Dragons ? "Dragon Covenant active" : "Trial of Might active"),
                     sf::Color(235, 169, 228));
@@ -2039,36 +2040,64 @@ void Game::drawAltarMenu() {
     drawTitle(T("CURSED ALTAR"), 26.f, 35, sf::Color(222, 153, 243));
     drawText(window, T("Choose one bargain or leave."), WIN_W / 2.f, 77.f, 15, sf::Color(228, 213, 226), true);
 
-    const char* names[ALTAR_BARGAINS] = {
+    static const char* const names[ALTAR_BARGAINS] = {
         "Blood Oath", "Crimson Trade", "Ashen Tithe", "Dragon Covenant", "Trial of Might", "Silver Votive"};
-    const std::string costs[ALTAR_BARGAINS] = {
-        F("Lose {0} max HP ({1}%).", bloodOathHpCost(hero.maxHp), BLOOD_OATH_HP_PERCENT),
-        F("Pay {0} current HP.", altarTradeHp()),
-        T("Give up 1 Potion."),
-        T("Fight 3 Red Dragons at the next Dragon encounter."),
-        F("Next enemy squad: +{0}% HP, Attack, Defense and Magic Res.", ALTAR_TRIAL_BOOST),
-        F("Pay {0} gold.", altarVotiveGold())};
-    const std::string rewards[ALTAR_BARGAINS] = {
-        T("Defeat the next boss to restore max HP and gain an Epic weapon."),
-        F("Receive {0} gold immediately.", altarTradeGold()),
-        F("Gain {0} attribute points immediately.", ASHEN_TITHE_POINTS),
-        T("Defeat all 3 for guaranteed Legendary gear."),
-        F("Win the fight for {0} attribute points.", ALTAR_TRIAL_POINTS),
-        T("Receive an Epic ring immediately.")};
+    static const char* const weaponText[RARITY_COUNT] = {
+        "", "Defeat the next boss to restore max HP and gain a Rare weapon.",
+        "Defeat the next boss to restore max HP and gain an Epic weapon.",
+        "Defeat the next boss to restore max HP and gain a Legendary weapon."};
+    static const char* const ringText[RARITY_COUNT] = {
+        "", "Receive a Rare ring immediately.", "Receive an Epic ring immediately.", "Receive a Legendary ring immediately."};
 
-    for (int i = 0; i < ALTAR_BARGAINS; ++i) {
-        const sf::FloatRect r = altarCard(i);
-        const char* locked = altarBargainBlock(i);
-        drawCard(window, r, focused(W_ALTAR + i), !locked, sf::Color(156, 99, 182));
-        drawTextFit(window, std::to_string(i + 1) + ") " + T(names[i]), r.left + 11.f, r.top + 8.f,
-                    15, r.width - 22.f, sf::Color(231, 182, 241));
-        // the reward follows the cost text, so longer translations are not cut off
-        const int costLines = std::min(3, drawWrapped(window, costs[i], r.left + 11.f, r.top + 30.f, 12, r.width - 22.f, 13.f,
-                                                      sf::Color(245, 163, 160), 3));
-        drawWrapped(window, rewards[i], r.left + 11.f, r.top + 35.f + costLines * 13.f, 12, r.width - 22.f, 13.f,
-                    sf::Color(229, 221, 204), 3);
+    for (int i = 0; i < ALTAR_OFFERS; ++i) {
+        const AltarOffer& o = altarOffers[i];
+        if (o.bargain < 0) continue;
+        const int r = altarR(o.rarity);
+        std::string cost, reward;
+        switch (o.bargain) {
+            case BLOOD_OATH:
+                cost = F("Lose {0} max HP ({1}%).", bloodOathHpCost(hero.maxHp, r), bloodOathPercent(r));
+                reward = T(weaponText[bloodOathWeapon(r)]);
+                break;
+            case CRIMSON_TRADE:
+                cost = F("Pay {0} current HP.", altarTradeHp());
+                reward = F("Receive {0} gold immediately.", altarTradeGold());
+                break;
+            case ASHEN_TITHE:
+                cost = T("Give up 1 Potion.");
+                reward = F("Gain {0} attribute points immediately.", ashenPoints(r));
+                break;
+            case DRAGON_COVENANT:
+                cost = T("Fight 3 Red Dragons at the next Dragon encounter.");
+                reward = T("Defeat all 3 for guaranteed Legendary gear.");
+                break;
+            case TRIAL_OF_MIGHT:
+                cost = F("Next enemy squad: +{0}% HP, Attack, Defense and Magic Res.", altarTrialBoost(r));
+                reward = F("Win the fight for {0} attribute points.", altarTrialPoints(r));
+                break;
+            default:
+                cost = F("Pay {0} gold.", altarVotiveGold());
+                reward = T(ringText[votiveRing(r)]);
+                break;
+        }
+        const sf::FloatRect rect = altarCard(i);
+        const char* locked = altarBargainBlock(o.bargain);
+        const sf::Color rc = RARITY_COLORS[r];
+        drawCard(window, rect, focused(W_ALTAR + i), !locked, shade(rc, -70));
+        drawTextFit(window, std::to_string(i + 1) + ") " + T(names[o.bargain]), rect.left + 12.f, rect.top + 10.f,
+                    17, rect.width - 24.f, sf::Color(231, 182, 241));
+        drawTextFit(window, T(RARITY_NAMES[r]), rect.left + 12.f, rect.top + 34.f, 13, rect.width - 24.f, rc);
+        float y = rect.top + 62.f;
+        drawText(window, T("Cost"), rect.left + 12.f, y, 12, sf::Color(170, 140, 140));
+        y += 17.f;
+        y += 16.f * drawWrapped(window, cost, rect.left + 12.f, y, 13, rect.width - 24.f, 16.f, sf::Color(245, 163, 160), 4);
+        y += 10.f;
+        drawText(window, T("Reward"), rect.left + 12.f, y, 12, sf::Color(150, 170, 140));
+        y += 17.f;
+        drawWrapped(window, reward, rect.left + 12.f, y, 13, rect.width - 24.f, 16.f, sf::Color(229, 221, 204), 5);
         if (locked)
-            drawTextFit(window, T(locked), r.left + 11.f, r.top + 116.f, 11, r.width - 22.f, sf::Color(205, 180, 204));
+            drawTextFit(window, T(locked), rect.left + 12.f, rect.top + rect.height - 24.f, 12, rect.width - 24.f,
+                        sf::Color(205, 180, 204));
     }
     drawButton(window, ALTAR_LEAVE, T("Leave without a bargain"), focused(W_ALTAR_LEAVE), true, "", 14);
 }

@@ -1,3 +1,4 @@
+#include <set>
 // Run on Linux with SFML 2.6 and an X11 display (Xvfb also works).
 #include "../src/persist.hpp"
 #include <cassert>
@@ -299,6 +300,7 @@ void checkAltarBargains(Game& game) {
         game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
         game.touchProp(game.props.front());
         assert(game.state == State::Altar && game.roomClear());
+        game.altarOffers = {{{BLOOD_OATH, R_RARE}, {CRIMSON_TRADE, R_RARE}, {ASHEN_TITHE, R_RARE}}};
     };
     enter();
     const int maxHp = game.hero.maxHp;
@@ -357,6 +359,7 @@ void checkAltarBargains(Game& game) {
     assert(game.loadRun() && !game.hero.bloodOath && game.hero.bag.size() == 1);
 
     game.depth = QUEEN_DEPTH - 1;
+    game.altarOffers = {{{BLOOD_OATH, R_RARE}, {CRIMSON_TRADE, R_RARE}, {ASHEN_TITHE, R_RARE}}};
     assert(!game.canTakeAltarBargain(BLOOD_OATH));
     game.mode = 1;
     assert(game.canTakeAltarBargain(BLOOD_OATH));
@@ -369,6 +372,7 @@ void checkAltarTrials(Game& game) {
         game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
         game.touchProp(game.props.front());
         assert(game.state == State::Altar);
+        game.altarOffers = {{{DRAGON_COVENANT, R_LEGEND}, {TRIAL_OF_MIGHT, R_RARE}, {SILVER_VOTIVE, R_RARE}}};
     };
     game.newRun(ClassType::Swordsman);
     game.depth = DRAGON_DEPTH - 1;
@@ -441,6 +445,90 @@ void checkAltarTrials(Game& game) {
     assert(game.hero.gold == 0 && game.hero.bag.back().slot == SLOT_RING && game.hero.bag.back().rarity == R_EPIC);
 }
 
+void checkAltarRarity(Game& game) {
+    game.difficulty = 1;
+    game.mode = 0;
+    game.newRun(ClassType::Rogue);
+    std::set<std::string> seen;
+    int rarityCount[RARITY_COUNT] = {};
+    for (int d = 1; d < DRAGON_DEPTH; ++d) {
+        game.depth = d;
+        game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+        const auto first = game.altarOffers;
+        std::string key;
+        for (int i = 0; i < ALTAR_OFFERS; ++i) {
+            const AltarOffer& o = first[i];
+            assert(o.bargain >= 0 && o.bargain < ALTAR_BARGAINS && o.rarity >= R_COMMON && o.rarity <= R_LEGEND);
+            if (o.bargain == DRAGON_COVENANT) assert(o.rarity == R_LEGEND);
+            for (int j = 0; j < i; ++j) assert(first[j].bargain != o.bargain);
+            key += std::to_string(o.bargain) + ":" + std::to_string(o.rarity) + " ";
+            ++rarityCount[o.rarity];
+        }
+        seen.insert(key);
+        game.saveRun();
+        assert(game.loadRun());
+        for (int i = 0; i < ALTAR_OFFERS; ++i)
+            assert(game.altarOffers[i].bargain == first[i].bargain && game.altarOffers[i].rarity == first[i].rarity);
+    }
+    assert(seen.size() >= 3);  // different altars show different offers
+
+    // Late in Story, bargains with no boss left are not offered.
+    game.depth = QUEEN_DEPTH - 1;
+    for (int t = 0; t < 20; ++t) {
+        game.runSeed += 2;
+        game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+        for (const AltarOffer& o : game.altarOffers)
+            assert(o.bargain != BLOOD_OATH && o.bargain != DRAGON_COVENANT && o.bargain != TRIAL_OF_MIGHT);
+    }
+
+    // Rarity changes the reward.
+    game.depth = 3;
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+    game.touchProp(game.props.front());
+    game.altarOffers = {{{SILVER_VOTIVE, R_LEGEND}, {ASHEN_TITHE, R_COMMON}, {CRIMSON_TRADE, R_EPIC}}};
+    assert(game.altarTradeGold() == (30 + 3 * 5) * 150 / 100);
+    assert(!game.canTakeAltarBargain(BLOOD_OATH));
+    game.hero.gold = game.altarVotiveGold();
+    game.hero.bag.clear();
+    game.activate(W_ALTAR + 0);
+    assert(game.hero.gold == 0 && game.hero.bag.back().rarity == R_LEGEND && game.hero.bag.back().slot == SLOT_RING);
+
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+    game.touchProp(game.props.front());
+    game.altarOffers = {{{ASHEN_TITHE, R_COMMON}, {BLOOD_OATH, R_EPIC}, {TRIAL_OF_MIGHT, R_LEGEND}}};
+    const int pts = game.hero.statPoints;
+    game.hero.cons[C_POTION] = 2;
+    game.activate(W_ALTAR + 0);
+    assert(game.hero.statPoints == pts + 1);
+
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+    game.touchProp(game.props.front());
+    game.altarOffers = {{{ASHEN_TITHE, R_COMMON}, {BLOOD_OATH, R_EPIC}, {TRIAL_OF_MIGHT, R_LEGEND}}};
+    const int maxHp = game.hero.maxHp;
+    game.activate(W_ALTAR + 1);
+    assert(game.hero.bloodOath && game.hero.bloodOathRarity == R_EPIC && game.hero.maxHp == maxHp - maxHp * 10 / 100);
+    game.saveRun();
+    assert(game.loadRun() && game.hero.bloodOathRarity == R_EPIC && game.hero.maxHp == maxHp - maxHp * 10 / 100);
+
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+    game.touchProp(game.props.front());
+    game.altarOffers = {{{ASHEN_TITHE, R_COMMON}, {BLOOD_OATH, R_EPIC}, {TRIAL_OF_MIGHT, R_LEGEND}}};
+    game.activate(W_ALTAR + 2);
+    assert(game.hero.altarTrial == AltarTrial::Might && game.hero.trialRarity == R_LEGEND);
+    game.saveRun();
+    assert(game.loadRun() && game.hero.trialRarity == R_LEGEND);
+    ++game.depth;
+    game.beginNode(NodeType::Fight, static_cast<int>(Theme::Crypt));
+    const Enemy base = game.mobs[0].squad.front();
+    game.startBattle(0);
+    assert(game.foes().front().maxHp == (base.maxHp * 150 + 50) / 100);
+    const int before = game.hero.statPoints;
+    for (int j = 0; j < game.foeCount(); ++j) game.onFoeDeath(j, 0.f);
+    game.winBattle();
+    game.settleAltarTrial();
+    assert(game.hero.statPoints == before + 11);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -462,6 +550,7 @@ int main() {
     checkMotionCycles(game);
     checkAltarBargains(game);
     checkAltarTrials(game);
+    checkAltarRarity(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

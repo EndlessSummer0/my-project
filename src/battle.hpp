@@ -88,7 +88,7 @@ void Game::startBattle(int mobIdx) {
     if (hero.altarTrial == AltarTrial::Might && hero.trialMob < 0) {
         hero.trialMob = mobIdx;
         empowerTrialMob(mobs[mobIdx]);
-        addLog(F("Trial of Might: +{0}% enemy combat stats.", ALTAR_TRIAL_BOOST));
+        addLog(F("Trial of Might: +{0}% enemy combat stats.", altarTrialBoost(hero.trialRarity)));
     }
     state = State::Battle;
     hasTarget = false;
@@ -1616,9 +1616,10 @@ void Game::settleAltarTrial() {
                mobs[battleMob].altarEmpowered && allFoesDead()) {
         hero.altarTrial = AltarTrial::None;
         hero.trialMob = -1;
-        hero.statPoints += ALTAR_TRIAL_POINTS;
-        addLog(F("Trial of Might completed. Gained {0} attribute points.", ALTAR_TRIAL_POINTS));
-        toast(T("Trial completed"), F("+{0} attribute points", ALTAR_TRIAL_POINTS), sf::Color(204, 152, 237));
+        const int pts = altarTrialPoints(hero.trialRarity);
+        hero.statPoints += pts;
+        addLog(F("Trial of Might completed. Gained {0} attribute points.", pts));
+        toast(T("Trial completed"), F("+{0} attribute points", pts), sf::Color(204, 152, 237));
     }
 }
 

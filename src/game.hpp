@@ -28,6 +28,8 @@ struct Hero {
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
     int kills = 0;
     bool bloodOath = false;
+    int bloodOathRarity = 1;  // rarity of the bargain, sets the HP cost and the weapon
+    int trialRarity = 1;      // rarity of the Trial of Might
     AltarTrial altarTrial = AltarTrial::None;
     int trialMob = -1;
     Item altarReward;
@@ -388,8 +390,18 @@ struct Game {
     void shopSell(int i);
     void restChoice(bool train);
     int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }
-    int altarTradeGold() const { return 30 + depth * 5; }
-    int altarVotiveGold() const { return 60 + depth * 8; }
+    std::array<AltarOffer, ALTAR_OFFERS> altarOffers{};
+    int altarRarity(int bargain) const {
+        for (const AltarOffer& o : altarOffers) if (o.bargain == bargain) return o.rarity;
+        return 1;
+    }
+    bool altarOffered(int bargain) const {
+        for (const AltarOffer& o : altarOffers) if (o.bargain == bargain) return true;
+        return false;
+    }
+    void rollAltarOffers();
+    int altarTradeGold() const { return (30 + depth * 5) * CRIMSON_GOLD_PERCENT_BY[altarR(altarRarity(CRIMSON_TRADE))] / 100; }
+    int altarVotiveGold() const { return (60 + depth * 8) * VOTIVE_PRICE_PERCENT_BY[altarR(altarRarity(SILVER_VOTIVE))] / 100; }
     const char* altarBargainBlock(int choice) const;
     bool canTakeAltarBargain(int choice) const { return altarBargainBlock(choice) == nullptr; }
     void empowerTrialMob(Mob& mob);
