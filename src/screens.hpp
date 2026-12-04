@@ -195,6 +195,7 @@ void Game::startFromMenu(int cls) {
 }
 
 void Game::returnToMenu() {
+    if (state != State::Victory && state != State::GameOver) saveRun();   // keep the exact spot
     state = State::Menu;
     focusId = -1;
     clearEffects();
@@ -263,7 +264,7 @@ void Game::activate(int id) {
         case W_P_RESUME:  state = pausedFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_P_OPTIONS: openOptions(State::Paused); break;
         case W_P_MENU:    audio.play(Sfx::Click); returnToMenu(); break;
-        case W_P_EXIT:    window.close(); break;
+        case W_P_EXIT:    saveRun(); window.close(); break;
         case W_CH_OK:     closeCharacter(true); break;
         case W_CH_RESET:  for (int& q : pending) q = 0; audio.play(Sfx::Click); break;
         case W_SHOP_LEAVE: state = State::Exploring; audio.play(Sfx::Click); break;
@@ -368,6 +369,7 @@ void Game::onKey(sf::Keyboard::Key k) {
 void Game::handleEvent(const sf::Event& ev) {
     switch (ev.type) {
         case sf::Event::Closed:
+            if (state != State::Menu && state != State::Victory && state != State::GameOver) saveRun();
             window.close();
             break;
         case sf::Event::KeyPressed:
@@ -1850,7 +1852,7 @@ void Game::drawPause() {
     drawTitle(T("PAUSED"), 104.f, 30, sf::Color(235, 190, 90));
     const std::string labels[4] = {T("Resume"), T("Options"), T("Quit to menu"), T("Exit game")};
     for (int i = 0; i < 4; ++i) drawButton(window, pauseButton(i), labels[i], focused(W_P_RESUME + i), true, "", 15);
-    drawText(window, T("Your run is saved at the start of every room."), WIN_W / 2.f, 352.f, 11, sf::Color(170, 165, 160), true);
+    drawText(window, T("Your progress is saved when you leave."), WIN_W / 2.f, 352.f, 11, sf::Color(170, 165, 160), true);
     drawText(window, T("Battle: 1-6 actions, Tab: change target"), WIN_W / 2.f, 372.f, 11, sf::Color(170, 165, 160), true);
     drawText(window, T("C: character   H: potion   M: mute"), WIN_W / 2.f, 390.f, 11, sf::Color(170, 165, 160), true);
     drawText(window, T("Controller: A confirm, B back, Y character"), WIN_W / 2.f, 408.f, 11, sf::Color(170, 165, 160), true);

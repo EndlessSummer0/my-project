@@ -125,9 +125,10 @@ void Game::deleteSave() const {
     g_saveExists = 0;
 }
 
-// Saved at the start of every room, so the room itself is rebuilt from the seed.
+// Saved at the start of every room and when the player leaves. The room is rebuilt from
+// the seed, then the "room" line puts back what already happened in it.
 void Game::saveRun() const {
-    if (!runActive) return;
+    if (!runActive || hero.hp <= 0) return;   // never save a hero who is already dead
     std::ofstream out(SAVE_FILE);
     if (!out) return;
     const Hero& h = hero;
@@ -150,6 +151,22 @@ void Game::saveRun() const {
     for (const Item& it : h.equip) out << " " << itemToStr(it);
     out << "\nbag";
     for (const Item& it : h.bag) out << " " << itemToStr(it);
+    out << "\n";
+    // what has already happened inside the current room
+    bool chestUsed = false, fireUsed = false, chestGone = true;
+    for (const Prop& p : props) {
+        if (p.kind == PROP_CHEST) { chestUsed = chestUsed || p.used; chestGone = false; }
+        if (p.kind == PROP_FIRE) fireUsed = fireUsed || p.used;
+    }
+    if (nodeType != NodeType::Treasure) chestGone = false;
+    out << "room " << static_cast<int>(h.pos.x) << " " << static_cast<int>(h.pos.y) << " " << (treasureOpened ? 1 : 0) << " "
+        << ((chestUsed || chestGone) ? 1 : 0) << " " << (fireUsed ? 1 : 0);
+    for (bool b : shopBought) out << " " << (b ? 1 : 0);
+    out << " " << mobs.size();
+    for (const Mob& m : mobs) {
+        out << " " << static_cast<int>(m.pos.x) << " " << static_cast<int>(m.pos.y) << " " << m.squad.size();
+        for (const Enemy& e : m.squad) out << " " << (e.alive ? std::max(1, e.hp) : 0);
+    }
     out << "\n";
     g_saveExists = out.good() ? 1 : 0;
 }
@@ -224,5 +241,57 @@ bool Game::loadRun() {
     turnCount = 0;
     addLog(T("Welcome back."));
     loadRoom();
+    restoreRoom(getInts(kv, "room"));
     return true;
+}
+
+// Puts the room back the way it was when the game was saved: dead monsters stay dead,
+// used chests and campfires stay used, bought goods stay sold.
+void Game::restoreRoom(const std::vector<int>& r) {
+    constexpr std::size_t SHOP_N = sizeof(shopBought) / sizeof(shopBought[0]);
+    if (r.size() < 6 + SHOP_N) return;
+    std::size_t i = 0;
+    const sf::Vector2f pos(static_cast<float>(r[i]), static_cast<float>(r[i + 1]));
+    i += 2;
+    if (!blocked(pos.x, pos.y)) hero.pos = pos;
+    treasureOpened = r[i++] != 0;
+    const bool chestUsed = r[i++] != 0;
+    const bool fireUsed = r[i++] != 0;
+    for (std::size_t b = 0; b < SHOP_N; ++b) shopBought[b] = r[i++] != 0;
+    for (Prop& p : props) {
+        if (p.kind == PROP_CHEST) p.used = chestUsed;
+        if (p.kind == PROP_FIRE) p.used = fireUsed;
+    }
+    const int nMobs = std::clamp(r[i++], 0, 64);
+    // an opened mimic chest turned into a monster
+    if (chestUsed && treasureMimic) {
+        Prop* chest = nullptr;
+        for (Prop& p : props) if (p.kind == PROP_CHEST) chest = &p;
+        if (static_cast<int>(mobs.size()) < nMobs) {
+            Mob m;
+            m.squad.push_back(makeEnemy(EnemyKind::Mimic, false, ELITE_NONE));
+            m.pos = chest ? chest->pos : hero.pos;
+            mobs.push_back(m);
+        }
+        props.erase(std::remove_if(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_CHEST; }), props.end());
+    }
+    for (int k = 0; k < nMobs && i + 3 <= r.size(); ++k) {
+        const int x = r[i], y = r[i + 1], n = std::clamp(r[i + 2], 0, 8);
+        i += 3;
+        if (i + n > r.size()) return;
+        if (k < static_cast<int>(mobs.size())) {
+            Mob& m = mobs[k];
+            if (!blocked(static_cast<float>(x), static_cast<float>(y))) m.pos = sf::Vector2f(static_cast<float>(x), static_cast<float>(y));
+            for (int e = 0; e < n && e < static_cast<int>(m.squad.size()); ++e) {
+                Enemy& en = m.squad[e];
+                const int hp = std::clamp(r[i + e], 0, en.maxHp);
+                en.hp = hp;
+                en.alive = hp > 0;
+                en.shownHp = en.ghostHp = static_cast<float>(hp);
+            }
+        }
+        i += n;
+    }
+    if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss))
+        audio.playTrack(Track::Calm, themeDef().musicPitch);
 }

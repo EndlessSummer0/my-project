@@ -507,6 +507,7 @@ struct Game {
     bool hasSave() const;
     void saveRun() const;
     bool loadRun();
+    void restoreRoom(const std::vector<int>& r);
     void deleteSave() const;
 
     // ----- main loop -----

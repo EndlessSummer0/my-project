@@ -37,7 +37,7 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
   character screen (**C**, tab Equipment). Sell what you don't need to the merchant.
 - **Items in battle** (5): Potion (heal), Ether (restore Mana / Stamina) and Bomb (fire damage to every foe).
 - Each level gives **3 attribute points** (Strength, Dexterity, Intelligence, Constitution) to spend yourself.
-- The game **saves at the start of every room**. Choose **Continue** in the menu to go on.
+- The game saves at the start of every room, and again (at the exact spot) when you quit to the menu or close the game. Choose **Continue** in the menu to carry on where you left.
 - **Records**: 12 achievements and the high-score table.
 - **Options**: language (English, Español, Português, Français), music volume, sound volume, battle speed,
   screen shake and full screen / window. Settings are saved.
