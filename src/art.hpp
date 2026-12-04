@@ -1,0 +1,171 @@
+// art.hpp - the painted pictures (heroes, monsters, props, icons, effects,
+// battle backgrounds). They are built into the program from art_data.hpp
+// (made by tools/embed_art.cpp). Without them the game falls back to the
+// shapes in sprites.hpp, so it always runs.
+#pragma once
+#include "data.hpp"
+
+#if defined(__has_include)
+#  if __has_include("../art_data.hpp")
+#    include "../art_data.hpp"
+#    define DUNGEON_EMBED_ART
+#  endif
+#endif
+
+// One picture. Sizes are in game units: the picture is scaled by upp (units per
+// pixel), its anchor pixel lands on the local point (0, foot).
+struct ArtPic {
+    sf::Texture tex;
+    sf::Vector2f anchor;
+    float upp = 1.f, foot = 0.f;
+    bool ok = false;
+};
+
+enum ArtIcon {
+    ICON_SWORD, ICON_BOW, ICON_AXE, ICON_STAFF, ICON_DAGGERS, ICON_MACE,
+    ICON_ARMOR_LIGHT, ICON_ARMOR_HEAVY, ICON_RING, ICON_POTION, ICON_ETHER, ICON_BOMB,
+    ICON_SATCHEL, ICON_COINBAG, ICON_DRAGONSCALE, ICON_CROWN, ICON_HEART, ICON_CHARM, ICON_WARPAINT, ICON_TOOTH, ICON_SCROLL,
+    ICON_COUNT
+};
+enum ArtFx { FXA_ARROW, FXA_VENOM, FXA_FIREBALL, FXA_ICE, FXA_ORB, FXA_DAGGER, FXA_EXPLOSION, FXA_SMOKE, FXA_SHIELD, FXA_RING, FXA_COUNT };
+enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_PROP_COUNT };
+
+constexpr int HERO_FRAMES = 4;      // idle, attack, skill, hurt
+constexpr int WALK_FRAMES = 6;
+enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT };
+
+struct Art {
+    ArtPic hero[6][HERO_FRAMES];
+    ArtPic walk[6][WALK_FRAMES];
+    ArtPic monster[ENEMY_KINDS];
+    ArtPic prop[ART_PROP_COUNT];
+    ArtPic icon[ICON_COUNT];
+    ArtPic node[NODE_TYPES];
+    ArtPic fx[FXA_COUNT];
+    ArtPic bg[THEME_COUNT];
+    sf::Shader flashShader;
+    bool shaderOk = false;
+    bool loaded = false;
+    bool enabled = true;          // "Classic art" option turns it off
+
+    bool on() const { return loaded && enabled; }
+    const ArtPic* heroPic(ClassType c, int f) const { const ArtPic& p = hero[static_cast<int>(c)][f]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* walkPic(ClassType c, int f) const { const ArtPic& p = walk[static_cast<int>(c)][f]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* monsterPic(EnemyKind k) const { const ArtPic& p = monster[static_cast<int>(k)]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* propPic(int i) const { return on() && prop[i].ok ? &prop[i] : nullptr; }
+    const ArtPic* iconPic(int i) const { return on() && i >= 0 && i < ICON_COUNT && icon[i].ok ? &icon[i] : nullptr; }
+    const ArtPic* nodePic(NodeType t) const { const ArtPic& p = node[static_cast<int>(t)]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* fxPic(int i) const { return on() && fx[i].ok ? &fx[i] : nullptr; }
+    const ArtPic* bgPic(int theme) const { return on() && theme >= 0 && theme < THEME_COUNT && bg[theme].ok ? &bg[theme] : nullptr; }
+
+    // Finds where a picture with this name belongs.
+    ArtPic* slot(const std::string& n) {
+        static const char* const CLS[6] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin"};
+        static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt"};
+        static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
+                                                     "ogre", "golem", "dragon", "demon", "queen", "mimic"};
+        static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open"};
+        static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
+                                                     "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
+                                                     "heart", "charm", "warpaint", "tooth", "scroll"};
+        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss"};
+        static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
+        static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
+        for (int c = 0; c < 6; ++c) {
+            for (int f = 0; f < HERO_FRAMES; ++f)
+                if (n == std::string("hero_") + CLS[c] + "_" + POSE[f]) return &hero[c][f];
+            for (int f = 0; f < WALK_FRAMES; ++f)
+                if (n == std::string("walk_") + CLS[c] + "_" + std::to_string(f)) return &walk[c][f];
+        }
+        for (int i = 0; i < ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
+        for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
+        for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
+        for (int i = 0; i < NODE_TYPES; ++i) if (n == std::string("map_") + NODE[i]) return &node[i];
+        for (int i = 0; i < FXA_COUNT; ++i) if (n == std::string("fx_") + FX[i]) return &fx[i];
+        for (int i = 0; i < THEME_COUNT; ++i) if (n == std::string("bg_") + BG[i]) return &bg[i];
+        return nullptr;
+    }
+
+    void load() {
+        int count = 0;
+#ifdef DUNGEON_EMBED_ART
+        for (int i = 0; i < ART_BLOB_COUNT; ++i) {
+            const ArtBlob& b = ART_BLOBS[i];
+            ArtPic* p = slot(b.name);
+            if (!p || !p->tex.loadFromMemory(b.data, b.size)) continue;
+            p->anchor = {b.ax, b.ay};
+            p->upp = b.upp;
+            p->foot = b.foot;
+            p->tex.setSmooth(true);
+            // pictures are often drawn smaller than they are stored; mipmaps keep them clean
+            if (std::string(b.name).rfind("bg_", 0) != 0) p->tex.generateMipmap();
+            p->ok = true;
+            ++count;
+        }
+#endif
+        loaded = count > 0;
+        if (sf::Shader::isAvailable()) {
+            const char* frag =
+                "uniform sampler2D texture; uniform float flash;"
+                "void main() {"
+                "  vec4 c = texture2D(texture, gl_TexCoord[0].xy) * gl_Color;"
+                "  gl_FragColor = vec4(mix(c.rgb, vec3(1.0), flash), c.a);"
+                "}";
+            shaderOk = flashShader.loadFromMemory(frag, sf::Shader::Fragment);
+            if (shaderOk) flashShader.setUniform("texture", sf::Shader::CurrentTexture);
+        }
+    }
+};
+Art g_art;
+
+// Draws a picture in local units: its anchor at (pos.x, pos.y + foot), scaled by s
+// (negative sx mirrors it). Honours g_flash / g_alpha like the shape helpers.
+void drawPic(sf::RenderTarget& t, const ArtPic& p, RS rs, sf::Vector2f pos = {0.f, 0.f}, float sx = 1.f, float sy = 1.f,
+             sf::Color col = sf::Color::White, float rot = 0.f) {
+    sf::Sprite sp(p.tex);
+    sp.setOrigin(p.anchor);
+    sp.setPosition(pos.x, pos.y + p.foot);
+    sp.setRotation(rot);
+    sp.setScale(p.upp * sx, p.upp * sy);
+    col.a = u8(col.a * g_alpha);
+    sp.setColor(col);
+    const float fl = clamp01(g_flash);
+    if (fl > 0.f && g_art.shaderOk) {
+        g_art.flashShader.setUniform("flash", fl);
+        rs.shader = &g_art.flashShader;
+        t.draw(sp, rs);
+        return;
+    }
+    t.draw(sp, rs);
+    if (fl > 0.f) {   // no shaders: brighten with a second, added copy
+        sp.setColor(sf::Color(255, 255, 255, u8(255 * fl * g_alpha)));
+        rs.blendMode = sf::BlendAdd;
+        t.draw(sp, rs);
+    }
+}
+
+// Draws an icon centred on c, its longest side `size` units long.
+void drawIcon(sf::RenderTarget& t, const ArtPic& p, sf::Vector2f c, float size, sf::Color col = sf::Color::White, float rot = 0.f) {
+    sf::Sprite sp(p.tex);
+    sp.setOrigin(p.anchor);
+    sp.setPosition(c);
+    sp.setRotation(rot);
+    sp.setScale(p.upp * size, p.upp * size);
+    col.a = u8(col.a * g_alpha);
+    sp.setColor(col);
+    t.draw(sp);
+}
+
+// Icon picture for an item, or -1.
+int itemIcon(const Item& it) {
+    if (!it.valid()) return -1;
+    if (it.slot == SLOT_WEAPON) return ICON_SWORD + std::clamp(it.kind, 0, 5);
+    if (it.slot == SLOT_ARMOR) return it.kind ? ICON_ARMOR_HEAVY : ICON_ARMOR_LIGHT;
+    return ICON_RING;
+}
+
+// Icon picture for a relic (index into RELICS), or -1.
+int relicIcon(int r) {
+    static const int R[RELIC_COUNT] = {-1, ICON_SATCHEL, ICON_COINBAG, ICON_DRAGONSCALE, ICON_CROWN, ICON_HEART, ICON_CHARM, ICON_WARPAINT, ICON_TOOTH};
+    return r >= 0 && r < RELIC_COUNT ? R[r] : -1;
+}

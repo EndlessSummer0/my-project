@@ -71,7 +71,8 @@ so no image or audio files are needed.
 | `src/lang.hpp`, `src/lang_table.hpp` | Languages: `T("text")` / `F("text {0}", value)` and the translation table |
 | `src/audio.hpp` | Generated sound effects and music |
 | `src/data.hpp` | Classes, skills, upgrades, monsters, items, rooms, relics and achievements |
-| `src/sprites.hpp` | Drawing of the hero, monsters, chests, campfire and merchant |
+| `src/art.hpp` | Loads the painted pictures and draws them (heroes, monsters, props, icons, effects, battle backgrounds) |
+| `src/sprites.hpp` | Animates the pictures; the older shape drawings are kept as a fallback |
 | `src/game.hpp` | The `Game` struct (all game state) |
 | `src/world.hpp` | Window, rooms, map, exploration, shop, campfire, treasure, character sheet |
 | `src/battle.hpp` | Turn-based group battles, skills and enemy moves |
@@ -80,6 +81,10 @@ so no image or audio files are needed.
 | `font_data.hpp` | `font.otf` as a C++ byte array, so the font is built into the program |
 | `tools/embed_font.cpp` | Small C++ tool that regenerates `font_data.hpp` from a font file |
 | `font.otf` | Font used for in-game text (only needed if `font_data.hpp` is missing) |
+| `art/game/` | The game's pictures as PNG files, plus `manifest.txt` (anchor point and size of each picture) |
+| `art_data.hpp` | Every picture in `art/game/` as a C++ byte array, so the art is built into the program |
+| `tools/embed_art.cpp` | Regenerates `art_data.hpp` after a picture changes: `g++ -std=c++17 tools/embed_art.cpp -o embed_art && ./embed_art art/game art_data.hpp` |
+| `art/ART_PROMPTS*.md` | The prompts used to make the art |
 | `release/` | Ready-to-play Windows build |
 | `_command.txt` | My personal build notes |
 

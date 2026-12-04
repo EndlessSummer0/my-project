@@ -2,7 +2,7 @@
 // roughly 40 units tall and facing right. The caller positions, scales and flips
 // it through the render states' transform.
 #pragma once
-#include "data.hpp"
+#include "art.hpp"
 
 void drawSlime(sf::RenderTarget& t, RS rs, float time) {
     const float sq = std::sin(time * 4.f) * 0.08f;
@@ -353,7 +353,58 @@ void drawMimic(sf::RenderTarget& t, RS rs, float time, bool open) {
     t.draw(circ(1.2f, sf::Color::Black, {11.5f, -9.f}), lid);
 }
 
+// ---------- Painted monsters ----------
+// Idle motion for the pictures: breathing, hovering, squishing. alt = the
+// monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
+bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt) {
+    const ArtPic* p = g_art.monsterPic(k);
+    if (!p) return false;
+    float sx = 1.f, sy = 1.f, y = 0.f;
+    sf::Color col = sf::Color::White;
+    switch (k) {
+        case EnemyKind::Slime: {
+            const float q = std::sin(time * 4.f) * 0.07f;
+            sx = 1.f + q; sy = 1.f - q;
+            break;
+        }
+        case EnemyKind::Bat:
+            y = std::sin(time * 5.f) * 3.f;
+            sy = 0.9f + 0.1f * std::fabs(std::sin(time * 9.f));
+            break;
+        case EnemyKind::Wraith:
+            y = std::sin(time * 2.2f) * 2.5f;
+            col.a = alt ? 110 : 235;
+            break;
+        case EnemyKind::Dragon:
+            if (alt) {
+                y = -14.f + std::sin(time * 3.f) * 3.f;
+                t.draw(circ(20.f, sf::Color(0, 0, 0, u8(60 * g_alpha)), {0.f, 16.f}, NONE, 0.f, {1.2f, 0.25f}), rs);
+            } else {
+                sy = 1.f + std::sin(time * 2.f) * 0.015f;
+            }
+            break;
+        case EnemyKind::Golem:
+            sy = 1.f + std::sin(time * 1.5f) * 0.01f;
+            if (alt) col = sf::Color(170, 190, 255);
+            break;
+        case EnemyKind::Queen:
+            sy = 1.f + std::sin(time * 2.f) * 0.015f;
+            if (alt) {
+                const float pl = 0.5f + 0.5f * std::sin(time * 6.f);
+                t.draw(circ(26.f + pl * 3.f, sf::Color(255, 40, 60, u8((50 + 40 * pl) * g_alpha)), {0.f, -6.f}), RS(sf::BlendAdd).transform * rs.transform);
+                col = sf::Color(255, 190, 190);
+            }
+            break;
+        default:
+            sy = 1.f + std::sin(time * 2.5f) * 0.025f;
+            break;
+    }
+    drawPic(t, *p, rs, {0.f, y}, sx, sy, col);
+    return true;
+}
+
 void drawEnemySprite(sf::RenderTarget& t, const RS& rs, EnemyKind k, float time, bool rage = false) {
+    if (drawEnemyArt(t, rs, k, time, rage)) return;
     switch (k) {
         case EnemyKind::Slime:    drawSlime(t, rs, time);        break;
         case EnemyKind::Bat:      drawBat(t, rs, time);          break;
@@ -372,6 +423,15 @@ void drawEnemySprite(sf::RenderTarget& t, const RS& rs, EnemyKind k, float time,
 
 // ---------- Props: merchant, campfire, treasure chest ----------
 void drawChest(sf::RenderTarget& t, RS rs, float time, bool open) {
+    if (const ArtPic* p = g_art.propPic(open ? ART_CHEST_OPEN : ART_CHEST)) {
+        t.draw(circ(17.f, sf::Color(0, 0, 0, 60), {0.f, 14.f}, NONE, 0.f, {1.1f, 0.25f}), rs);
+        if (open) t.draw(circ(16.f, sf::Color(255, 220, 120, 70), {0.f, -2.f}), RS(sf::BlendAdd).transform * rs.transform);
+        drawPic(t, *p, rs);
+        const float glint = std::fmod(time, 2.5f);
+        if (!open && glint < 0.3f)
+            t.draw(circ(2.f + glint * 6.f, sf::Color(255, 255, 220, u8(255 * (1.f - glint / 0.3f))), {9.f, -4.f}), rs);
+        return;
+    }
     const sf::Color wood(130, 85, 45), dark(70, 45, 25), gold(225, 185, 70);
     t.draw(circ(17.f, sf::Color(0, 0, 0, 60), {0.f, 15.f}, NONE, 0.f, {1.1f, 0.25f}), rs);
     if (open) t.draw(circ(14.f, sf::Color(255, 220, 120, 90), {0.f, -4.f}), rs);
@@ -391,6 +451,13 @@ void drawChest(sf::RenderTarget& t, RS rs, float time, bool open) {
 }
 
 void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
+    if (const ArtPic* p = g_art.propPic(ART_CAMPFIRE)) {
+        const float f = 0.5f + 0.5f * std::sin(time * 11.f) * std::sin(time * 7.f + 1.f);
+        t.draw(circ(20.f + f * 3.f, sf::Color(255, 140, 50, u8(45 + 25 * f)), {0.f, -2.f}), RS(sf::BlendAdd).transform * rs.transform);
+        // the flames stretch a little, the stones stay put
+        drawPic(t, *p, rs, {0.f, 0.f}, 1.f - f * 0.03f, 1.f + f * 0.06f);
+        return;
+    }
     t.draw(circ(18.f, sf::Color(0, 0, 0, 70), {0.f, 10.f}, NONE, 0.f, {1.2f, 0.3f}), rs);
     for (int i = 0; i < 7; ++i) {
         const float a = i * 2.f * PI / 7.f;
@@ -408,6 +475,11 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
 }
 
 void drawMerchant(sf::RenderTarget& t, RS rs, float time) {
+    if (const ArtPic* p = g_art.propPic(ART_MERCHANT)) {
+        t.draw(circ(22.f, sf::Color(255, 200, 100, 30), {0.f, -10.f}), RS(sf::BlendAdd).transform * rs.transform);
+        drawPic(t, *p, rs, {0.f, 0.f}, 1.f, 1.f + std::sin(time * 2.f) * 0.008f);
+        return;
+    }
     const float bob = std::sin(time * 2.f) * 0.6f;
     rs.transform.translate(0.f, bob);
     const sf::Color cloak(110, 60, 120), dark(50, 25, 60), skin(220, 180, 140);
@@ -454,6 +526,46 @@ RS rotatedAbout(RS rs, sf::Vector2f pivot, float angle) {
     return rs;
 }
 
+// ---------- Painted heroes ----------
+bool g_heroSkillPose = false;   // the running pose belongs to a skill (picks the skill picture)
+
+bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, bool moving, float time, Pose pose, float pp) {
+    if (!g_art.heroPic(cls, HF_IDLE)) return false;
+    if (moving) {
+        const int f = static_cast<int>(std::floor(walk * WALK_FRAMES / (2.f * PI))) % WALK_FRAMES;
+        if (const ArtPic* w = g_art.walkPic(cls, (f + WALK_FRAMES) % WALK_FRAMES)) {
+            drawPic(t, *w, rs);
+            return true;
+        }
+    }
+    int frame = HF_IDLE;
+    float push = 0.f;
+    const bool active = pp > 0.08f && pp < 0.88f;
+    switch (pose) {
+        case Pose::Idle: break;
+        case Pose::Hurt: frame = pp < 0.9f ? HF_HURT : HF_IDLE; break;
+        case Pose::Block:
+            frame = g_heroSkillPose ? HF_SKILL : HF_IDLE;
+            push = std::sin(std::min(1.f, pp * 2.f) * PI * 0.5f) * 3.f;
+            break;
+        case Pose::Heavy:
+        case Pose::Cast:
+            if (active) frame = g_heroSkillPose || pose == Pose::Heavy ? HF_SKILL : HF_ATTACK;
+            break;
+        default:   // Swing, Shoot, Stab
+            if (active) frame = g_heroSkillPose ? HF_SKILL : HF_ATTACK;
+            break;
+    }
+    const ArtPic* p = g_art.heroPic(cls, frame);
+    if (!p) p = g_art.heroPic(cls, HF_IDLE);
+    // breathing when standing still; a small pop when a new pose starts
+    float sy = 1.f + std::sin(time * 2.5f) * 0.012f;
+    float sx = 1.f;
+    if (frame != HF_IDLE && pp < 0.2f) { const float k = 1.f - pp / 0.2f; sx += 0.05f * k; sy -= 0.03f * k; }
+    drawPic(t, *p, rs, {push, 0.f}, sx, sy);
+    return true;
+}
+
 void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool moving, float time,
                     bool raging = false, Pose pose = Pose::Idle, float pp = 0.f) {
     const float bob = moving ? -std::fabs(std::sin(walk)) * 2.f : std::sin(time * 2.f) * 0.6f;
@@ -464,6 +576,7 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
         const float p = std::sin(time * 8.f);
         t.draw(circ(20.f + p * 2.f, sf::Color(255, 40, 30, 60), {0.f, 0.f}), rs);
     }
+    if (drawHeroArt(t, rs, cls, walk, moving, time, pose, pp)) return;
     float swing = 0.f;
     if (pose == Pose::Swing) swing = swingAngle(pp, -70.f, 105.f);
     if (pose == Pose::Heavy) swing = swingAngle(pp, -120.f, 135.f);
