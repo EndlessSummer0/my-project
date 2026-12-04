@@ -3,8 +3,14 @@
 #include "lang.hpp"
 
 // ---------- Classes ----------
-enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin };
-constexpr int CLASS_COUNT = 6;
+enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, MartialArtist, Necromancer, Runesmith, Count };
+constexpr int CLASS_COUNT = static_cast<int>(ClassType::Count);
+constexpr int STARTER_CLASS_COUNT = static_cast<int>(ClassType::Mage);
+constexpr int NORMAL_CLASS_END = static_cast<int>(ClassType::Samurai);
+constexpr int HARD_CLASS_END = static_cast<int>(ClassType::MartialArtist);
+constexpr int classUnlockDifficulty(int cls) {
+    return cls < STARTER_CLASS_COUNT ? -1 : cls < NORMAL_CLASS_END ? 1 : cls < HARD_CLASS_END ? 2 : 3;
+}
 
 // The four primary attributes. Everything else (HP, damage, defence...) is derived from them.
 enum Attr { STR, DEX, INT, CON, ATTR_COUNT };
@@ -19,7 +25,7 @@ const sf::Color ELEM_COLORS[ELEM_COUNT] = {
     {220, 220, 220}, {255, 150, 60}, {150, 220, 255}, {150, 255, 90}, {180, 150, 255}, {255, 235, 140}, {200, 90, 255}};
 constexpr int bit(Elem e) { return 1 << e; }
 
-enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE };
+enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE, W_KATANA, W_LANCE, W_SPELLSWORD, W_FISTS, W_BONE_WAND, W_RUNE_HAMMER, WEAPON_COUNT };
 
 struct SkillDef {
     const char* name;
@@ -42,7 +48,7 @@ struct ClassStats {
     const char* basicName;
     SkillDef skills[2];
     PerkDef perks[PERK_TIERS][2];
-    bool usesMana;                       // Mage and Paladin use Mana, everyone else Stamina
+    bool usesMana;                       // Spellcasting classes use Mana, other classes use Stamina
     int regen;                           // resource regained every round
     bool dexWeapon;                      // attack scales with DEX instead of STR
     int attrs[ATTR_COUNT];               // starting attributes
@@ -54,47 +60,89 @@ struct ClassStats {
 
 const ClassStats CLASSES[CLASS_COUNT] = {
     {"Swordsman", "Defend blocks 80% of damage", "Attack",
-     {{"Power Strike", "2x damage, 40% chance to stun", 12, 3},
-      {"Rally", "Heal 25% HP and cure poison, burn, weakness", 10, 4}},
+     {{"Power Strike", "2x physical Attack, 40% chance to stun", 12, 3},
+      {"Rally", "Heal 25% max HP, cure ailments and regain up to 12 Stamina", 10, 4}},
      {{{"Shield Bash", "Power Strike stuns 75% of the time"}, {"Second Wind", "Rally heals 40% instead of 25%"}},
-      {{"Cleave", "Power Strike also hits the other foes for 60%"}, {"Riposte", "While defending, strike back at every attacker"}},
+      {{"Cleave", "Power Strike also hits other foes for 0.85x Attack, without crits"}, {"Riposte", "While defending, strike back at every attacker"}},
       {{"Executioner", "+50% damage to foes below 30% HP"}, {"Fortress", "+4 Defense and +4 Magic Res"}}},
      false, 3, false, {5, 3, 1, 6}, 72, 4, 0, 5, 2, 5, 3, sf::Color(70, 130, 220), W_SWORD, true},
     {"Archer", "Attacks scale with DEX, dodges more often", "Attack",
-     {{"Volley", "3 arrows at random foes, each can crit", 14, 3},
-      {"Venom Arrow", "Hit and poison the target for 4 turns", 8, 4}},
+     {{"Volley", "3 arrows: 0.8x Attack on target, two random arrows at 0.6x without crits", 14, 3},
+      {"Venom Arrow", "1x physical Attack. Poison for 3 + Dexterity per turn for 4 turns", 8, 4}},
      {{{"Multishot", "Volley fires 5 arrows"}, {"Deadly Venom", "Venom Arrow poison is 50% stronger and lasts 6 turns"}},
       {{"Pinning Shot", "Attacks have a 20% chance to stun"}, {"Eagle Eye", "+12% crit, crits deal 2x damage"}},
       {{"Hunter's Mark", "Poisoned foes take 25% more damage"}, {"Evasion", "+10% dodge, dodging restores 6 Stamina"}}},
      false, 3, true, {3, 6, 2, 4}, 64, 1, 0, 3, 3, 8, 8, sf::Color(80, 170, 90), W_BOW, false},
     {"Berserker", "Rage: +50% ATK below 40% HP", "Attack",
-     {{"Frenzy", "2.5x damage, costs 10% HP", 8, 2},
+     {{"Frenzy", "2.15x physical Attack, costs 10% max HP", 10, 3},
       {"War Cry", "The target deals 30% less damage for 3 turns", 8, 4}},
-     {{{"Bloodlust", "Frenzy heals you for 30% of its damage"}, {"Thick Skin", "+25 max HP and +2 Defense"}},
-      {{"Whirlwind", "Frenzy hits every foe"}, {"Intimidate", "War Cry weakens every foe for 4 turns"}},
+     {{{"Bloodlust", "Frenzy heals 25% of damage dealt, up to 20% max HP per use"}, {"Thick Skin", "+25 max HP and +2 Defense"}},
+      {{"Whirlwind", "Frenzy hits the target for 1.9x Attack and others for 1.05x without crits"}, {"Intimidate", "War Cry weakens every foe for 4 turns"}},
       {{"Undying", "Once per battle, survive a killing blow with 1 HP"}, {"Blood Rage", "Rage starts below 60% HP and gives +70% ATK"}}},
      false, 3, false, {7, 2, 0, 6}, 95, 2, 0, 4, 2, 6, 3, sf::Color(200, 70, 50), W_AXE, true},
     {"Mage", "Spells hit Magic Res, not DEF. +6 Mana per turn", "Arcane Bolt",
-     {{"Fireball", "2x fire damage, burns, splashes 30% on other foes", 12, 3},
-      {"Frost Lance", "1.3x frost damage, 45% chance to freeze", 10, 4}},
+     {{"Fireball", "1.65x Magic Power (fire), 3-turn burn, 0.5x splash without crits", 14, 3},
+      {"Frost Lance", "1.3x Magic Power (frost), 45% chance to freeze", 10, 4}},
      {{{"Inferno", "Fireball burns twice as hard"}, {"Deep Freeze", "Frost Lance freezes 70% of the time"}},
       {{"Chain Bolt", "Arcane Bolt also hits every other foe for 50%"}, {"Mana Flow", "+4 Mana per turn"}},
       {{"Archmage", "+25% spell damage"}, {"Mana Shield", "30% of damage taken is paid with Mana"}}},
      true, 6, false, {1, 3, 7, 4}, 52, 2, 6, 1, 6, 5, 5, sf::Color(130, 110, 235), W_STAFF, false},
-    {"Rogue", "Attacks steal gold and can poison. First hit always crits", "Stab",
-     {{"Backstab", "2x damage, 3x against stunned, frozen or poisoned foes", 10, 2},
+    {"Rogue", "Attacks steal gold and can poison. An opening Stab always crits", "Stab",
+     {{"Backstab", "1.55x physical Attack, 2.5x against stunned, frozen or poisoned foes", 10, 2},
       {"Smoke Bomb", "Foes miss 70% of their attacks for 2 turns", 10, 5}},
-     {{{"Assassinate", "Backstab deals 4x against weakened foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
-      {{"Pickpocket", "Steal twice as much gold, sometimes a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
-      {{"Fan of Knives", "Backstab also hits the other foes for 50%"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
+     {{{"Assassinate", "Backstab deals 3.1x Attack against stunned, frozen or poisoned foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
+      {{"Pickpocket", "Triple gold on a successful Stab or Smoke Bomb, once per enemy. Stab may steal a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
+      {{"Fan of Knives", "Backstab hits other foes for 0.65x Attack, without crits"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
      false, 3, true, {3, 7, 2, 4}, 60, 2, 0, 2, 3, 12, 10, sf::Color(150, 150, 170), W_DAGGER, false},
     {"Paladin", "Attacks are Holy: strong against undead and demons", "Attack",
-     {{"Holy Smite", "1.5x holy damage plus Magic Power, heals 50% of it", 12, 3},
+     {{"Holy Smite", "Magic (Holy): 1.65x average of Attack and Magic Power, 1.9x with Shield. Heals 35% of damage, capped at 25% max HP", 12, 3},
       {"Divine Shield", "Shield that absorbs 30% max HP for 2 turns, cures ailments", 12, 5}},
-     {{{"Consecrate", "Holy Smite hits every foe"}, {"Blessed", "Holy Smite heals 100% of its damage"}},
+     {{{"Consecrate", "Holy Smite also hits other foes for 0.7x hybrid power, without crits"}, {"Blessed", "Holy Smite heals 60% of damage, capped at 25% max HP"}},
       {{"Aegis", "Divine Shield absorbs 50% max HP"}, {"Judgement", "Holy Smite stuns 35% of the time"}},
       {{"Crusader", "+6 Attack and +6 Magic Power"}, {"Lay on Hands", "Once per battle, heal 50% when below 25% HP"}}},
      true, 4, false, {5, 1, 4, 6}, 74, 3, 2, 5, 4, 4, 2, sf::Color(235, 200, 90), W_MACE, true},
+    {"Samurai", "Physical critical hits deal 1.8x damage", "Katana Cut",
+     {{"Iaijutsu", "1.6x physical Attack. Focus can guarantee a critical hit", 10, 3},
+      {"Still Mind", "Gain Focus for your next successful strike and a 15% HP barrier for 2 rounds", 8, 4}},
+     {{{"Clean Draw", "Iaijutsu deals 1.9x Attack"}, {"Composure", "Still Mind barrier absorbs 25% max HP"}},
+      {{"Precision", "Gain 8 percentage points of critical chance"}, {"Second Breath", "Still Mind cures poison, burn, weakness and sunder"}},
+      {{"Keen Edge", "Physical critical hits deal 2x damage"}, {"Duelist", "Gain 4 Defense and 4 Magic Res"}}},
+     false, 4, true, {4, 6, 2, 5}, 66, 2, 0, 4, 3, 9, 5, sf::Color(212, 100, 94), W_KATANA, true},
+    {"Lancer", "Physical attacks ignore 25% of enemy Defense", "Thrust",
+     {{"Skewer", "1.75x physical Attack against one foe", 10, 3},
+      {"Sweeping Lance", "0.9x physical Attack against the target and 0.65x against every other foe", 12, 4}},
+     {{{"Bodkin", "Skewer deals 2.05x Attack"}, {"Long Reach", "Sweeping Lance deals 0.85x to secondary targets"}},
+      {{"Brace", "Defend blocks 75% damage"}, {"Hamstring", "Sweeping Lance weakens enemies it hits for 2 rounds"}},
+      {{"Armor Piercer", "Physical attacks ignore 45% of enemy Defense"}, {"Veteran", "Gain 20 max HP and 3 Defense"}}},
+     false, 4, false, {6, 3, 1, 6}, 74, 3, 0, 5, 2, 5, 4, sf::Color(103, 190, 177), W_LANCE, true},
+    {"Spellblade", "Runic Cut restores 2 Mana on a hit", "Runic Cut",
+     {{"Arcane Edge", "Arcane magic at 1.65x average Attack and Magic Power. 1.95x with a barrier", 11, 3},
+      {"Runic Ward", "Gain a barrier equal to 25% max HP for 2 rounds", 9, 4}},
+     {{{"Enchanted Edge", "Arcane Edge uses 1.85x hybrid power, or 2.15x with a barrier"}, {"Warding Mastery", "Runic Ward absorbs 35% max HP"}},
+      {{"Conduit", "Runic Cut restores 4 Mana on a hit"}, {"Dispel", "Runic Ward cures poison, burn, weakness and sunder"}},
+      {{"Runesmith", "Gain 5 Attack and 5 Magic Power"}, {"Spellguard", "Gain 6 Magic Res and 12 max Mana"}}},
+     true, 4, false, {5, 2, 5, 5}, 64, 2, 4, 3, 4, 5, 4, sf::Color(131, 157, 246), W_SPELLSWORD, false},
+    {"Martial Artist", "Attack enters Tiger stance. Defend enters Crane stance", "Fist Strike",
+     {{"Palm Strike", "Physical. Tiger: 1.85x Attack. Crane: 1.35x and weakens for 2 rounds", 10, 3},
+      {"Flowing Counter", "Block part of the next physical hit this round and strike back. Crane blocks more. Tiger hits harder", 9, 3}},
+     {{{"Tiger Palm", "Tiger Palm Strike deals 2.1x Attack"}, {"Crane Nerve", "Crane Palm Strike weakens for 3 rounds"}},
+      {{"Iron Form", "Crane counter blocks 80% instead of 65%"}, {"Pouncing Tiger", "Tiger counter deals 1.45x Attack instead of 1.1x"}},
+      {{"Quick Breath", "Gain 2 extra Stamina each round"}, {"Temple Discipline", "Gain 15 max HP and 4 Defense"}}},
+     false, 4, true, {5, 5, 1, 6}, 70, 3, 0, 4, 3, 7, 7, sf::Color(223, 159, 98), W_FISTS, false},
+    {"Necromancer", "Grave Touch marks foes. Their deaths grant Bone charges. Start with 1", "Grave Touch",
+     {{"Raise Skeleton", "Spend 1 Bone charge to summon a skeleton that strikes for 3 turns", 11, 4},
+      {"Bone Ward", "Spend 1 Bone charge for a 20% HP barrier. Sacrifice an active skeleton for a 35% barrier instead", 8, 4}},
+     {{{"Grave Legion", "Skeleton strikes deal 0.85x Magic Power instead of 0.65x"}, {"Unquiet Bones", "Skeletons last 4 turns"}},
+      {{"Ivory Armor", "Bone Ward absorbs 10% more max HP"}, {"Soul Siphon", "Gain 4 Mana when a marked enemy dies"}},
+      {{"Bone Keeper", "Start each battle with 2 Bone charges"}, {"Death Scholar", "Gain 5 Magic Power and 4 Magic Res"}}},
+     true, 5, false, {2, 3, 6, 5}, 56, 1, 6, 2, 5, 6, 4, sf::Color(175, 150, 205), W_BONE_WAND, false},
+    {"Runesmith", "Basic attacks build Strike runes. Defend builds Guard runes. Max 2 of each", "Forge Hammer",
+     {{"Rune Break", "Spend Strike runes. 1.15x physical Attack plus 0.30x and 25% Defense piercing per rune", 10, 3},
+      {"Mirror Sigil", "Spend Guard runes. Barrier absorbs 10% max HP plus 10% per rune. Reflect part of the first absorbed hit", 10, 4}},
+     {{{"Deep Etching", "Rune Break ignores 35% Defense per rune"}, {"Tempered Edge", "Rune Break deals an extra 0.15x Attack per rune"}},
+      {{"Bright Mirror", "Reflect 75% of first absorbed hit instead of 50%"}, {"Steel Seal", "Mirror Sigil adds 10% max HP to its barrier"}},
+      {{"Quick Forging", "Start each battle with one Strike and one Guard rune"}, {"Forge Plate", "Gain 5 Defense and 5 Magic Res"}}},
+     false, 4, false, {6, 2, 2, 6}, 76, 3, 0, 5, 3, 4, 3, sf::Color(199, 166, 102), W_RUNE_HAMMER, true},
 };
 
 // ---------- Monsters ----------
@@ -143,7 +191,7 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
 // Elite monsters are tougher, have one extra trait and drop better loot.
 enum EliteTrait { ELITE_NONE = -1, ELITE_ARMORED, ELITE_REGEN, ELITE_VAMPIRIC, ELITE_BERSERK, ELITE_SWIFT, ELITE_COUNT };
 const char* const ELITE_NAMES[ELITE_COUNT] = {"Armored", "Regenerating", "Vampiric", "Berserk", "Swift"};
-const char* const ELITE_DESCS[ELITE_COUNT] = {"+6 DEF and RES", "Heals 8% HP every turn", "Heals for half the damage it deals",
+const char* const ELITE_DESCS[ELITE_COUNT] = {"+6 DEF and RES", "Heals 5% HP every turn", "Heals one third of damage dealt, up to one eighth of max HP",
                                               "+30% attack", "+20% evasion"};
 
 // ---------- Difficulty and modes ----------
@@ -154,10 +202,15 @@ struct Difficulty {
     float scoreMul;
 };
 
-const Difficulty DIFFICULTIES[] = {
+constexpr int ESCALATION_DIFFICULTY = 3;
+constexpr int DIFFICULTY_COUNT = 4;
+constexpr double escalationMultiplier(int kills) { return 1.0 + kills / 20.0; }
+
+const Difficulty DIFFICULTIES[DIFFICULTY_COUNT] = {
     {"Easy",   0.8f,  0.8f, 1.25f, 4, 0.6f},
     {"Normal", 1.0f,  1.0f, 1.0f,  3, 1.0f},
     {"Hard",   1.2f,  1.15f, 1.0f, 3, 1.6f},
+    {"Infinite Escalation", 1.2f, 1.15f, 1.0f, 3, 2.0f},
 };
 
 const char* const MODE_NAMES[2] = {"Story", "Endless"};
@@ -233,13 +286,19 @@ enum Rarity { R_COMMON, R_RARE, R_EPIC, R_LEGEND, RARITY_COUNT };
 const char* const RARITY_NAMES[RARITY_COUNT] = {"Common", "Rare", "Epic", "Legendary"};
 const sf::Color RARITY_COLORS[RARITY_COUNT] = {{225, 225, 225}, {110, 170, 255}, {200, 120, 255}, {255, 165, 50}};
 
-const char* const WEAPON_ITEM_NAMES[6][4] = {
+const char* const WEAPON_ITEM_NAMES[WEAPON_COUNT][4] = {
     {"Shortsword", "Longsword", "Knight's Blade", "Runeblade"},
     {"Hunting Bow", "Longbow", "Elven Bow", "Dragonbone Bow"},
     {"Hatchet", "Battle Axe", "War Axe", "Doom Axe"},
     {"Oak Staff", "Crystal Staff", "Arcane Staff", "Archmage Staff"},
     {"Knife", "Dirk", "Shadow Fang", "Kingslayer"},
     {"Club", "Mace", "Holy Mace", "Sunhammer"},
+    {"Iron Katana", "Steel Katana", "Moon Katana", "Storm Katana"},
+    {"Iron Lance", "War Lance", "Silver Pike", "Dragonlance"},
+    {"Rune Sword", "Glyph Blade", "Spellsteel", "Starforged Blade"},
+    {"Training Wraps", "Reinforced Wraps", "Temple Gauntlets", "Dragon Fists"},
+    {"Bone Wand", "Grave Rod", "Ivory Scepter", "Ossuary Scepter"},
+    {"Smith's Hammer", "Runic Hammer", "Glyph Maul", "Worldforge Maul"},
 };
 const char* const ARMOR_ITEM_NAMES[2][4] = {
     {"Cloth Robe", "Studded Vest", "Silk Cloak", "Starweave Robe"},
@@ -287,8 +346,8 @@ Item genItem(int slot, int rarity, int depth, ClassType cls) {
     std::vector<int> secondary;
     switch (slot) {
         case SLOT_WEAPON:
-            primary = c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK;
-            secondary = {ST_CRIT, cls == ClassType::Paladin ? ST_MAG : ST_HP, ST_MP, ST_DODGE, ST_RES};
+            primary = (cls == ClassType::Mage || cls == ClassType::Necromancer) ? ST_MAG : ST_ATK;
+            secondary = {ST_CRIT, (cls == ClassType::Paladin || cls == ClassType::Spellblade) ? ST_MAG : ST_HP, ST_MP, ST_DODGE, ST_RES};
             break;
         case SLOT_ARMOR:
             primary = ST_DEF;
@@ -297,7 +356,7 @@ Item genItem(int slot, int rarity, int depth, ClassType cls) {
         default: {
             const int pick[] = {ST_RES, ST_CRIT, ST_HP, ST_MP, ST_DODGE};
             primary = pick[randInt(0, 4)];
-            secondary = {c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK, ST_DEF, ST_RES, ST_HP, ST_CRIT, ST_DODGE, ST_MP};
+            secondary = {(cls == ClassType::Mage || cls == ClassType::Necromancer) ? ST_MAG : ST_ATK, ST_DEF, ST_RES, ST_HP, ST_CRIT, ST_DODGE, ST_MP};
             break;
         }
     }

@@ -7,7 +7,7 @@
 Game::Game() {
     loadSettings();
     loadProfile();
-    difficulty = std::clamp(profile.difficulty, 0, 2);
+    difficulty = std::clamp(profile.difficulty, 0, DIFFICULTY_COUNT - 1);
     mode = std::clamp(profile.mode, 0, 1);
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
     if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
@@ -155,6 +155,26 @@ void Game::deriveStats(Hero& h) {
     }
     auto perk = [&](int tier, int choice) { return h.perk[tier] == choice; };
     switch (h.cls) {
+        case ClassType::MartialArtist:
+            if (perk(2, 1)) { g[ST_HP] += 15; g[ST_DEF] += 4; }
+            break;
+        case ClassType::Necromancer:
+            if (perk(2, 1)) { g[ST_MAG] += 5; g[ST_RES] += 4; }
+            break;
+        case ClassType::Runesmith:
+            if (perk(2, 1)) { g[ST_DEF] += 5; g[ST_RES] += 5; }
+            break;
+        case ClassType::Samurai:
+            if (perk(1, 0)) g[ST_CRIT] += 8;
+            if (perk(2, 1)) { g[ST_DEF] += 4; g[ST_RES] += 4; }
+            break;
+        case ClassType::Lancer:
+            if (perk(2, 1)) { g[ST_HP] += 20; g[ST_DEF] += 3; }
+            break;
+        case ClassType::Spellblade:
+            if (perk(2, 0)) { g[ST_ATK] += 5; g[ST_MAG] += 5; }
+            if (perk(2, 1)) { g[ST_RES] += 6; g[ST_MP] += 12; }
+            break;
         case ClassType::Swordsman: if (perk(2, 1)) { g[ST_DEF] += 4; g[ST_RES] += 4; } break;
         case ClassType::Archer:    if (perk(1, 1)) g[ST_CRIT] += 12; if (perk(2, 1)) g[ST_DODGE] += 10; break;
         case ClassType::Berserker: if (perk(0, 1)) { g[ST_HP] += 25; g[ST_DEF] += 2; } break;
@@ -234,11 +254,12 @@ void Game::newRun(ClassType c) {
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
     hero.cls = c;
+    g_art.loadHeroMotion(c);
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;
     w.kind = s.weapon;
-    w.stat[c == ClassType::Mage ? ST_MAG : ST_ATK] = 2;
+    w.stat[(c == ClassType::Mage || c == ClassType::Necromancer) ? ST_MAG : ST_ATK] = 2;
     hero.equip[SLOT_WEAPON] = w;
     hero.cons[C_POTION] = diff().potions;
     hero.cons[C_ETHER] = 1;
@@ -275,13 +296,14 @@ void Game::beginNode(NodeType type, int themeIdx) {
     theme = static_cast<Theme>(themeIdx);
     path.resize(depth);
     path.push_back(static_cast<int>(type));
-    saveRun();                               // progress is saved at the start of every room
     loadRoom();
+    saveRun();                               // save the newly generated room and its entry stats
 }
 
 // Builds the current room. Its random content depends only on the run seed and the
 // depth, so loading a saved game recreates exactly the same room.
-void Game::loadRoom() {
+void Game::loadRoom(int savedEntryKills) {
+    roomEntryKills = savedEntryKills >= 0 ? savedEntryKills : hero.kills;
     rng.seed(runSeed * 31u + static_cast<unsigned>(depth) * 104729u + static_cast<unsigned>(nodeType));
     mobs.clear();
     props.clear();
@@ -315,7 +337,7 @@ void Game::loadRoom() {
             treasureMimic = depth >= 3 && chance(22);
             treasureGold = randInt(25, 45) + depth * 6;
             treasureItem = genItem(randInt(0, SLOT_COUNT - 1), chance(30 + depth * 2) ? R_EPIC : R_RARE, depth, hero.cls);
-            if (chance(4 + depth)) treasureItem = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
+            if (chance(std::min(5, 1 + depth / 4))) treasureItem = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
             break;
     }
     buildBackground();
@@ -353,6 +375,16 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     e.atk = std::max(3, static_cast<int>(std::round(st.atk * atkMul)));
     e.def = st.def + (elite == ELITE_ARMORED ? 6 : 0);
     e.mr = st.mr + (elite == ELITE_ARMORED ? 6 : 0);
+    if (difficulty == ESCALATION_DIFFICULTY) {
+        const double multiplier = escalationMultiplier(roomEntryKills);
+        const auto scale = [multiplier](int stat) {
+            return static_cast<int>(std::round(std::min(stat * multiplier, static_cast<double>(std::numeric_limits<int>::max()))));
+        };
+        e.hp = e.maxHp = scale(e.maxHp);
+        e.atk = scale(e.atk);
+        e.def = scale(e.def);
+        e.mr = scale(e.mr);
+    }
     e.dodgeBonus = elite == ELITE_SWIFT ? 20 : 0;
     e.animOffset = randFloat(0.f, 10.f);
     e.shownHp = e.ghostHp = static_cast<float>(e.hp);
@@ -467,6 +499,7 @@ int Game::runScore(bool won) const {
 void Game::finishRun(bool won) {
     if (!runActive) return;
     runActive = false;
+    classUnlockNotice.clear();
     ScoreEntry e;
     e.score = runScore(won);
     e.depth = depth;
@@ -479,12 +512,25 @@ void Game::finishRun(bool won) {
     std::sort(profile.scores.begin(), profile.scores.end(), [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
     if (profile.scores.size() > 8) profile.scores.resize(8);
     if (won) {
+        if (mode == 0) {
+            const int previous = profile.bestStoryWin;
+            profile.bestStoryWin = std::max(previous, difficulty);
+            if (previous < ESCALATION_DIFFICULTY && profile.bestStoryWin >= ESCALATION_DIFFICULTY)
+                classUnlockNotice = previous >= 2 ? T("Unlocked: Martial Artist, Necromancer and Runesmith")
+                                                   : T("Infinite Escalation cleared! New classes unlocked.");
+            else if (previous < 1 && profile.bestStoryWin >= 2)
+                classUnlockNotice = T("Six new classes unlocked!");
+            else if (previous < 2 && profile.bestStoryWin >= 2)
+                classUnlockNotice = T("Unlocked: Samurai, Lancer and Spellblade");
+            else if (previous < 1 && profile.bestStoryWin >= 1)
+                classUnlockNotice = T("Unlocked: Mage, Rogue and Paladin");
+        }
         profile.classWins |= 1u << static_cast<int>(hero.cls);
         int n = 0;
         for (int i = 0; i < CLASS_COUNT; ++i) if (profile.classWins & (1u << i)) ++n;
         if (n >= 3) unlock(ACH_MASTER);
-        if (difficulty == 2) unlock(ACH_HARD);
-        if (difficulty == 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
+        if (difficulty >= 2) unlock(ACH_HARD);
+        if (difficulty >= 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
     }
     deleteSave();
     saveProfile();
@@ -617,6 +663,9 @@ void Game::updateMobs(float dt) {
         if (std::fabs(m.dir.x) > 0.1f) m.facing = m.dir.x > 0.f ? 1.f : -1.f;
         const sf::Vector2f before = m.pos;
         moveWithSlide(m.pos, m.dir * (speed * dt), ENEMY_R);
+        const float distance = length(m.pos - before);
+        if (distance > 0.f) m.walkPhase = std::fmod(m.walkPhase + distance * (2.f * PI / 22.f), 2.f * PI);
+        m.walkWeight = clamp01(m.walkWeight + (distance > 0.f ? dt * 9.f : -dt * 7.f));
         if (m.pos == before && length(m.dir) > 0.f) m.timer = 0.f;
     }
 }
@@ -649,7 +698,7 @@ void Game::genShop() {
     for (bool& b : shopBought) b = false;
     for (int i = 0; i < 3; ++i) {
         const int roll = randInt(1, 100);
-        const int rarity = roll <= 4 + depth ? R_LEGEND : roll <= 22 + depth * 2 ? R_EPIC : roll <= 65 ? R_RARE : R_COMMON;
+        const int rarity = roll <= std::min(4, depth / 4) ? R_LEGEND : roll <= 22 + depth * 2 ? R_EPIC : roll <= 65 ? R_RARE : R_COMMON;
         shopItems.push_back(genItem(i < SLOT_COUNT ? i : randInt(0, SLOT_COUNT - 1), rarity, depth + 1, hero.cls));
     }
 }

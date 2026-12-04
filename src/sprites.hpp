@@ -3,6 +3,7 @@
 // it through the render states' transform.
 #pragma once
 #include "art.hpp"
+#include "motion.hpp"
 
 void drawSlime(sf::RenderTarget& t, RS rs, float time) {
     const float sq = std::sin(time * 4.f) * 0.08f;
@@ -353,10 +354,94 @@ void drawMimic(sf::RenderTarget& t, RS rs, float time, bool open) {
     t.draw(circ(1.2f, sf::Color::Black, {11.5f, -9.f}), lid);
 }
 
+// Each stride uses twelve sampled poses. Deform the painted sprite in one draw
+// so walkers can move both feet and fliers can bend their wings.
+struct EnemyStride {
+    float swing, lift, bob;
+};
+
+EnemyStride enemyStrideAt(float phase) {
+    static const auto cycle = [] {
+        std::array<EnemyStride, MOTION_FRAMES> poses{};
+        for (int i = 0; i < MOTION_FRAMES; ++i) {
+            const float angle = i * 2.f * PI / MOTION_FRAMES;
+            poses[i] = {std::sin(angle), std::cos(angle), std::cos(2.f * angle)};
+        }
+        return poses;
+    }();
+    float frame = std::fmod(phase * (MOTION_FRAMES / (2.f * PI)), static_cast<float>(MOTION_FRAMES));
+    if (frame < 0.f) frame += MOTION_FRAMES;
+    const int i = std::min(static_cast<int>(frame), MOTION_FRAMES - 1);
+    const float t = frame - i;
+    const auto& a = cycle[i];
+    const auto& b = cycle[(i + 1) % MOTION_FRAMES];
+    return {a.swing + (b.swing - a.swing) * t, a.lift + (b.lift - a.lift) * t, a.bob + (b.bob - a.bob) * t};
+}
+
+void drawEnemyStride(sf::RenderTarget& target, const ArtPic& pic, RS rs, EnemyKind kind,
+                     float phase, float strength, float sx, float sy, float y, sf::Color color, bool airborne) {
+    const auto step = enemyStrideAt(phase);
+    const auto size = pic.tex.getSize();
+    const bool wings = kind == EnemyKind::Bat || (kind == EnemyKind::Dragon && airborne);
+    const bool floating = kind == EnemyKind::Wraith || (kind == EnemyKind::Queen && airborne);
+    const bool hopping = kind == EnemyKind::Slime || kind == EnemyKind::Mimic;
+    const bool heavy = kind == EnemyKind::Golem || kind == EnemyKind::Ogre;
+    const float stride = heavy ? 2.8f : kind == EnemyKind::Dragon ? 2.6f : 4.f;
+    constexpr int columns = 8, rows = 6;
+    std::array<sf::Vertex, (columns + 1) * (rows + 1)> vertices{};
+    color.a = u8(color.a * g_alpha);
+    for (int iy = 0; iy <= rows; ++iy) {
+        const float v = static_cast<float>(iy) / rows;
+        const float foot = motionEase((v - .55f) / .45f);
+        for (int ix = 0; ix <= columns; ++ix) {
+            const float u = static_cast<float>(ix) / columns;
+            const sf::Vector2f uv(u * size.x, v * size.y);
+            const float x = (uv.x - pic.anchor.x) * pic.upp * sx;
+            const float py = (uv.y - pic.anchor.y) * pic.upp * sy;
+            float dx, dy;
+            if (wings) {
+                const float wing = std::min(1.f, std::fabs(x) / 23.f);
+                dx = 1.6f * step.lift * (x / 23.f);
+                dy = 8.f * step.swing * wing * wing + 1.8f * step.lift;
+            } else if (floating) {
+                dx = 3.5f * step.swing * v;
+                dy = 2.6f * step.lift + 1.4f * step.swing * v;
+            } else if (hopping) {
+                const float jump = 0.5f + 0.5f * step.swing;
+                dx = -0.12f * x * step.lift;
+                dy = -4.f * jump - 0.14f * py * step.lift;
+            } else {
+                const float side = std::clamp(x / 8.f, -1.f, 1.f);
+                const float legLift = std::max(0.f, step.lift * side);
+                dx = stride * step.swing * side * foot - 0.7f * step.swing * (1.f - foot);
+                dy = -(heavy ? 0.9f : 3.3f) * legLift * foot - (heavy ? 0.8f : 1.1f) * (1.f - step.bob) * (1.f - foot);
+            }
+            vertices[iy * (columns + 1) + ix] = {{x + dx * strength, y + pic.foot + py + dy * strength}, color, uv};
+        }
+    }
+    std::array<sf::Vertex, columns * rows * 6> triangles{};
+    std::size_t n = 0;
+    for (int iy = 0; iy < rows; ++iy) {
+        for (int ix = 0; ix < columns; ++ix) {
+            const int a = iy * (columns + 1) + ix;
+            const int b = a + columns + 1;
+            for (int vertex : {a, b, a + 1, a + 1, b, b + 1}) triangles[n++] = vertices[vertex];
+        }
+    }
+    rs.texture = &pic.tex;
+    const float flash = clamp01(g_flash);
+    if (flash > 0.f && g_art.shaderOk) {
+        g_art.flashShader.setUniform("flash", flash);
+        rs.shader = &g_art.flashShader;
+    }
+    target.draw(triangles.data(), triangles.size(), sf::Triangles, rs);
+}
+
 // ---------- Painted monsters ----------
 // Idle motion for the pictures: breathing, hovering, squishing. alt = the
 // monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
-bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt) {
+bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
+                  float walkPhase, float walkWeight) {
     const ArtPic* p = g_art.monsterPic(k);
     if (!p) return false;
     float sx = 1.f, sy = 1.f, y = 0.f;
@@ -399,12 +484,26 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt)
             sy = 1.f + std::sin(time * 2.5f) * 0.025f;
             break;
     }
-    drawPic(t, *p, rs, {0.f, y}, sx, sy, col);
+    // These paintings face left in the source sheet. Match the right-facing
+    // fallback convention before the scene transform orients the monster.
+    if (k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre) sx = -sx;
+    if (alt && (k == EnemyKind::Dragon || k == EnemyKind::Queen) && walkWeight <= 0.f) {
+        walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
+        walkWeight = 0.75f;
+    }
+    if (walkWeight > 0.f) drawEnemyStride(t, *p, rs, k, walkPhase, walkWeight, sx, sy, y, col, alt);
+    else drawPic(t, *p, rs, {0.f, y}, sx, sy, col);
     return true;
 }
 
-void drawEnemySprite(sf::RenderTarget& t, const RS& rs, EnemyKind k, float time, bool rage = false) {
-    if (drawEnemyArt(t, rs, k, time, rage)) return;
+void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool rage = false,
+                     float walkPhase = 0.f, float walkWeight = 0.f) {
+    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight)) return;
+    if (walkWeight > 0.f) {
+        const auto step = enemyStrideAt(walkPhase);
+        rs.transform.translate(0.f, -1.6f * (1.f - step.bob) * walkWeight)
+                    .rotate(5.f * step.swing * walkWeight, {0.f, 16.f});
+    }
     switch (k) {
         case EnemyKind::Slime:    drawSlime(t, rs, time);        break;
         case EnemyKind::Bat:      drawBat(t, rs, time);          break;
@@ -505,7 +604,6 @@ void drawMerchant(sf::RenderTarget& t, RS rs, float time) {
 
 // ---------- Heroes ----------
 // Pose of the hero's weapon arm during an action. p runs from 0 to 1.
-enum class Pose { Idle, Swing, Heavy, Shoot, Cast, Block, Stab, Hurt };
 
 // Weapon rotation for a swing: wind up, strike through, recover.
 float swingAngle(float p, float windup, float follow) {
@@ -529,54 +627,97 @@ RS rotatedAbout(RS rs, sf::Vector2f pivot, float angle) {
 // ---------- Painted heroes ----------
 bool g_heroSkillPose = false;   // the running pose belongs to a skill (picks the skill picture)
 
-bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, bool moving, float time, Pose pose, float pp) {
+bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, bool moving, float time,
+                 Pose pose, float pp, const MotionFrame* motion) {
     if (!g_art.heroPic(cls, HF_IDLE)) return false;
     if (moving) {
-        const int f = static_cast<int>(std::floor(walk * WALK_FRAMES / (2.f * PI))) % WALK_FRAMES;
-        if (const ArtPic* w = g_art.walkPic(cls, (f + WALK_FRAMES) % WALK_FRAMES)) {
+        const int sample = static_cast<int>(std::floor(walk * (2 * WALK_FRAMES) / (2.f * PI)));
+        const int cycle = (sample % (2 * WALK_FRAMES) + 2 * WALK_FRAMES) % (2 * WALK_FRAMES);
+        const int f = cycle / 2;
+        const ArtPic* w = cycle % 2 ? g_art.stepPic(cls, f) : nullptr;
+        if (!w) w = g_art.walkPic(cls, f);
+        if (w) {
             drawPic(t, *w, rs);
             return true;
         }
     }
     int frame = HF_IDLE;
     float push = 0.f;
-    const bool active = pp > 0.08f && pp < 0.88f;
+    float phase = 0.f;
     switch (pose) {
         case Pose::Idle: break;
-        case Pose::Hurt: frame = pp < 0.9f ? HF_HURT : HF_IDLE; break;
+        case Pose::Hurt:
+            frame = HF_HURT;
+            phase = pp < 0.16f ? pp / 0.16f : (1.f - pp) / 0.84f;
+            break;
         case Pose::Block:
-            frame = g_heroSkillPose ? HF_SKILL : HF_IDLE;
-            push = std::sin(std::min(1.f, pp * 2.f) * PI * 0.5f) * 3.f;
+            frame = g_heroSkillPose ? HF_FOCUS : HF_GUARD;
+            if (!g_art.heroPic(cls, frame)) frame = g_heroSkillPose ? HF_SKILL : HF_IDLE;
+            phase = std::min({1.f, pp / 0.27f, (1.f - pp) / 0.32f});
+            push = phase * 3.f;
             break;
-        case Pose::Heavy:
-        case Pose::Cast:
-            if (active) frame = g_heroSkillPose || pose == Pose::Heavy ? HF_SKILL : HF_ATTACK;
+        default: {
+            frame = g_heroSkillPose || pose == Pose::Heavy ? HF_SKILL : HF_ATTACK;
+            const bool otherSkill = (cls == ClassType::Lancer && pose == Pose::Swing) ||
+                                    (cls == ClassType::Spellblade && pose == Pose::Cast);
+            if (g_heroSkillPose && otherSkill && g_art.heroPic(cls, HF_FOCUS)) frame = HF_FOCUS;
+            // Time the painted contact pose around the strike, then unwind
+            // through recovery with the continuous body motion below.
+            const float contact = pose == Pose::Stab ? 0.44f : pose == Pose::Cast ? 0.59f : 0.48f;
+            phase = clamp01(std::min(pp / contact, (1.f - pp) / (0.91f - contact)));
+            phase *= phase;
             break;
-        default:   // Swing, Shoot, Stab
-            if (active) frame = g_heroSkillPose ? HF_SKILL : HF_ATTACK;
-            break;
+        }
     }
-    const ArtPic* p = g_art.heroPic(cls, frame);
-    if (!p) p = g_art.heroPic(cls, HF_IDLE);
-    // breathing when standing still; a small pop when a new pose starts
+    if (motion) {
+        phase = motion->gesture;
+        push = 0.f;
+    }
+    const ArtPic* p = g_art.heroPic(cls, HF_IDLE);
+    if (frame != HF_IDLE) {
+        const int sample = static_cast<int>(std::round(clamp01(phase) * (POSE_INBETWEENS + 1)));
+        const ArtPic* action = nullptr;
+        if (sample == POSE_INBETWEENS + 1) action = g_art.heroPic(cls, frame);
+        else if (sample > 0) action = g_art.transitionPic(cls, frame, sample - 1);
+        if (!action && phase >= 0.5f) action = g_art.heroPic(cls, frame);
+        if (action) p = action;
+    }
+    // Subtle breathing and continuous motion between the painted frames.
     float sy = 1.f + std::sin(time * 2.5f) * 0.012f;
     float sx = 1.f;
-    if (frame != HF_IDLE && pp < 0.2f) { const float k = 1.f - pp / 0.2f; sx += 0.05f * k; sy -= 0.03f * k; }
+    if (!motion && (pose == Pose::Heavy || pose == Pose::Swing || pose == Pose::Stab)) {
+        push += swingAngle(pp, -2.f, pose == Pose::Stab ? 7.f : 4.f);
+        const float flex = std::sin(pp * PI);
+        sx += 0.06f * flex;
+        sy -= 0.04f * flex;
+    } else if (!motion && (pose == Pose::Cast || pose == Pose::Shoot)) {
+        const float lift = std::sin(pp * PI);
+        sy += 0.035f * lift;
+        push -= 2.f * lift;
+    }
     drawPic(t, *p, rs, {push, 0.f}, sx, sy);
     return true;
 }
 
 void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool moving, float time,
-                    bool raging = false, Pose pose = Pose::Idle, float pp = 0.f) {
+                    bool raging = false, Pose pose = Pose::Idle, float pp = 0.f, int skill = -1) {
     const float bob = moving ? -std::fabs(std::sin(walk)) * 2.f : std::sin(time * 2.f) * 0.6f;
     rs.transform.translate(0.f, bob);
     if (pose == Pose::Hurt) rs.transform.rotate(-12.f * std::sin(pp * PI), {0.f, 16.f});
-    if (pose == Pose::Heavy || pose == Pose::Swing) rs.transform.rotate(8.f * std::sin(pp * PI) * (pp > 0.35f ? 1.f : -0.6f), {0.f, 16.f});
+    MotionFrame motion;
+    const bool useSkillMotion = g_heroSkillPose && pose != Pose::Idle && skill >= 0;
+    if (useSkillMotion) {
+        motion = sampleMotion(heroSkillMotion(cls, skill), pp);
+        rs.transform.translate(motion.x, motion.y).rotate(motion.angle, {0.f, 16.f})
+                    .scale(1.f + motion.stretch, 1.f - motion.stretch * 0.6f, 0.f, 16.f);
+    } else if (pose == Pose::Heavy || pose == Pose::Swing) {
+        rs.transform.rotate(swingAngle(pp, -7.f, 10.f), {0.f, 16.f});
+    }
     if (raging) {
         const float p = std::sin(time * 8.f);
         t.draw(circ(20.f + p * 2.f, sf::Color(255, 40, 30, 60), {0.f, 0.f}), rs);
     }
-    if (drawHeroArt(t, rs, cls, walk, moving, time, pose, pp)) return;
+    if (drawHeroArt(t, rs, cls, walk, moving, time, pose, pp, useSkillMotion ? &motion : nullptr)) return;
     float swing = 0.f;
     if (pose == Pose::Swing) swing = swingAngle(pp, -70.f, 105.f);
     if (pose == Pose::Heavy) swing = swingAngle(pp, -120.f, 135.f);
@@ -763,5 +904,77 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
             t.draw(poly({{-1.f, -18.f}, {3.f, -18.f}, {-6.f, -28.f}, {-9.f, -24.f}}, sf::Color(230, 50, 50)), rs);
             break;
         }
+        case ClassType::Samurai:
+        case ClassType::Lancer:
+        case ClassType::Spellblade: {
+            const bool samurai = cls == ClassType::Samurai;
+            const bool lancer = cls == ClassType::Lancer;
+            const sf::Color dye = CLASSES[static_cast<int>(cls)].color;
+            const sf::Color outline(30, 30, 43), steel(197, 211, 224), skin(213, 163, 119);
+            const float stride = moving ? std::sin(walk) : 0.f;
+            if (!samurai)
+                t.draw(poly({{-8.f, -8.f}, {-3.f, -5.f}, {-9.f + stride * 4.f, 16.f}, {-16.f + stride * 4.f, 12.f}},
+                            shade(dye, -65), outline, 1.f), rs);
+            drawLegs(t, rs, walk, moving, shade(dye, -85));
+            t.draw(poly({{-8.f, -7.f}, {7.f, -7.f}, {10.f, 9.f}, {6.f, 13.f}, {-10.f, 13.f}},
+                        shade(dye, -34), outline, 1.3f), rs);
+            if (samurai) {
+                for (float y : {-3.f, 1.f, 5.f, 9.f})
+                    t.draw(rect({17.f + 0.35f * y, 3.f}, dye, {-1.f, y}, 0.f, outline, 0.7f), rs);
+            } else {
+                t.draw(poly({{-7.f, -6.f}, {7.f, -6.f}, {6.f, 4.f}, {0.f, 8.f}, {-6.f, 5.f}},
+                            lancer ? steel : dye, outline, 1.f), rs);
+                if (!lancer) t.draw(rect({4.f, 4.f}, sf::Color(192, 237, 255), {1.f, 1.f}, 45.f), rs);
+            }
+            t.draw(rect({17.f, 2.5f}, outline, {0.f, 8.f}), rs);
+            t.draw(circ(7.f, skin, {1.5f, -11.f}, outline, 1.f), rs);
+            if (samurai) {
+                t.draw(poly({{-11.f, -9.f}, {-7.f, -19.f}, {4.f, -21.f}, {8.f, -16.f}, {8.f, -12.f}, {-7.f, -12.f}},
+                            shade(dye, -28), outline, 1.f), rs);
+                t.draw(poly({{-2.f, -18.f}, {-6.f, -24.f}, {2.f, -21.f}, {7.f, -24.f}, {5.f, -17.f}},
+                            sf::Color(245, 204, 112), outline, 0.7f), rs);
+            } else if (lancer) {
+                t.draw(poly({{-8.f, -10.f}, {-9.f, -16.f}, {-3.f, -21.f}, {6.f, -19.f}, {10.f, -13.f}, {3.f, -12.f}},
+                            steel, outline, 1.f), rs);
+                t.draw(rect({9.f, 2.f}, outline, {5.f, -13.f}), rs);
+                t.draw(poly({{-4.f, -20.f}, {-13.f, -25.f}, {-14.f, -19.f}, {-6.f, -17.f}}, dye), rs);
+            } else {
+                t.draw(poly({{-8.f, -6.f}, {-10.f, -13.f}, {-3.f, -23.f}, {9.f, -17.f}, {6.f, -13.f}, {-4.f, -14.f}},
+                            shade(dye, -55), outline, 1.1f), rs);
+                t.draw(seg({-7.f, -9.f}, {-4.f, -15.f}, 1.4f, dye), rs);
+            }
+            t.draw(rect({1.6f, 1.6f}, outline, {6.f, -11.f}), rs);
+            RS weapon = rs;
+            weapon.transform.translate(stab * 13.f + stride * 1.7f, -cast * 5.f)
+                            .rotate(swing - block * 75.f - cast * 20.f, {9.f, 3.f});
+            if (lancer) {
+                t.draw(seg({-20.f, 11.f}, {28.f, -3.f}, 2.7f, sf::Color(123, 85, 58)), weapon);
+                t.draw(poly({{22.f, -5.f}, {38.f, -7.f}, {26.f, 1.f}}, steel, outline, 0.9f), weapon);
+                t.draw(seg({25.f, -3.f}, {34.f, -6.f}, 0.9f, sf::Color::White), weapon);
+            } else {
+                const sf::Color edge = samurai ? steel : sf::Color(173, 224, 255);
+                if (samurai)
+                    t.draw(poly({{10.f, 2.f}, {13.f, 3.f}, {26.f, -8.f}, {32.f, -17.f}, {27.f, -15.f}},
+                                edge, outline, 0.8f), weapon);
+                else {
+                    t.draw(poly({{10.f, 1.f}, {13.f, 4.f}, {30.f, -10.f}, {32.f, -16.f}, {25.f, -14.f}},
+                                edge, outline, 0.9f), weapon);
+                    t.draw(seg({14.f, 0.f}, {27.f, -12.f}, 1.f, dye), weapon);
+                    if (g_heroSkillPose && pose != Pose::Idle)
+                        t.draw(circ(9.f, alpha(dye, 0.35f * std::sin(pp * PI)), {25.f, -10.f}), weapon);
+                }
+                t.draw(seg({8.f, -1.f}, {14.f, 5.f}, 2.f, sf::Color(228, 186, 104)), weapon);
+            }
+            t.draw(circ(3.f, shade(dye, -12), {9.f, 3.f}, outline, 0.8f), weapon);
+            break;
+        }
+        case ClassType::MartialArtist:
+        case ClassType::Necromancer:
+        case ClassType::Runesmith:
+            drawHeroSprite(t, rs, cls == ClassType::Necromancer ? ClassType::Mage : ClassType::Swordsman,
+                           walk, moving, time, false, pose, pp);
+            break;
+        case ClassType::Count:
+            break;
     }
 }

@@ -30,7 +30,6 @@ struct Hero {
 };
 
 // What an enemy will do on its next turn. It is shown to the player in advance.
-enum class Intent { Attack, Heavy, Heal, Shield, Poison, Fire, Curse, Drain, Phase, Flurry, Sunder, Pact, Fly };
 
 struct Enemy {
     EnemyKind kind{};
@@ -48,6 +47,9 @@ struct Enemy {
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
     bool hitHeavy = false;
+    bool graveMarked = false;
+    Intent animatedIntent = Intent::Attack;
+    float actionMotion = 0.f, actionDuration = 1.f;
     float shownHp = 0.f, ghostHp = 0.f;
 };
 
@@ -57,6 +59,7 @@ struct Mob {
     sf::Vector2f pos, dir;
     float timer = 0.f, facing = -1.f, animOffset = 0.f;
     bool aggro = false;
+    float walkPhase = 0.f, walkWeight = 0.f;
     bool alive() const {
         return std::any_of(squad.begin(), squad.end(), [](const Enemy& e) { return e.alive; });
     }
@@ -141,6 +144,7 @@ struct Profile {
     unsigned ach = 0;
     int eliteKills = 0;
     unsigned classWins = 0;
+    int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int difficulty = 1, mode = 0, relic = 0;
 };
@@ -172,7 +176,7 @@ int digitOf(sf::Keyboard::Key k) {
 
 // Widget ids, grouped per screen.
 enum WidgetId {
-    W_CLASS = 100, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
+    W_CLASS = 80, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
     W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
     W_REC_BACK = 300,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
@@ -217,6 +221,7 @@ struct Game {
     bool runActive = false;
     bool runUntouched = true;           // for the "Untouchable" achievement
     int runEliteKills = 0;
+    int roomEntryKills = 0;
 
     // room
     std::vector<Mob> mobs;
@@ -237,6 +242,7 @@ struct Game {
     int targetIdx = 0;
     std::vector<int> actQueue;          // foes still to act this round
     float actTimer = -1.f;
+    int pendingEnemyImpact = -1;
     float battleIntro = 0.f;
     float endTimer = -1.f;
     BattleResult result = BattleResult::None;
@@ -245,11 +251,17 @@ struct Game {
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
     Pose heroPose = Pose::Idle;
+    int heroSkillIndex = -1;
     bool heroPoseSkill = false;      // the pose belongs to a skill, not a basic attack
     float heroPoseT = 0.f, heroPoseDur = 1.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f;
     float hitStop = 0.f;
-    int turnCount = 0;
+    struct ClassCombat {
+        bool crane = false, counterReady = false;
+        int bones = 0, skeletonTurns = 0;
+        int strikeRunes = 0, guardRunes = 0, mirrorPercent = 0;
+    } classCombat;
+    int turnCount = 0;                  // player turns completed in the current fight
 
     // character screen
     int charTab = 0;
@@ -260,6 +272,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
+    std::string classUnlockNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -328,7 +341,7 @@ struct Game {
     void fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur = 0.35f, float delay = 0.f, float size = 1.f,
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
-    void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; }
+    void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; heroSkillIndex = -1; }
     void clearEffects();
     void addShake(float s) { if (settings.shake) shake = std::max(shake, s); }
     static sf::Color projColor(ProjKind k);
@@ -347,7 +360,7 @@ struct Game {
     // ----- rooms, map, exploration (world.hpp) -----
     void newRun(ClassType c);
     void beginNode(NodeType type, int themeIdx);
-    void loadRoom();
+    void loadRoom(int savedEntryKills = -1);
     void buildBackground();
     Enemy makeEnemy(EnemyKind k, bool follower, int elite);
     void spawnMobs();
@@ -384,6 +397,8 @@ struct Game {
     void respec();
 
     // ----- battle (battle.hpp) -----
+    static constexpr int FIRST_SKILL_TURN = 3;
+    bool skillsLocked() const { return turnCount < FIRST_SKILL_TURN - 1; }
     void startBattle(int mobIdx);
     bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }
     sf::Vector2f foeBase(int i) const;
@@ -396,6 +411,8 @@ struct Game {
     void cycleTarget(int d);
     int heroAttackPower() const;
     int heroSpellPower() const;
+    float heroCritMultiplier(bool magic) const;
+    int bombPower(bool primary) const;
     int heroDef() const;
     int heroMr() const;
     int effDef(const Enemy& e) const;
@@ -403,7 +420,7 @@ struct Game {
     int enemyEvasion(const Enemy& e) const;
     float elemMul(const Enemy& e, Elem el) const;
     int heroHit(int fi, float mult, Elem el, float delay = 0.f, bool sound = true, bool magic = false, bool canCrit = true,
-                int flat = 0);
+                int flat = 0, int defensePierce = 0);
     void hitFx(int fi, float strength, float delay, bool heavy);
     void shoot(ProjKind k, int fi, float delay = 0.f, float dur = 0.25f);
     void stunEnemy(int fi, bool frozen, float delay);
@@ -426,11 +443,13 @@ struct Game {
     std::string intentText(const Enemy& e, sf::Color& col, bool shortForm) const;
     void enemyBasicAttack(int fi, float mult = 1.f);
     void healEnemy(int fi, int amount, float delay = 0.3f);
-    void enemyAct(int fi);
-    void foeTurn(int fi);
+    void enemyAct(int fi, bool projectileImpact = false);
+    void foeTurn(int fi, bool projectileImpact = false);
+    float launchEnemyProjectile(int fi);
     bool tickEnemyStatus(int fi);
     void endRound();
     void beginEnemyPhase();
+    void skeletonStrike();
     void onFoeDeath(int fi, float delay);
     void winBattle();
     bool gainXp(int amount);
@@ -453,6 +472,7 @@ struct Game {
     bool focused(int id) const { return focusId == id; }
     void pause();
     void openOptions(State from);
+    bool classUnlocked(int cls) const;
     void startFromMenu(int cls);
     void returnToMenu();
     void pollJoystick(float dt);
@@ -533,7 +553,7 @@ struct Game {
                     const bool vsyncWorks = pacingTime / 60.f > 1.f / 260.f;
                     if (!vsyncWorks) {
                         window.setVerticalSyncEnabled(false);
-                        window.setFramerateLimit(120);
+                        window.setFramerateLimit(60);
                     }
                     pacing = vsyncWorks ? Pacing::VSync : Pacing::Limited;
                 }
