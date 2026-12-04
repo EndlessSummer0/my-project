@@ -3,6 +3,7 @@
 #include "world.hpp"
 
 // ---------- Stage layout ----------
+const sf::Vector2f SKELETON_STAGE_POS(327.f, 263.f);
 sf::Vector2f Game::foeBase(int i) const {
     const int n = foeCount();
     if (n <= 1) return {585.f, 235.f};
@@ -83,6 +84,10 @@ void Game::startBattle(int mobIdx) {
     hasTarget = false;
     clearEffects();
     turnCount = 0;
+    classCombat = {};
+    if (hero.cls == ClassType::Necromancer) classCombat.bones = hasPerk(2, 0) ? 2 : 1;
+    if (hero.cls == ClassType::Runesmith && hasPerk(2, 0))
+        classCombat.strikeRunes = classCombat.guardRunes = 1;
     battleIntro = BATTLE_INTRO_TIME;
     flashWhite = 1.f;
     actQueue.clear();
@@ -109,7 +114,7 @@ void Game::startBattle(int mobIdx) {
         const EnemyStats& st = statsOf(e);
         boss = boss || st.boss;
         e.shieldTurns = e.phaseTurns = e.poisonTurns = e.burnTurns = e.weakTurns = 0;
-        e.stunned = e.frozen = false;
+        e.stunned = e.frozen = e.graveMarked = false;
         e.flash = e.lunge = e.knock = e.death = 0.f;
         e.hitDelay = -1.f;
         e.shownHp = e.ghostHp = static_cast<float>(e.hp);
@@ -179,7 +184,7 @@ float Game::elemMul(const Enemy& e, Elem el) const {
 }
 
 // Rolls one hero hit against foe fi and shows it. Returns the damage (0 = missed).
-int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool magic, bool canCrit, int flat) {
+int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool magic, bool canCrit, int flat, int defensePierce) {
     if (fi < 0 || fi >= foeCount()) return 0;
     Enemy& e = foes()[fi];
     if (!e.alive || e.hp <= 0) return 0;
@@ -203,8 +208,8 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     if (hero.cls == ClassType::Mage && hasPerk(2, 0) && magic) a *= 1.25f;
     const float em = elemMul(e, el);
     int defense = magic ? effMr(e) : effDef(e);
-    if (!magic && hero.cls == ClassType::Lancer)
-        defense = static_cast<int>(defense * (hasPerk(2, 0) ? 55LL : 75LL) / 100);
+    if (!magic && hero.cls == ClassType::Lancer) defensePierce = hasPerk(2, 0) ? 45 : 25;
+    defense = static_cast<int>(defense * (100LL - defensePierce) / 100);
     const int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
@@ -250,7 +255,18 @@ void Game::basicAttack() {
     const int fi = targetIdx;
     Enemy& e = foes()[fi];
     const std::string name = foeName(e);
+    if (hero.cls == ClassType::MartialArtist) classCombat.crane = false;
+    if (hero.cls == ClassType::Runesmith) classCombat.strikeRunes = std::min(2, classCombat.strikeRunes + 1);
     switch (hero.cls) {
+        case ClassType::Necromancer: {
+            setPose(Pose::Cast, 0.43f);
+            shoot(ProjKind::DarkOrb, fi, 0.08f, 0.24f);
+            playLater(Sfx::Zap, 0.08f);
+            const int hit = heroHit(fi, 0.8f, E_DARK, 0.32f, true, true);
+            if (hit > 0) e.graveMarked = true;
+            addLog(F("Grave Touch deals {0} damage and marks the foe.", hit));
+            break;
+        }
         case ClassType::Mage: {
             setPose(Pose::Cast, 0.4f);
             shoot(ProjKind::Arcane, fi, 0.f, 0.2f);
@@ -584,6 +600,79 @@ bool Game::useSkill(int idx) {
                 audio.play(Sfx::Shield);
             }
             return true;
+        case ClassType::MartialArtist:
+            if (idx == 0) {
+                const bool crane = classCombat.crane;
+                heroLunge = 0.4f;
+                setPose(Pose::Stab, 0.48f, true);
+                const float power = crane ? 1.35f : hasPerk(0, 0) ? 2.1f : 1.85f;
+                const int hit = heroHit(fi, power, E_PHYS, 0.24f);
+                if (crane && hit > 0) e.weakTurns = std::max(e.weakTurns, hasPerk(0, 1) ? 3 : 2);
+                fx(FxKind::Impact, at, info().color, 0.33f, 0.24f);
+                addLog(F("Palm Strike deals {0} damage.", hit));
+            } else {
+                classCombat.counterReady = true;
+                setPose(Pose::Block, 0.5f, true);
+                fx(FxKind::Ring, HERO_STAGE_POS, info().color, 0.52f);
+                addLog(T("Flowing Counter is ready."));
+                audio.play(Sfx::Shield);
+            }
+            return true;
+        case ClassType::Necromancer:
+            if (idx == 0 && classCombat.skeletonTurns > 0) {
+                addLog(T("You already have a skeleton."));
+                audio.play(Sfx::Error);
+                return false;
+            }
+            if (idx == 1 && classCombat.skeletonTurns > 0) {
+                classCombat.skeletonTurns = 0;
+                hero.barrier = hero.maxHp * (hasPerk(1, 0) ? 45 : 35) / 100;
+            } else {
+                if (classCombat.bones == 0) {
+                    addLog(T("You need a Bone charge."));
+                    audio.play(Sfx::Error);
+                    return false;
+                }
+                --classCombat.bones;
+                if (idx == 0) classCombat.skeletonTurns = hasPerk(0, 1) ? 4 : 3;
+                else hero.barrier = hero.maxHp * (hasPerk(1, 0) ? 30 : 20) / 100;
+            }
+            setPose(idx == 0 ? Pose::Cast : Pose::Block, 0.55f, true);
+            if (idx == 0) {
+                fx(FxKind::Rune, SKELETON_STAGE_POS + sf::Vector2f(0.f, 28.f), info().color, 0.7f);
+                addLog(T("A skeleton rises to fight for you."));
+                audio.play(Sfx::Charge);
+            } else {
+                hero.barrierTurns = 2;
+                fx(FxKind::Bubble, HERO_STAGE_POS, info().color, 0.65f);
+                addLog(F("Bone Ward absorbs {0} damage.", hero.barrier));
+                audio.play(Sfx::Shield);
+            }
+            return true;
+        case ClassType::Runesmith:
+            if (idx == 0) {
+                const int runes = classCombat.strikeRunes;
+                classCombat.strikeRunes = 0;
+                heroLunge = 0.4f;
+                setPose(Pose::Heavy, 0.52f, true);
+                const float power = 1.15f + runes * (hasPerk(0, 1) ? 0.45f : 0.30f);
+                const int pierce = runes * (hasPerk(0, 0) ? 35 : 25);
+                const int hit = heroHit(fi, power, E_PHYS, 0.26f, true, false, true, 0, pierce);
+                fx(FxKind::Impact, at, info().color, 0.4f, 0.26f);
+                playLater(Sfx::Smash, 0.26f);
+                addLog(F("Rune Break deals {0} damage.", hit));
+            } else {
+                const int percent = 10 + 10 * classCombat.guardRunes + (hasPerk(1, 1) ? 10 : 0);
+                classCombat.guardRunes = 0;
+                classCombat.mirrorPercent = hasPerk(1, 0) ? 75 : 50;
+                hero.barrier = hero.maxHp * percent / 100;
+                hero.barrierTurns = 2;
+                setPose(Pose::Block, 0.55f, true);
+                fx(FxKind::Bubble, HERO_STAGE_POS, info().color, 0.65f);
+                addLog(F("Mirror Sigil absorbs {0} damage.", hero.barrier));
+                audio.play(Sfx::Shield);
+            }
+            return true;
         case ClassType::Count:
             break;
     }
@@ -699,6 +788,8 @@ void Game::battleAction(int choice) {
             }
             case 4: {
                 hero.defending = true;
+                if (hero.cls == ClassType::MartialArtist) classCombat.crane = true;
+                if (hero.cls == ClassType::Runesmith) classCombat.guardRunes = std::min(2, classCombat.guardRunes + 1);
                 const int gain = std::min(hero.maxMp - hero.mp, 8);
                 hero.mp += gain;
                 setPose(Pose::Block, 0.5f);
@@ -745,6 +836,10 @@ void Game::battleAction(int choice) {
     if (!acted) return;
     ++turnCount;
     for (int i = 0; i < foeCount(); ++i) killCheck(i, 0.35f + extraDelay);
+    if (!allFoesDead()) {
+        fixTarget();
+        if (classCombat.skeletonTurns > 0) skeletonStrike();
+    }
     if (allFoesDead()) {
         winBattle();
         return;
@@ -752,6 +847,16 @@ void Game::battleAction(int choice) {
     fixTarget();
     beginEnemyPhase();
     actTimer += extraDelay;
+}
+
+void Game::skeletonStrike() {
+    const int fi = targetIdx;
+    const float power = hasPerk(0, 0) ? 0.85f : 0.65f;
+    const int hit = heroHit(fi, power, E_DARK, 0.3f, true, true, false);
+    fx(FxKind::Slash, foeBase(fi), info().color, 0.35f, 0.3f);
+    addLog(F("Your skeleton strikes for {0}.", hit));
+    --classCombat.skeletonTurns;
+    killCheck(fi, 0.35f);
 }
 
 void Game::beginEnemyPhase() {
@@ -805,6 +910,17 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         }
         return false;
     }
+    if (classCombat.counterReady && !magic && fromFoe >= 0 && foes()[fromFoe].alive) {
+        classCombat.counterReady = false;
+        const bool crane = classCombat.crane;
+        const float keep = crane ? (hasPerk(1, 0) ? 0.20f : 0.35f) : 0.60f;
+        dmg = std::max(1, static_cast<int>(dmg * keep));
+        const float power = crane ? 0.75f : hasPerk(1, 1) ? 1.45f : 1.1f;
+        const int hit = heroHit(fromFoe, power, E_PHYS, 0.13f, true, false, false);
+        fx(FxKind::Impact, foeBase(fromFoe), info().color, 0.3f, 0.13f);
+        addLog(F("Flowing Counter deals {0} damage.", hit));
+        killCheck(fromFoe, 0.2f);
+    }
     if (hero.defending) {
         const float keep = hero.cls == ClassType::Swordsman ? 0.2f
                          : hero.cls == ClassType::Lancer && hasPerk(1, 0) ? 0.25f : 0.4f;
@@ -822,6 +938,14 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         const int absorbed = std::min(hero.barrier, dmg);
         hero.barrier -= absorbed;
         dmg -= absorbed;
+        if (classCombat.mirrorPercent > 0 && fromFoe >= 0 && foes()[fromFoe].alive) {
+            const int reflected = std::max(1, absorbed * classCombat.mirrorPercent / 100);
+            classCombat.mirrorPercent = 0;
+            foes()[fromFoe].hp -= reflected;
+            fx(FxKind::Shards, foeBase(fromFoe), info().color, 0.4f, 0.1f);
+            addLog(F("Mirror Sigil reflects {0} damage.", reflected));
+            killCheck(fromFoe, 0.2f);
+        }
         floatText(p + sf::Vector2f(0, -40), F("ABSORBED {0}", absorbed), sf::Color(255, 230, 140), 14);
         if (dmg <= 0) { audio.play(Sfx::Shield, 60.f); return true; }
     }
@@ -881,7 +1005,7 @@ void Game::chooseIntent(int fi) {
     Enemy& e = foes()[fi];
     const bool easy = difficulty == 0;
     const bool advanced = difficulty >= 2;
-    const bool physicalHero = hero.cls != ClassType::Mage;
+    const bool physicalHero = hero.cls != ClassType::Mage && hero.cls != ClassType::Necromancer;
     const float health = static_cast<float>(e.hp) / e.maxHp;
     const float playerPower = static_cast<float>(std::max(heroAttackPower(), heroSpellPower()));
     const float urgency = std::min(1.f, playerPower / std::max(1, e.hp));
@@ -1403,9 +1527,14 @@ void Game::endRound() {
     if (hero.weakTurns > 0) --hero.weakTurns;
     if (hero.sunderTurns > 0) --hero.sunderTurns;
     if (hero.smokeTurns > 0) --hero.smokeTurns;
-    if (hero.barrierTurns > 0 && --hero.barrierTurns == 0) hero.barrier = 0;
+    if (hero.barrierTurns > 0 && --hero.barrierTurns == 0) {
+        hero.barrier = 0;
+        classCombat.mirrorPercent = 0;
+    }
+    classCombat.counterReady = false;
     for (int& c : hero.skillCd) if (c > 0) --c;
-    const int regen = info().regen + (hero.cls == ClassType::Mage && hasPerk(1, 1) ? 4 : 0);
+    const int regen = info().regen + (hero.cls == ClassType::Mage && hasPerk(1, 1) ? 4 : 0)
+                    + (hero.cls == ClassType::MartialArtist && hasPerk(2, 0) ? 2 : 0);
     hero.mp = std::min(hero.maxMp, hero.mp + regen);
     hero.defending = false;
 
@@ -1442,6 +1571,11 @@ void Game::onFoeDeath(int fi, float delay) {
     battleXp += static_cast<int>(st.xp * diff().xpMul * (e.elite >= 0 ? 2.f : 1.f) * (e.follower ? 0.7f : 1.f));
     battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f));
     ++hero.kills;
+    if (hero.cls == ClassType::Necromancer && e.graveMarked) {
+        classCombat.bones = std::min(3, classCombat.bones + 1);
+        if (hasPerk(1, 1)) hero.mp = std::min(hero.maxMp, hero.mp + 4);
+        addLog(T("A marked foe grants a Bone charge."));
+    }
     if (e.elite >= 0) {
         ++profile.eliteKills;
         ++runEliteKills;

@@ -3,6 +3,7 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Win Story on Infinite Escalation", {"Gana Historia en Escalada infinita", "Vença a História na Escalada infinita", "Gagnez en Histoire en Escalade infinie"}},
     {"Class skills unlock on turn {0}.", {"Las habilidades de clase se habilitan en el turno {0}.", "As habilidades de classe são liberadas no turno {0}.", "Les techniques de classe se débloquent au tour {0}."}},
     {"Turn {0}", {"Turno {0}", "Turno {0}", "Tour {0}"}},
     {"Samurai", {"Samurái", "Samurai", "Samouraï"}},

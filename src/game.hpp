@@ -48,6 +48,7 @@ struct Enemy {
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
     bool hitHeavy = false;
+    bool graveMarked = false;
     Intent animatedIntent = Intent::Attack;
     float actionMotion = 0.f;
     float shownHp = 0.f, ghostHp = 0.f;
@@ -175,7 +176,7 @@ int digitOf(sf::Keyboard::Key k) {
 
 // Widget ids, grouped per screen.
 enum WidgetId {
-    W_CLASS = 100, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
+    W_CLASS = 80, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
     W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
     W_REC_BACK = 300,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
@@ -254,6 +255,11 @@ struct Game {
     float heroPoseT = 0.f, heroPoseDur = 1.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f;
     float hitStop = 0.f;
+    struct ClassCombat {
+        bool crane = false, counterReady = false;
+        int bones = 0, skeletonTurns = 0;
+        int strikeRunes = 0, guardRunes = 0, mirrorPercent = 0;
+    } classCombat;
     int turnCount = 0;                  // player turns completed in the current fight
 
     // character screen
@@ -413,7 +419,7 @@ struct Game {
     int enemyEvasion(const Enemy& e) const;
     float elemMul(const Enemy& e, Elem el) const;
     int heroHit(int fi, float mult, Elem el, float delay = 0.f, bool sound = true, bool magic = false, bool canCrit = true,
-                int flat = 0);
+                int flat = 0, int defensePierce = 0);
     void hitFx(int fi, float strength, float delay, bool heavy);
     void shoot(ProjKind k, int fi, float delay = 0.f, float dur = 0.25f);
     void stunEnemy(int fi, bool frozen, float delay);
@@ -442,6 +448,7 @@ struct Game {
     bool tickEnemyStatus(int fi);
     void endRound();
     void beginEnemyPhase();
+    void skeletonStrike();
     void onFoeDeath(int fi, float delay);
     void winBattle();
     bool gainXp(int amount);

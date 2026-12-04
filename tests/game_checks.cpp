@@ -71,6 +71,11 @@ void checkClassUnlocks(Game& game) {
     finish(2, 0, false);
     assert(!game.classUnlocked(static_cast<int>(ClassType::Samurai)));
     finish(2, 0, true);
+    for (int cls = 0; cls < CLASS_COUNT; ++cls)
+        assert(game.classUnlocked(cls) == (cls < HARD_CLASS_END));
+    finish(ESCALATION_DIFFICULTY, 1, false);
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
+    finish(ESCALATION_DIFFICULTY, 0, true);
     for (int cls = 0; cls < CLASS_COUNT; ++cls) assert(game.classUnlocked(cls));
 
     // Prior versions did not record a persistent best Story win field.
@@ -80,12 +85,16 @@ void checkClassUnlocks(Game& game) {
     writeFile(PROFILE_FILE, "ach " + std::to_string(1u << ACH_HARD) + "\n");
     game.loadProfile();
     assert(game.profile.bestStoryWin == 2);
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
+    writeFile(PROFILE_FILE, "scores 3500 12 0 3 0 8 1\n");
+    game.loadProfile();
+    assert(game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
 }
 
 void checkNewClassSkills(Game& game) {
     game.difficulty = 2;
     game.mode = 0;
-    for (int cls = NORMAL_CLASS_END; cls < CLASS_COUNT; ++cls) {
+    for (int cls = NORMAL_CLASS_END; cls < HARD_CLASS_END; ++cls) {
         const auto type = static_cast<ClassType>(cls);
         game.state = State::Menu;
         game.startFromMenu(cls);
@@ -151,6 +160,83 @@ void checkOpeningSkillLock(Game& game) {
     }
 }
 
+void checkEscalationHeroSkills(Game& game) {
+    auto prepare = [&](ClassType cls) {
+        game.difficulty = ESCALATION_DIFFICULTY;
+        game.mode = 0;
+        game.state = State::Menu;
+        game.startFromMenu(static_cast<int>(cls));
+        assert(game.loadRun() && game.hero.cls == cls);
+        assert(game.hero.equip[SLOT_WEAPON].kind == game.info().weapon);
+        for (int f = 0; f < WALK_FRAMES; ++f) {
+            assert(g_art.walkPic(cls, f));
+            assert(g_art.stepPic(cls, f));
+        }
+        for (int pose = HF_IDLE; pose < HERO_FRAMES; ++pose) {
+            assert(g_art.heroPic(cls, pose));
+            if (pose != HF_IDLE)
+                for (int f = 0; f < POSE_INBETWEENS; ++f) assert(g_art.transitionPic(cls, pose, f));
+        }
+        game.startBattle(0);
+        game.battleIntro = 0.f;
+        game.hero.dodge = 0;
+        game.foes().assign(2, game.makeEnemy(EnemyKind::Slime, false, ELITE_NONE));
+        for (auto& foe : game.foes()) { foe.hp = foe.maxHp = 300; foe.atk = 1; }
+        game.targetIdx = 0;
+    };
+    auto finishTurn = [&] {
+        for (int frame = 0; frame < 160 && game.busy(); ++frame) game.update(1.f / 60.f);
+        assert(!game.busy() && game.result == BattleResult::None);
+    };
+
+    prepare(ClassType::MartialArtist);
+    game.battleAction(4);
+    finishTurn();
+    assert(game.classCombat.crane);
+    game.battleAction(1);
+    finishTurn();
+    assert(!game.classCombat.crane && !game.skillsLocked());
+    game.battleAction(3);
+    assert(game.classCombat.counterReady);
+    const int fistTargetHp = game.foes()[0].hp;
+    assert(game.damageHero(5, false, 0, false));
+    assert(!game.classCombat.counterReady && game.foes()[0].hp < fistTargetHp);
+
+    prepare(ClassType::Necromancer);
+    game.foes()[0].hp = 1;
+    const int kills = game.hero.kills;
+    game.battleAction(1);
+    finishTurn();
+    assert(game.hero.kills == kills + 1 && game.classCombat.bones == 2);
+    game.battleAction(4);
+    finishTurn();
+    const int skeletonTargetHp = game.foes()[1].hp;
+    game.battleAction(2);
+    assert(game.classCombat.bones == 1 && game.classCombat.skeletonTurns == 2);
+    assert(game.foes()[1].hp < skeletonTargetHp && game.hero.kills == kills + 1);
+    finishTurn();
+    game.battleAction(3);
+    assert(game.classCombat.skeletonTurns == 0 && game.classCombat.bones == 1);
+    assert(game.hero.barrier == game.hero.maxHp * 35 / 100);
+
+    prepare(ClassType::Runesmith);
+    game.battleAction(1);
+    finishTurn();
+    game.battleAction(4);
+    finishTurn();
+    assert(game.classCombat.strikeRunes == 1 && game.classCombat.guardRunes == 1);
+    game.battleAction(3);
+    assert(game.classCombat.guardRunes == 0 && game.hero.barrier == game.hero.maxHp / 5);
+    const int mirrorTargetHp = game.foes()[0].hp;
+    game.damageHero(6, false, 0, false);
+    assert(game.foes()[0].hp == mirrorTargetHp - 3 && game.classCombat.mirrorPercent == 0);
+    game.damageHero(6, false, 0, false);
+    assert(game.foes()[0].hp == mirrorTargetHp - 3);
+    finishTurn();
+    game.battleAction(2);
+    assert(game.classCombat.strikeRunes == 0 && game.foes()[0].hp < mirrorTargetHp - 3);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -166,6 +252,7 @@ int main() {
     checkOptions(game, true);
     checkClassUnlocks(game);
     checkNewClassSkills(game);
+    checkEscalationHeroSkills(game);
     checkOpeningSkillLock(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;

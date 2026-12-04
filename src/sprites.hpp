@@ -860,6 +860,12 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
             t.draw(circ(3.f, shade(dye, -12), {9.f, 3.f}, outline, 0.8f), weapon);
             break;
         }
+        case ClassType::MartialArtist:
+        case ClassType::Necromancer:
+        case ClassType::Runesmith:
+            drawHeroSprite(t, rs, cls == ClassType::Necromancer ? ClassType::Mage : ClassType::Swordsman,
+                           walk, moving, time, false, pose, pp);
+            break;
         case ClassType::Count:
             break;
     }
