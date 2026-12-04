@@ -1,0 +1,366 @@
+// data.hpp - classes, skills, perks, monsters, items, map nodes, relics and achievements.
+#pragma once
+#include "lang.hpp"
+
+// ---------- Classes ----------
+enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin };
+constexpr int CLASS_COUNT = 6;
+
+// The four primary attributes. Everything else (HP, damage, defence...) is derived from them.
+enum Attr { STR, DEX, INT, CON, ATTR_COUNT };
+const char* const ATTR_NAMES[ATTR_COUNT] = {"Strength", "Dexterity", "Intelligence", "Constitution"};
+const char* const ATTR_SHORT[ATTR_COUNT] = {"STR", "DEX", "INT", "CON"};
+constexpr int POINTS_PER_LEVEL = 3;
+
+// Damage elements. Monsters can be weak (x1.5) or resistant (x0.5) to them.
+enum Elem { E_PHYS, E_FIRE, E_FROST, E_POISON, E_ARCANE, E_HOLY, E_DARK, ELEM_COUNT };
+const char* const ELEM_NAMES[ELEM_COUNT] = {"Physical", "Fire", "Frost", "Poison", "Arcane", "Holy", "Dark"};
+const sf::Color ELEM_COLORS[ELEM_COUNT] = {
+    {220, 220, 220}, {255, 150, 60}, {150, 220, 255}, {150, 255, 90}, {180, 150, 255}, {255, 235, 140}, {200, 90, 255}};
+constexpr int bit(Elem e) { return 1 << e; }
+
+enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE };
+
+struct SkillDef {
+    const char* name;
+    const char* desc;
+    int cost, cooldown;
+};
+
+struct PerkDef {
+    const char* name;
+    const char* desc;
+};
+
+// A perk (skill upgrade) is chosen at each of these levels.
+constexpr int PERK_TIERS = 3;
+const int PERK_LEVELS[PERK_TIERS] = {3, 6, 9};
+
+struct ClassStats {
+    const char* name;
+    const char* passive;
+    const char* basicName;
+    SkillDef skills[2];
+    PerkDef perks[PERK_TIERS][2];
+    bool usesMana;                       // Mage and Paladin use Mana, everyone else Stamina
+    int regen;                           // resource regained every round
+    bool dexWeapon;                      // attack scales with DEX instead of STR
+    int attrs[ATTR_COUNT];               // starting attributes
+    int baseHp, baseAtk, baseMag, baseDef, baseMr, baseCrit, baseDodge;
+    sf::Color color;
+    WeaponKind weapon;
+    bool heavyArmor;
+};
+
+const ClassStats CLASSES[CLASS_COUNT] = {
+    {"Swordsman", "Defend blocks 80% of damage", "Attack",
+     {{"Power Strike", "2x damage, 40% chance to stun", 12, 3},
+      {"Rally", "Heal 25% HP and cure poison, burn, weakness", 10, 4}},
+     {{{"Shield Bash", "Power Strike stuns 75% of the time"}, {"Second Wind", "Rally heals 40% instead of 25%"}},
+      {{"Cleave", "Power Strike also hits the other foes for 60%"}, {"Riposte", "While defending, strike back at every attacker"}},
+      {{"Executioner", "+50% damage to foes below 30% HP"}, {"Fortress", "+4 Defense and +4 Magic Res"}}},
+     false, 3, false, {5, 3, 1, 6}, 72, 4, 0, 5, 2, 5, 3, sf::Color(70, 130, 220), W_SWORD, true},
+    {"Archer", "Attacks scale with DEX, dodges more often", "Attack",
+     {{"Volley", "3 arrows at random foes, each can crit", 14, 3},
+      {"Venom Arrow", "Hit and poison the target for 4 turns", 8, 4}},
+     {{{"Multishot", "Volley fires 5 arrows"}, {"Deadly Venom", "Venom Arrow poison is 50% stronger and lasts 6 turns"}},
+      {{"Pinning Shot", "Attacks have a 20% chance to stun"}, {"Eagle Eye", "+12% crit, crits deal 2x damage"}},
+      {{"Hunter's Mark", "Poisoned foes take 25% more damage"}, {"Evasion", "+10% dodge, dodging restores 6 Stamina"}}},
+     false, 3, true, {3, 6, 2, 4}, 64, 1, 0, 3, 3, 8, 8, sf::Color(80, 170, 90), W_BOW, false},
+    {"Berserker", "Rage: +50% ATK below 40% HP", "Attack",
+     {{"Frenzy", "2.5x damage, costs 10% HP", 8, 2},
+      {"War Cry", "The target deals 30% less damage for 3 turns", 8, 4}},
+     {{{"Bloodlust", "Frenzy heals you for 30% of its damage"}, {"Thick Skin", "+25 max HP and +2 Defense"}},
+      {{"Whirlwind", "Frenzy hits every foe"}, {"Intimidate", "War Cry weakens every foe for 4 turns"}},
+      {{"Undying", "Once per battle, survive a killing blow with 1 HP"}, {"Blood Rage", "Rage starts below 60% HP and gives +70% ATK"}}},
+     false, 3, false, {7, 2, 0, 6}, 95, 2, 0, 4, 2, 6, 3, sf::Color(200, 70, 50), W_AXE, true},
+    {"Mage", "Spells hit Magic Res, not DEF. +6 Mana per turn", "Arcane Bolt",
+     {{"Fireball", "2x fire damage, burns, splashes 30% on other foes", 12, 3},
+      {"Frost Lance", "1.3x frost damage, 45% chance to freeze", 10, 4}},
+     {{{"Inferno", "Fireball burns twice as hard"}, {"Deep Freeze", "Frost Lance freezes 70% of the time"}},
+      {{"Chain Bolt", "Arcane Bolt also hits every other foe for 50%"}, {"Mana Flow", "+4 Mana per turn"}},
+      {{"Archmage", "+25% spell damage"}, {"Mana Shield", "30% of damage taken is paid with Mana"}}},
+     true, 6, false, {1, 3, 7, 4}, 52, 2, 6, 1, 6, 5, 5, sf::Color(130, 110, 235), W_STAFF, false},
+    {"Rogue", "Attacks steal gold and can poison. First hit always crits", "Stab",
+     {{"Backstab", "2x damage, 3x against stunned, frozen or poisoned foes", 10, 2},
+      {"Smoke Bomb", "Foes miss 70% of their attacks for 2 turns", 10, 5}},
+     {{{"Assassinate", "Backstab deals 4x against weakened foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
+      {{"Pickpocket", "Steal twice as much gold, sometimes a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
+      {{"Fan of Knives", "Backstab also hits the other foes for 50%"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
+     false, 3, true, {3, 7, 2, 4}, 60, 2, 0, 2, 3, 12, 10, sf::Color(150, 150, 170), W_DAGGER, false},
+    {"Paladin", "Attacks are Holy: strong against undead and demons", "Attack",
+     {{"Holy Smite", "1.5x holy damage plus Magic Power, heals 50% of it", 12, 3},
+      {"Divine Shield", "Shield that absorbs 30% max HP for 2 turns, cures ailments", 12, 5}},
+     {{{"Consecrate", "Holy Smite hits every foe"}, {"Blessed", "Holy Smite heals 100% of its damage"}},
+      {{"Aegis", "Divine Shield absorbs 50% max HP"}, {"Judgement", "Holy Smite stuns 35% of the time"}},
+      {{"Crusader", "+6 Attack and +6 Magic Power"}, {"Lay on Hands", "Once per battle, heal 50% when below 25% HP"}}},
+     true, 4, false, {5, 1, 4, 6}, 74, 3, 2, 5, 4, 4, 2, sf::Color(235, 200, 90), W_MACE, true},
+};
+
+// ---------- Monsters ----------
+enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic };
+constexpr int ENEMY_KINDS = 12;
+
+struct EnemyStats {
+    const char* name;
+    int hp, atk, def, mr, xp, gold, dodge;
+    bool magicBasic;    // basic attack is magic (uses the hero's Magic Res)
+    bool boss;          // fought alone, can't flee
+    bool final;         // beating it wins the game
+    const char* ability;
+    sf::Color deathColor;
+    int weak, resist;   // element bit masks
+    int nativeDepth;    // deeper than this the monster gets stronger
+};
+
+const EnemyStats ENEMIES[ENEMY_KINDS] = {
+    {"Slime",        34, 12,  0,  2, 10,  6,  0, false, false, false, "Regenerates, acid corrodes armor", {110, 220, 90},
+     bit(E_FIRE), bit(E_POISON), 0},
+    {"Cave Bat",     28, 13,  0,  1, 11,  6, 30, false, false, false, "Evasive, bite flurry, blood suck", {170, 120, 150},
+     bit(E_FROST) | bit(E_ARCANE), 0, 0},
+    {"Skeleton",     50, 18,  3,  1, 15,  9,  0, false, false, false, "Bone Shield, heavy blow", {230, 225, 200},
+     bit(E_HOLY), bit(E_POISON) | bit(E_FROST), 1},
+    {"Lizard",       64, 22,  3,  2, 20, 10,  5, false, false, false, "Venom Bite, claw flurry", {120, 200, 90},
+     bit(E_FROST), bit(E_POISON), 2},
+    {"Goblin Shaman",56, 22,  2,  9, 22, 14,  0, true,  false, false, "Heals allies, Hex of Weakness", {120, 200, 120},
+     bit(E_FIRE) | bit(E_PHYS), 0, 2},
+    {"Wraith",       75, 26,  2,  7, 26, 13, 10, true,  false, false, "Phases out (resists weapons), drains life", {150, 210, 255},
+     bit(E_HOLY) | bit(E_FIRE), bit(E_FROST) | bit(E_POISON), 3},
+    {"Ogre",        115, 30,  4,  2, 30, 16,  0, false, false, false, "Club Smash (telegraphed)", {255, 150, 90},
+     bit(E_ARCANE) | bit(E_POISON), 0, 4},
+    {"Stone Golem", 140, 31, 13,  0, 34, 18,  0, false, false, false, "Harden, Quake. Weak to magic", {190, 180, 170},
+     bit(E_FROST) | bit(E_ARCANE), bit(E_POISON) | bit(E_FIRE), 5},
+    {"Red Dragon",  350, 28,  8,  6, 90, 90,  0, false, true,  false, "Fire Breath, Tail Sweep, takes flight", {255, 110, 50},
+     bit(E_FROST), bit(E_FIRE) | bit(E_POISON), 6},
+    {"Demon",       140, 37,  5,  9, 42, 22,  5, false, false, false, "Hellfire Bolt, Dark Pact", {255, 120, 60},
+     bit(E_HOLY) | bit(E_FROST), bit(E_FIRE) | bit(E_DARK), 8},
+    {"Demon Queen", 480, 38,  8, 10,  0,  0,  0, true,  true,  true,  "Dark Hellfire, Curse, Soul Drain", {200, 90, 255},
+     bit(E_HOLY), bit(E_DARK), 12},
+    {"Mimic",        95, 25,  6,  4, 36, 70,  0, false, false, false, "Chomp, gnaws gold", {200, 150, 80},
+     bit(E_FIRE), bit(E_POISON), 3},
+};
+
+// Elite monsters are tougher, have one extra trait and drop better loot.
+enum EliteTrait { ELITE_NONE = -1, ELITE_ARMORED, ELITE_REGEN, ELITE_VAMPIRIC, ELITE_BERSERK, ELITE_SWIFT, ELITE_COUNT };
+const char* const ELITE_NAMES[ELITE_COUNT] = {"Armored", "Regenerating", "Vampiric", "Berserk", "Swift"};
+const char* const ELITE_DESCS[ELITE_COUNT] = {"+6 DEF and RES", "Heals 8% HP every turn", "Heals for half the damage it deals",
+                                              "+30% attack", "+20% evasion"};
+
+// ---------- Difficulty and modes ----------
+struct Difficulty {
+    const char* name;
+    float hpMul, atkMul, xpMul;
+    int potions;
+    float scoreMul;
+};
+
+const Difficulty DIFFICULTIES[] = {
+    {"Easy",   0.8f,  0.8f, 1.25f, 4, 0.6f},
+    {"Normal", 1.0f,  1.0f, 1.0f,  3, 1.0f},
+    {"Hard",   1.2f,  1.15f, 1.0f, 3, 1.6f},
+};
+
+const char* const MODE_NAMES[2] = {"Story", "Endless"};
+
+// ---------- Rooms ----------
+enum class Theme { Moss, Bones, Swamp, Crypt, Hall, Forge, Lair, Hell, Throne };
+constexpr int THEME_COUNT = 9;
+
+struct ThemeDef {
+    const char* name;
+    sf::Color floorA, floorB, wall, ambient, torch;
+    float musicPitch;
+};
+
+const ThemeDef THEMES[THEME_COUNT] = {
+    {"Mossy Cellar",    {52, 70, 48}, {58, 78, 54}, {58, 66, 52}, {75, 90, 80}, {255, 170, 90}, 1.f},
+    {"Bone Catacombs",  {78, 74, 70}, {86, 82, 78}, {80, 76, 72}, {75, 75, 95}, {255, 165, 95}, 0.98f},
+    {"Swamp Den",       {45, 60, 55}, {50, 68, 62}, {48, 62, 58}, {60, 85, 85}, {220, 200, 110}, 0.96f},
+    {"Haunted Crypt",   {58, 62, 74}, {64, 68, 80}, {62, 66, 78}, {60, 70, 105}, {150, 200, 255}, 0.94f},
+    {"Ogre Hall",       {90, 72, 50}, {98, 80, 57}, {92, 70, 48}, {95, 80, 65}, {255, 160, 80}, 0.93f},
+    {"Golem Forge",     {66, 62, 60}, {72, 68, 66}, {70, 64, 60}, {90, 75, 70}, {255, 150, 70}, 0.91f},
+    {"Dragon's Lair",   {84, 62, 46}, {92, 68, 50}, {88, 60, 46}, {105, 70, 55}, {255, 140, 60}, 0.88f},
+    {"Hellgate",        {70, 35, 30}, {78, 40, 34}, {74, 34, 30}, {105, 55, 50}, {255, 110, 60}, 0.9f},
+    {"Throne of Ash",   {50, 40, 55}, {58, 46, 63}, {56, 42, 62}, {70, 55, 90}, {210, 120, 255}, 0.84f},
+};
+
+// ---------- Map ----------
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss };
+constexpr int NODE_TYPES = 6;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss"};
+const char* const NODE_DESCS[NODE_TYPES] = {
+    "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
+    "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
+    "A treasure chest... hopefully just a chest.", "A powerful foe awaits."};
+
+constexpr int STORY_DEPTHS = 13;          // depth 0 .. 12, the Queen waits at depth 12
+constexpr int DRAGON_DEPTH = 6;
+constexpr int QUEEN_DEPTH = 12;
+
+using EK = EnemyKind;
+struct DepthDef {
+    Theme theme;
+    std::array<EnemyKind, 4> pool;
+    int poolSize;
+};
+
+// Which room and monsters each depth of the story uses (endless depths pick at random).
+const DepthDef DEPTHS[STORY_DEPTHS] = {
+    {Theme::Moss,   {EK::Slime, EK::Bat}, 2},
+    {Theme::Bones,  {EK::Skeleton, EK::Bat, EK::Slime}, 3},
+    {Theme::Swamp,  {EK::Lizard, EK::Shaman, EK::Slime}, 3},
+    {Theme::Crypt,  {EK::Wraith, EK::Skeleton, EK::Bat}, 3},
+    {Theme::Hall,   {EK::Ogre, EK::Shaman, EK::Lizard}, 3},
+    {Theme::Forge,  {EK::Golem, EK::Lizard, EK::Wraith}, 3},
+    {Theme::Lair,   {EK::Dragon}, 1},
+    {Theme::Crypt,  {EK::Wraith, EK::Golem, EK::Shaman, EK::Skeleton}, 4},
+    {Theme::Forge,  {EK::Golem, EK::Ogre, EK::Demon}, 3},
+    {Theme::Hell,   {EK::Demon, EK::Wraith, EK::Shaman}, 3},
+    {Theme::Hell,   {EK::Demon, EK::Ogre, EK::Golem, EK::Shaman}, 4},
+    {Theme::Hall,   {EK::Ogre, EK::Demon}, 2},
+    {Theme::Throne, {EK::Queen}, 1},
+};
+
+// ---------- Items ----------
+enum Slot { SLOT_WEAPON, SLOT_ARMOR, SLOT_RING, SLOT_COUNT };
+const char* const SLOT_NAMES[SLOT_COUNT] = {"Weapon", "Armor", "Ring"};
+
+enum Stat { ST_ATK, ST_MAG, ST_DEF, ST_RES, ST_HP, ST_MP, ST_CRIT, ST_DODGE, STAT_COUNT };
+const char* const STAT_NAMES[STAT_COUNT] = {"Attack", "Magic", "Defense", "Magic Res", "Max HP", "Max SP/MP", "Crit", "Dodge"};
+const float STAT_COST[STAT_COUNT] = {1.f, 1.f, 1.5f, 1.2f, 0.25f, 0.4f, 1.f, 1.3f};   // budget per point
+
+enum Rarity { R_COMMON, R_RARE, R_EPIC, R_LEGEND, RARITY_COUNT };
+const char* const RARITY_NAMES[RARITY_COUNT] = {"Common", "Rare", "Epic", "Legendary"};
+const sf::Color RARITY_COLORS[RARITY_COUNT] = {{225, 225, 225}, {110, 170, 255}, {200, 120, 255}, {255, 165, 50}};
+
+const char* const WEAPON_ITEM_NAMES[6][4] = {
+    {"Shortsword", "Longsword", "Knight's Blade", "Runeblade"},
+    {"Hunting Bow", "Longbow", "Elven Bow", "Dragonbone Bow"},
+    {"Hatchet", "Battle Axe", "War Axe", "Doom Axe"},
+    {"Oak Staff", "Crystal Staff", "Arcane Staff", "Archmage Staff"},
+    {"Knife", "Dirk", "Shadow Fang", "Kingslayer"},
+    {"Club", "Mace", "Holy Mace", "Sunhammer"},
+};
+const char* const ARMOR_ITEM_NAMES[2][4] = {
+    {"Cloth Robe", "Studded Vest", "Silk Cloak", "Starweave Robe"},
+    {"Leather Armor", "Chainmail", "Plate Armor", "Dragonscale Armor"},
+};
+const char* const RING_ITEM_NAMES[4] = {"Copper Ring", "Silver Ring", "Gold Ring", "Demon Amulet"};
+
+struct Item {
+    int slot = -1;          // -1 = empty
+    int rarity = 0;
+    int tier = 0;
+    int kind = 0;           // weapon kind / armor weight
+    int stat[STAT_COUNT] = {};
+    bool valid() const { return slot >= 0; }
+};
+
+const char* itemName(const Item& it) {
+    if (!it.valid()) return "";
+    switch (it.slot) {
+        case SLOT_WEAPON: return WEAPON_ITEM_NAMES[it.kind][it.tier];
+        case SLOT_ARMOR:  return ARMOR_ITEM_NAMES[it.kind][it.tier];
+        default:          return RING_ITEM_NAMES[it.tier];
+    }
+}
+
+int itemValue(const Item& it) {
+    if (!it.valid()) return 0;
+    float v = 0.f;
+    for (int s = 0; s < STAT_COUNT; ++s) v += it.stat[s] * STAT_COST[s];
+    return std::max(5, static_cast<int>(v * 4.f * (1.f + 0.4f * it.rarity)));
+}
+
+// Creates a random item. depth sets its power and name tier.
+Item genItem(int slot, int rarity, int depth, ClassType cls) {
+    const ClassStats& c = CLASSES[static_cast<int>(cls)];
+    Item it;
+    it.slot = slot;
+    it.rarity = rarity;
+    it.tier = std::clamp(depth / 3 + (rarity >= R_EPIC ? 1 : 0) - (rarity == R_COMMON && depth > 2 ? 1 : 0), 0, 3);
+    it.kind = slot == SLOT_WEAPON ? c.weapon : slot == SLOT_ARMOR ? (c.heavyArmor ? 1 : 0) : 0;
+    const float rarityMul[RARITY_COUNT] = {1.f, 1.5f, 2.1f, 2.9f};
+    float budget = (4.f + depth * 1.4f) * rarityMul[rarity];
+
+    int primary;
+    std::vector<int> secondary;
+    switch (slot) {
+        case SLOT_WEAPON:
+            primary = c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK;
+            secondary = {ST_CRIT, cls == ClassType::Paladin ? ST_MAG : ST_HP, ST_MP, ST_DODGE, ST_RES};
+            break;
+        case SLOT_ARMOR:
+            primary = ST_DEF;
+            secondary = {ST_HP, ST_RES, ST_MP, ST_DODGE};
+            break;
+        default: {
+            const int pick[] = {ST_RES, ST_CRIT, ST_HP, ST_MP, ST_DODGE};
+            primary = pick[randInt(0, 4)];
+            secondary = {c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK, ST_DEF, ST_RES, ST_HP, ST_CRIT, ST_DODGE, ST_MP};
+            break;
+        }
+    }
+    secondary.erase(std::remove(secondary.begin(), secondary.end(), primary), secondary.end());
+    std::shuffle(secondary.begin(), secondary.end(), rng);
+    const int lines = std::min(1 + rarity, 1 + static_cast<int>(secondary.size()));
+    // the first line gets the biggest share of the budget
+    for (int l = 0; l < lines; ++l) {
+        const int s = l == 0 ? primary : secondary[l - 1];
+        const float share = l == 0 ? (lines == 1 ? 1.f : 0.55f) : 0.45f / (lines - 1);
+        int v = std::max(1, static_cast<int>(std::round(budget * share / STAT_COST[s])));
+        if (s == ST_CRIT || s == ST_DODGE) v = std::min(v, 4 + 3 * rarity);
+        it.stat[s] += v;
+    }
+    return it;
+}
+
+// ---------- Consumables and shop ----------
+enum Consumable { C_POTION, C_ETHER, C_BOMB, CONS_COUNT };
+const char* const CONS_NAMES[CONS_COUNT] = {"Potion", "Ether", "Bomb"};
+const int CONS_PRICES[CONS_COUNT] = {30, 25, 35};
+constexpr int RESPEC_PRICE = 80;
+constexpr int BAG_SIZE = 8;
+
+// ---------- Achievements and relics ----------
+enum Ach { ACH_FIRST, ACH_DRAGON, ACH_QUEEN, ACH_HARD, ACH_ELITE, ACH_RICH, ACH_LEGEND, ACH_MIMIC,
+           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COUNT };
+
+struct AchDef {
+    const char* name;
+    const char* desc;
+};
+
+const AchDef ACHIEVEMENTS[ACH_COUNT] = {
+    {"First Blood", "Win your first battle"},
+    {"Dragon Slayer", "Defeat the Red Dragon"},
+    {"Queen Slayer", "Defeat the Demon Queen"},
+    {"Hardened", "Beat the game on Hard"},
+    {"Elite Hunter", "Defeat 10 elite monsters"},
+    {"Treasure Hoarder", "Carry 300 gold at once"},
+    {"Legendary", "Find a Legendary item"},
+    {"Not a Chest", "Defeat a Mimic"},
+    {"Into the Abyss", "Reach depth 18 in Endless mode"},
+    {"Untouchable", "Beat a group of 3 without losing HP"},
+    {"Master of Arms", "Win with 3 different classes"},
+    {"Bloodbath", "Beat the game on Hard with the Berserker"},
+};
+
+struct RelicDef {
+    const char* name;
+    const char* desc;
+    int ach;            // achievement that unlocks it (-1 = always)
+};
+
+constexpr int RELIC_COUNT = 9;
+const RelicDef RELICS[RELIC_COUNT] = {
+    {"No relic", "Start without a relic", -1},
+    {"Healer's Satchel", "+1 Potion and +1 Ether", ACH_FIRST},
+    {"Lucky Coin", "+60 gold", ACH_RICH},
+    {"Dragon Scale", "+3 Defense, +3 Magic Res", ACH_DRAGON},
+    {"Crown of Ash", "+3 Attack, +3 Magic", ACH_QUEEN},
+    {"Demon Heart", "+25 max HP", ACH_HARD},
+    {"Hunter's Charm", "+6% crit chance", ACH_ELITE},
+    {"War Paint", "+4 Attack, +10 max HP", ACH_BLOOD},
+    {"Mimic Tooth", "+2 Bombs", ACH_MIMIC},
+};

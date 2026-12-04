@@ -1,0 +1,376 @@
+// persist.hpp - settings, profile (achievements, high scores) and the saved run.
+// Everything is stored as simple "key value" text files next to the game.
+#pragma once
+#include "screens.hpp"
+#include <fstream>
+#include <sstream>
+#include <cstdio>
+
+#include <filesystem>
+
+namespace fs = std::filesystem;
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void* module, wchar_t* name, unsigned long size);
+#endif
+
+namespace {
+const char* const SETTINGS_FILE = "settings.cfg";
+const char* const PROFILE_FILE = "profile.txt";
+const char* const SAVE_FILE = "savegame.txt";
+int g_saveExists = -1;        // cached: -1 unknown, 0 no, 1 yes
+
+// The folder next to the exe (older versions kept their files there).
+fs::path exeDir() {
+#ifdef _WIN32
+    wchar_t buf[1024];
+    const unsigned long n = GetModuleFileNameW(nullptr, buf, 1024);
+    if (n > 0 && n < 1024) return fs::path(std::wstring(buf, n)).parent_path();
+#endif
+    return fs::path(".");
+}
+
+// Where settings, achievements and the saved run live. On Windows this is
+// %APPDATA%\DungeonOfTheDemonQueen: always writable, even when the game sits in a
+// protected folder (Desktop / Documents with ransomware protection, Program Files, a zip).
+const fs::path& dataDir() {
+    static const fs::path dir = [] {
+        fs::path d;
+#ifdef _WIN32
+        if (const wchar_t* a = _wgetenv(L"APPDATA"); a && *a) d = fs::path(a) / L"DungeonOfTheDemonQueen";
+#else
+        if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x) d = fs::path(x) / "DungeonOfTheDemonQueen";
+        else if (const char* h = std::getenv("HOME"); h && *h) d = fs::path(h) / ".local" / "share" / "DungeonOfTheDemonQueen";
+#endif
+        std::error_code ec;
+        if (!d.empty()) fs::create_directories(d, ec);
+        if (d.empty() || !fs::is_directory(d, ec)) d = exeDir();
+        return d;
+    }();
+    return dir;
+}
+
+fs::path dataFile(const char* name) { return dataDir() / name; }
+
+// Reads "key rest-of-line" pairs. Falls back to the copy next to the exe, so the
+// progress of older versions is picked up.
+std::map<std::string, std::string> readKeyValues(const char* name) {
+    std::map<std::string, std::string> kv;
+    std::ifstream in(dataFile(name));
+    if (!in) in.open(exeDir() / name);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::size_t sp = line.find(' ');
+        if (sp == std::string::npos) continue;
+        kv[line.substr(0, sp)] = line.substr(sp + 1);
+    }
+    return kv;
+}
+
+// Writes a whole file safely: first to a temporary file, then swapped in, so a crash
+// or a full disk never leaves half a save behind. Returns false if it failed.
+bool writeFile(const char* name, const std::string& text) {
+    const fs::path target = dataFile(name);
+    fs::path tmp = target;
+    tmp += ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << text;
+        out.flush();
+        if (!out) return false;
+    }
+    std::error_code ec;
+    fs::rename(tmp, target, ec);
+    if (ec) {                                 // some systems refuse to rename over a file
+        fs::remove(target, ec);
+        fs::rename(tmp, target, ec);
+    }
+    return !ec;
+}
+
+bool fileExists(const char* name) {
+    std::error_code ec;
+    return fs::exists(dataFile(name), ec) || fs::exists(exeDir() / name, ec);
+}
+
+int getInt(const std::map<std::string, std::string>& kv, const std::string& k, int def) {
+    const auto it = kv.find(k);
+    if (it == kv.end()) return def;
+    try { return std::stoi(it->second); } catch (...) { return def; }
+}
+
+std::vector<int> getInts(const std::map<std::string, std::string>& kv, const std::string& k) {
+    std::vector<int> v;
+    const auto it = kv.find(k);
+    if (it == kv.end()) return v;
+    std::istringstream ss(it->second);
+    long long x;
+    while (ss >> x) v.push_back(static_cast<int>(x));
+    return v;
+}
+
+std::string itemToStr(const Item& it) {
+    std::string s = std::to_string(it.slot) + " " + std::to_string(it.rarity) + " " + std::to_string(it.tier) + " " +
+                    std::to_string(it.kind);
+    for (int v : it.stat) s += " " + std::to_string(v);
+    return s;
+}
+
+Item itemFromInts(const std::vector<int>& v, std::size_t& pos) {
+    Item it;
+    if (pos + 4 + STAT_COUNT > v.size()) { pos = v.size(); return it; }
+    it.slot = v[pos++];
+    it.rarity = std::clamp(v[pos++], 0, RARITY_COUNT - 1);
+    it.tier = std::clamp(v[pos++], 0, 3);
+    it.kind = v[pos++];
+    for (int& s : it.stat) s = std::clamp(v[pos++], -999, 9999);
+    if (it.slot < -1 || it.slot >= SLOT_COUNT) it.slot = -1;
+    if (it.slot == SLOT_WEAPON) it.kind = std::clamp(it.kind, 0, 5);
+    else if (it.slot == SLOT_ARMOR) it.kind = std::clamp(it.kind, 0, 1);
+    else it.kind = 0;
+    return it;
+}
+}  // namespace
+
+void Game::loadSettings() {
+    const auto kv = readKeyValues(SETTINGS_FILE);
+    settings.music = std::clamp(getInt(kv, "music", settings.music), 0, 100);
+    settings.sfx = std::clamp(getInt(kv, "sfx", settings.sfx), 0, 100);
+    settings.speed = std::clamp(getInt(kv, "speed", settings.speed), 0, 2);
+    settings.shake = getInt(kv, "shake", settings.shake) != 0;
+    settings.fullscreen = getInt(kv, "fullscreen", settings.fullscreen) != 0;
+    settings.lang = std::clamp(getInt(kv, "lang", settings.lang), 0, LANG_COUNT - 1);
+    g_lang = settings.lang;
+}
+
+void Game::saveSettings() const {
+    std::ostringstream out;
+    out << "music " << settings.music << "\nsfx " << settings.sfx << "\nspeed " << settings.speed << "\nshake "
+        << settings.shake << "\nfullscreen " << settings.fullscreen << "\nlang " << settings.lang << "\n";
+    writeFile(SETTINGS_FILE, out.str());
+}
+
+void Game::loadProfile() {
+    const auto kv = readKeyValues(PROFILE_FILE);
+    profile.ach = static_cast<unsigned>(getInt(kv, "ach", 0)) & ((1u << ACH_COUNT) - 1);
+    profile.eliteKills = std::max(0, getInt(kv, "elites", 0));
+    profile.classWins = static_cast<unsigned>(getInt(kv, "wins", 0)) & ((1u << CLASS_COUNT) - 1);
+    profile.difficulty = std::clamp(getInt(kv, "difficulty", 1), 0, 2);
+    profile.mode = std::clamp(getInt(kv, "mode", 0), 0, 1);
+    profile.relic = std::clamp(getInt(kv, "relic", 0), 0, RELIC_COUNT - 1);
+    profile.scores.clear();
+    const std::vector<int> v = getInts(kv, "scores");
+    for (std::size_t i = 0; i + 7 <= v.size() && profile.scores.size() < 8; i += 7) {
+        ScoreEntry e;
+        e.score = std::max(0, v[i]);
+        e.depth = std::max(0, v[i + 1]);
+        e.cls = std::clamp(v[i + 2], 0, CLASS_COUNT - 1);
+        e.diff = std::clamp(v[i + 3], 0, 2);
+        e.mode = std::clamp(v[i + 4], 0, 1);
+        e.level = std::max(1, v[i + 5]);
+        e.won = v[i + 6] != 0;
+        profile.scores.push_back(e);
+    }
+}
+
+void Game::saveProfile() const {
+    std::ostringstream out;
+    out << "ach " << profile.ach << "\nelites " << profile.eliteKills << "\nwins " << profile.classWins << "\ndifficulty "
+        << profile.difficulty << "\nmode " << profile.mode << "\nrelic " << profile.relic << "\nscores";
+    for (const ScoreEntry& e : profile.scores)
+        out << " " << e.score << " " << e.depth << " " << e.cls << " " << e.diff << " " << e.mode << " " << e.level << " "
+            << (e.won ? 1 : 0);
+    out << "\n";
+    writeFile(PROFILE_FILE, out.str());
+}
+
+std::string Game::saveFolder() const { return dataDir().u8string(); }
+
+bool Game::hasSave() const {
+    if (g_saveExists < 0) g_saveExists = fileExists(SAVE_FILE) ? 1 : 0;
+    return g_saveExists == 1;
+}
+
+void Game::deleteSave() const {
+    std::error_code ec;
+    fs::remove(dataFile(SAVE_FILE), ec);
+    fs::remove(exeDir() / SAVE_FILE, ec);     // an old save must not come back
+    g_saveExists = 0;
+}
+
+// Saved at the start of every room and when the player leaves. The room is rebuilt from
+// the seed, then the "room" line puts back what already happened in it.
+void Game::saveRun() {
+    if (!runActive || hero.hp <= 0) return;   // never save a hero who is already dead
+    std::ostringstream out;
+    const Hero& h = hero;
+    out << "version 1\n";
+    out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
+        << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
+    out << "path";
+    for (int p : path) out << " " << p;
+    out << "\nhero " << h.level << " " << h.xp << " " << h.xpNext << " " << h.statPoints << " " << h.spentPoints << " " << h.hp
+        << " " << h.mp << " " << h.gold << " " << h.kills << "\n";
+    out << "attr";
+    for (int a : h.attr) out << " " << a;
+    out << "\nperk";
+    for (int p : h.perk) out << " " << p;
+    out << "\nbonus";
+    for (int b : h.bonus) out << " " << b;
+    out << "\ncons";
+    for (int c : h.cons) out << " " << c;
+    out << "\nequip";
+    for (const Item& it : h.equip) out << " " << itemToStr(it);
+    out << "\nbag";
+    for (const Item& it : h.bag) out << " " << itemToStr(it);
+    out << "\n";
+    // what has already happened inside the current room
+    bool chestUsed = false, fireUsed = false, chestGone = true;
+    for (const Prop& p : props) {
+        if (p.kind == PROP_CHEST) { chestUsed = chestUsed || p.used; chestGone = false; }
+        if (p.kind == PROP_FIRE) fireUsed = fireUsed || p.used;
+    }
+    if (nodeType != NodeType::Treasure) chestGone = false;
+    out << "room " << static_cast<int>(h.pos.x) << " " << static_cast<int>(h.pos.y) << " " << (treasureOpened ? 1 : 0) << " "
+        << ((chestUsed || chestGone) ? 1 : 0) << " " << (fireUsed ? 1 : 0);
+    for (bool b : shopBought) out << " " << (b ? 1 : 0);
+    out << " " << mobs.size();
+    for (const Mob& m : mobs) {
+        out << " " << static_cast<int>(m.pos.x) << " " << static_cast<int>(m.pos.y) << " " << m.squad.size();
+        for (const Enemy& e : m.squad) out << " " << (e.alive ? std::max(1, e.hp) : 0);
+    }
+    out << "\n";
+    if (writeFile(SAVE_FILE, out.str())) {
+        g_saveExists = 1;
+    } else {
+        g_saveExists = fileExists(SAVE_FILE) ? 1 : 0;
+        toast(T("Could not save the game!"), dataDir().u8string(), sf::Color(240, 90, 80));
+    }
+}
+
+bool Game::loadRun() {
+    const auto kv = readKeyValues(SAVE_FILE);
+    if (getInt(kv, "version", 0) != 1) return false;
+    const std::vector<int> run = getInts(kv, "run");
+    const std::vector<int> hv = getInts(kv, "hero");
+    const std::vector<int> attr = getInts(kv, "attr");
+    if (run.size() < 9 || hv.size() < 9 || attr.size() < ATTR_COUNT) return false;
+    // the seed is unsigned and may not fit an int
+    unsigned seed = 1;
+    {
+        std::istringstream ss(kv.at("run"));
+        long long tmp;
+        for (int i = 0; i < 5; ++i) ss >> tmp;
+        unsigned long long s = 1;
+        ss >> s;
+        seed = static_cast<unsigned>(s);
+    }
+    Hero h;
+    h.cls = static_cast<ClassType>(std::clamp(run[0], 0, CLASS_COUNT - 1));
+    difficulty = std::clamp(run[1], 0, 2);
+    mode = std::clamp(run[2], 0, 1);
+    relic = std::clamp(run[3], 0, RELIC_COUNT - 1);
+    depth = std::clamp(run[4], 0, 999);
+    runSeed = seed | 1u;
+    nodeType = static_cast<NodeType>(std::clamp(run[6], 0, NODE_TYPES - 1));
+    theme = static_cast<Theme>(std::clamp(run[7], 0, THEME_COUNT - 1));
+    runEliteKills = std::max(0, run[8]);
+    path.clear();
+    for (int p : getInts(kv, "path")) path.push_back(std::clamp(p, 0, NODE_TYPES - 1));
+    h.level = std::clamp(hv[0], 1, 99);
+    h.xp = std::max(0, hv[1]);
+    h.xpNext = std::max(1, hv[2]);
+    h.statPoints = std::clamp(hv[3], 0, 999);
+    h.spentPoints = std::clamp(hv[4], 0, 999);
+    h.gold = std::clamp(hv[7], 0, 999999);
+    h.kills = std::max(0, hv[8]);
+    for (int i = 0; i < ATTR_COUNT; ++i) h.attr[i] = std::clamp(attr[i], 0, 999);
+    const std::vector<int> perk = getInts(kv, "perk");
+    for (int t = 0; t < PERK_TIERS && t < static_cast<int>(perk.size()); ++t) h.perk[t] = std::clamp(perk[t], -1, 1);
+    const std::vector<int> bonus = getInts(kv, "bonus");
+    for (int s = 0; s < STAT_COUNT && s < static_cast<int>(bonus.size()); ++s) h.bonus[s] = std::clamp(bonus[s], -999, 999);
+    const std::vector<int> cons = getInts(kv, "cons");
+    for (int c = 0; c < CONS_COUNT && c < static_cast<int>(cons.size()); ++c) h.cons[c] = std::clamp(cons[c], 0, 99);
+    const std::vector<int> eq = getInts(kv, "equip");
+    std::size_t pos = 0;
+    for (int s = 0; s < SLOT_COUNT; ++s) {
+        Item it = itemFromInts(eq, pos);
+        h.equip[s] = it.slot == s ? it : Item{};
+    }
+    const std::vector<int> bag = getInts(kv, "bag");
+    pos = 0;
+    while (pos < bag.size() && static_cast<int>(h.bag.size()) < BAG_SIZE) {
+        const Item it = itemFromInts(bag, pos);
+        if (it.valid()) h.bag.push_back(it);
+    }
+    hero = h;
+    deriveStats(hero);
+    hero.hp = std::clamp(hv[5], 1, hero.maxHp);
+    hero.mp = std::clamp(hv[6], 0, hero.maxMp);
+    if (static_cast<int>(path.size()) != depth + 1) {
+        path.resize(depth + 1, static_cast<int>(NodeType::Fight));
+        path[depth] = static_cast<int>(nodeType);
+    }
+    options.clear();
+    runActive = true;
+    runUntouched = true;
+    log.clear();
+    turnCount = 0;
+    addLog(T("Welcome back."));
+    loadRoom();
+    restoreRoom(getInts(kv, "room"));
+    return true;
+}
+
+// Puts the room back the way it was when the game was saved: dead monsters stay dead,
+// used chests and campfires stay used, bought goods stay sold.
+void Game::restoreRoom(const std::vector<int>& r) {
+    constexpr std::size_t SHOP_N = sizeof(shopBought) / sizeof(shopBought[0]);
+    if (r.size() < 6 + SHOP_N) return;
+    std::size_t i = 0;
+    const sf::Vector2f pos(static_cast<float>(r[i]), static_cast<float>(r[i + 1]));
+    i += 2;
+    if (!blocked(pos.x, pos.y)) hero.pos = pos;
+    treasureOpened = r[i++] != 0;
+    const bool chestUsed = r[i++] != 0;
+    const bool fireUsed = r[i++] != 0;
+    for (std::size_t b = 0; b < SHOP_N; ++b) shopBought[b] = r[i++] != 0;
+    for (Prop& p : props) {
+        if (p.kind == PROP_CHEST) p.used = chestUsed;
+        if (p.kind == PROP_FIRE) p.used = fireUsed;
+    }
+    const int nMobs = std::clamp(r[i++], 0, 64);
+    // an opened mimic chest turned into a monster
+    if (chestUsed && treasureMimic) {
+        Prop* chest = nullptr;
+        for (Prop& p : props) if (p.kind == PROP_CHEST) chest = &p;
+        if (static_cast<int>(mobs.size()) < nMobs) {
+            Mob m;
+            m.squad.push_back(makeEnemy(EnemyKind::Mimic, false, ELITE_NONE));
+            m.pos = chest ? chest->pos : hero.pos;
+            mobs.push_back(m);
+        }
+        props.erase(std::remove_if(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_CHEST; }), props.end());
+    }
+    for (int k = 0; k < nMobs && i + 3 <= r.size(); ++k) {
+        const int x = r[i], y = r[i + 1], n = std::clamp(r[i + 2], 0, 8);
+        i += 3;
+        if (i + n > r.size()) return;
+        if (k < static_cast<int>(mobs.size())) {
+            Mob& m = mobs[k];
+            if (!blocked(static_cast<float>(x), static_cast<float>(y))) m.pos = sf::Vector2f(static_cast<float>(x), static_cast<float>(y));
+            for (int e = 0; e < n && e < static_cast<int>(m.squad.size()); ++e) {
+                Enemy& en = m.squad[e];
+                const int hp = std::clamp(r[i + e], 0, en.maxHp);
+                en.hp = hp;
+                en.alive = hp > 0;
+                en.shownHp = en.ghostHp = static_cast<float>(hp);
+            }
+        }
+        i += n;
+    }
+    if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss))
+        audio.playTrack(Track::Calm, themeDef().musicPitch);
+}
