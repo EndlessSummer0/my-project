@@ -608,6 +608,7 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
 // swings the hammer. Otherwise the still painting strikes in code (squash, blade
 // flash, sparks), and without any painting a plain anvil with a glowing blade.
 void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
+    g_art.loadSmith();
     static const int STEP[24] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
     const float STEP_TIME = 1.f / 15.f;
     if (const ArtPic* f = g_art.smithPic(STEP[static_cast<int>(time / STEP_TIME) % 24])) {

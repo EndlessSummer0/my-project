@@ -228,6 +228,8 @@ struct Game {
     sf::FloatRect viewRect{0.f, 0.f, WIN_W * 1.f, WIN_H * 1.f};   // everything visible, in game units
     sf::RenderTexture wallTex;  // repeating brick pattern used to fill the screen margins
     sf::RenderTexture bgTex;    // pre-rendered room floor, walls and decorations
+    int lightTick = -1;
+    bool lightWasBattle = false;
     sf::RenderTexture lightTex; // light map, multiplied over the scene
     sf::Clock frameClock;
     Audio audio;
@@ -638,6 +640,7 @@ struct Game {
     float torchFlicker(int i) const;
     void drawFlame(sf::Vector2f p, float f, float scale = 1.f);
     void renderLights(bool battle);
+    void rebuildLightMap(bool battle);
     sf::View shakenView() const;
     void drawWallMargins(float brightness);
     void drawDoor();
@@ -699,14 +702,14 @@ struct Game {
             sf::Event ev;
             while (window.pollEvent(ev)) handleEvent(ev);
             const float raw = frameClock.restart().asSeconds();
-            if (pacing == Pacing::Probe && ++pacingFrames > 10) {
+            if (pacing == Pacing::Probe && window.hasFocus() && ++pacingFrames > 10) {
                 // if VSync is ignored the game would run at hundreds of FPS and waste CPU
                 pacingTime += raw;
                 if (pacingFrames >= 70) {
-                    const bool vsyncWorks = pacingTime / 60.f > 1.f / 260.f;
+                    const bool vsyncWorks = pacingTime / 60.f > 1.f / 85.f;
                     if (!vsyncWorks) {
                         window.setVerticalSyncEnabled(false);
-                        window.setFramerateLimit(60);
+                        window.setFramerateLimit(window.hasFocus() ? 60 : 30);
                     }
                     pacing = vsyncWorks ? Pacing::VSync : Pacing::Limited;
                 }

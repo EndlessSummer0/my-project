@@ -1320,6 +1320,24 @@ void checkKingGrid(Game& game) {
     assert(game.loadRun());
 }
 
+void checkRenderResourceLifetime(Game& game) {
+    game.kingActive = false;
+    game.state = State::Menu;
+    g_art.unloadSmith();
+    assert(!g_art.smithPic(0));
+    g_art.loadSmith();
+    assert(g_art.smithPic(0));
+    g_art.loadHeroMotion(ClassType::Swordsman);
+    assert(g_art.heroPic(ClassType::Swordsman, HF_ATTACK));
+    assert(g_art.bgPic(static_cast<int>(Theme::Bones)));
+    game.draw();
+    assert(!g_art.smithPic(0) && g_art.bgLoaded == -1);
+    assert(!g_art.heroPic(ClassType::Swordsman, HF_ATTACK));
+    assert(g_art.heroPic(ClassType::Swordsman, HF_IDLE));
+    g_art.loadHeroMotion(ClassType::Swordsman);
+    assert(g_art.heroPic(ClassType::Swordsman, HF_ATTACK));
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -1351,6 +1369,7 @@ int main() {
     checkDailyChallenge(game);
     checkDemonKing(game);
     checkKingGrid(game);
+    checkRenderResourceLifetime(game);
     checkAreaUpdate(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
