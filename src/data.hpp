@@ -213,7 +213,44 @@ const Difficulty DIFFICULTIES[DIFFICULTY_COUNT] = {
     {"Infinite Escalation", 1.2f, 1.15f, 1.0f, 3, 2.0f},
 };
 
-const char* const MODE_NAMES[2] = {"Story", "Endless"};
+const int MODE_COUNT = 3, MODE_DAILY = 2;          // Daily: Story rules, same seed and hero for everyone that day
+const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily"};
+
+// Curse levels: unlocked one by one by winning Story on Hard. Each level adds
+// its own rule on top of every lower level, and raises the score.
+constexpr int CURSE_DIFFICULTY = 2;      // only Hard runs can be cursed
+constexpr int MAX_CURSE = 10;
+constexpr float CURSE_SCORE_STEP = 0.15f;
+enum CurseRule { CU_ATK1 = 1, CU_SHOP, CU_POTION, CU_ELITE_HP, CU_HP, CU_REST, CU_GOLD, CU_BOSS_HP, CU_ATK2, CU_POTION_HEAL };
+const char* const CURSE_DESCS[MAX_CURSE + 1] = {
+    "No curse",
+    "Monsters deal 10% more damage",
+    "Shop prices are 20% higher",
+    "You start with one fewer Potion",
+    "Elite monsters have 20% more HP",
+    "Monsters have 10% more HP",
+    "Resting heals 30% instead of 40%",
+    "Battles give 25% less gold",
+    "Bosses have 25% more HP",
+    "Monsters deal another 10% more damage",
+    "Potions heal 25% less",
+};
+
+// Bestiary: a short funny note for every monster (same order as EnemyKind).
+const char* const BESTIARY_NOTES[12] = {
+    "Mostly water. The rest is regret.",
+    "Hangs upside down to save on chairs.",
+    "Has a bone to pick with everyone.",
+    "Cold-blooded. Also cold-hearted.",
+    "Its healing spells come with a 3-day warranty.",
+    "Very good at hide and seek. Bad at walls.",
+    "Thinks a club is a hug from far away.",
+    "Rock solid opinions. Very hard to change.",
+    "Sleeps on gold. Snores fire. Bad roommate.",
+    "Reads the small print on every contract.",
+    "Rules the dungeon. Never says please.",
+    "Not a chest. Please stop opening it.",
+};
 
 // ---------- Rooms ----------
 enum class Theme { Moss, Bones, Swamp, Crypt, Hall, Forge, Lair, Hell, Throne };

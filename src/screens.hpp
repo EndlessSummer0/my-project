@@ -13,7 +13,8 @@ sf::FloatRect optionArrow(int i, int direction) {
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
 }
 const sf::FloatRect OPT_BACK(300.f, 420.f, 200.f, 38.f);
-const sf::FloatRect REC_BACK(300.f, 466.f, 200.f, 36.f);
+const sf::FloatRect REC_BACK(410.f, 466.f, 200.f, 36.f);
+const sf::FloatRect REC_PAGE(190.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
 sf::FloatRect charTabRect(int i) { return {60.f + i * 150.f, 58.f, 140.f, 28.f}; }
 sf::FloatRect charMinus(int i) { return {370.f, 140.f + i * 64.f, 34.f, 34.f}; }
@@ -58,6 +59,7 @@ void Game::layoutWidgets() {
             addWidget(OPT_BACK, W_OPT_BACK);
             break;
         case State::Records:
+            addWidget(REC_PAGE, W_REC_PAGE);
             addWidget(REC_BACK, W_REC_BACK);
             break;
         case State::Paused:
@@ -204,20 +206,34 @@ bool Game::classUnlocked(int cls) const {
            profile.bestStoryWin >= classUnlockDifficulty(cls);
 }
 
+// In the Daily challenge only today's hero can be picked, even a locked one.
+bool Game::classPlayable(int cls) const {
+    return daily() ? cls == dailyClass(today()) : classUnlocked(cls);
+}
+
 const char* classUnlockHint(int cls) {
     if (cls >= HARD_CLASS_END) return T("Win Story on Infinite Escalation");
     return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
 }
 
 void Game::startFromMenu(int cls) {
-    if (!classUnlocked(cls)) {
-        focusId = W_CLASS + cls;
+    if (!classPlayable(cls)) {
+        focusId = W_CLASS + (daily() ? dailyClass(today()) : cls);
         audio.play(Sfx::Error);
         return;
     }
     profile.difficulty = difficulty;
     profile.mode = mode;
     profile.relic = relic;
+    profile.curse = curse;
+    if (daily()) {                          // fixed rules so everyone plays the same run
+        dailyDay = today();
+        if (profile.dailyDay != dailyDay) { profile.dailyDay = dailyDay; profile.dailyBest = 0; profile.dailyTries = 0; }
+        ++profile.dailyTries;
+        difficulty = 1;
+        relic = 0;
+        curse = 0;
+    }
     saveProfile();
     newRun(static_cast<ClassType>(cls));
 }
@@ -231,6 +247,11 @@ void Game::returnToMenu() {
     toasts.clear();
     if (keep) saveRun();                     // keep the exact spot
     battleMob = -1;
+    if (daily()) {                          // the Daily used fixed rules; bring back the player's own picks
+        difficulty = profile.difficulty;
+        relic = profile.relic;
+        curse = std::clamp(profile.curse, 0, profile.curseUnlocked);
+    }
     audio.playTrack(Track::Menu);
 }
 
@@ -273,9 +294,14 @@ void Game::activate(int id) {
     if (id >= W_ITEM && id < W_ITEM + CONS_COUNT) { battleAction(id - W_ITEM + 1); return; }
     if (id >= W_OPT_LANG && id <= W_OPT_DISPLAY) { adjust(id, 1); return; }
     switch (id) {
-        case W_DIFF:    difficulty = (difficulty + 1) % DIFFICULTY_COUNT; audio.play(Sfx::Click); break;
-        case W_MODE:    mode = 1 - mode; audio.play(Sfx::Click); break;
+        case W_DIFF:    // Hard steps through each unlocked curse level before moving on
+            if (daily()) { audio.play(Sfx::Error); break; }
+            if (difficulty == CURSE_DIFFICULTY && curse < profile.curseUnlocked) ++curse;
+            else { if (difficulty == CURSE_DIFFICULTY) curse = 0; difficulty = (difficulty + 1) % DIFFICULTY_COUNT; }
+            audio.play(Sfx::Click); break;
+        case W_MODE:    mode = (mode + 1) % MODE_COUNT; audio.play(Sfx::Click); break;
         case W_RELIC:
+            if (daily()) { audio.play(Sfx::Error); break; }
             for (int k = 1; k <= RELIC_COUNT; ++k) {
                 const int r = (relic + k) % RELIC_COUNT;
                 if (RELICS[r].ach < 0 || (profile.ach & (1u << RELICS[r].ach))) { relic = r; break; }
@@ -290,7 +316,8 @@ void Game::activate(int id) {
         case W_RECORDS:   state = State::Records; focusId = -1; audio.play(Sfx::Click); break;
         case W_QUIT:      window.close(); break;
         case W_OPT_BACK:  state = optionsFrom; focusId = -1; audio.play(Sfx::Click); break;
-        case W_REC_BACK:  state = State::Menu; focusId = -1; audio.play(Sfx::Click); break;
+        case W_REC_BACK:  state = State::Menu; recPage = 0; focusId = -1; audio.play(Sfx::Click); break;
+        case W_REC_PAGE:  recPage = 1 - recPage; audio.play(Sfx::Click); break;
         case W_P_RESUME:  state = pausedFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_P_OPTIONS: openOptions(State::Paused); break;
         case W_P_MENU:    audio.play(Sfx::Click); returnToMenu(); break;
@@ -1497,6 +1524,13 @@ static void drawCard(sf::RenderTarget& t, sf::FloatRect r, bool focus, bool enab
     t.draw(box);
 }
 
+// "Hard" or "Hard, Curse 3".
+static std::string diffLabel(int d, int curse) {
+    std::string s = T(DIFFICULTIES[d].name);
+    if (d == CURSE_DIFFICULTY && curse > 0) s += ", " + F("Curse {0}", curse);
+    return s;
+}
+
 void Game::drawMenu() {
     drawBackdrop();
     drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 22.f, 38, sf::Color(235, 190, 90));
@@ -1506,7 +1540,7 @@ void Game::drawMenu() {
         const ClassStats& c = CLASSES[i];
         const sf::FloatRect r = menuCard(i);
         const bool foc = focused(W_CLASS + i);
-        const bool unlocked = classUnlocked(i);
+        const bool unlocked = classPlayable(i);
         drawCard(window, r, foc, unlocked);
         RS rs;
         const float scale = g_art.heroPic(static_cast<ClassType>(i), HF_IDLE) ? 0.95f : 0.9f;
@@ -1518,6 +1552,10 @@ void Game::drawMenu() {
         const auto title = (i < 9 ? std::to_string(i + 1) + ") " : std::string()) + T(c.name) + (won ? " *" : "");
         drawTextFit(window, title, r.left + 66.f, r.top + 3.f, 16, r.width - 75.f,
                     unlocked ? c.color : sf::Color(165, 160, 158));
+        if (!unlocked && daily()) {
+            drawTextFit(window, T("Not today's hero"), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f, sf::Color(165, 160, 158));
+            continue;
+        }
         if (!unlocked) {
             drawTextFit(window, classUnlockHint(i), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f,
                         sf::Color(194, 175, 145));
@@ -1531,8 +1569,8 @@ void Game::drawMenu() {
         drawTextFit(window, attrs, r.left + 66.f, r.top + 33.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
     }
 
-    const std::string sel[3] = {F("Difficulty: {0}", T(diff().name)), F("Mode: {0}", T(MODE_NAMES[mode])),
-                                F("Relic: {0}", T(RELICS[relic].name))};
+    const std::string sel[3] = {F("Difficulty: {0}", daily() ? diffLabel(1, 0) : diffLabel(difficulty, cursed(1) ? curse : 0)),
+                                F("Mode: {0}", T(MODE_NAMES[mode])), F("Relic: {0}", T(RELICS[daily() ? 0 : relic].name))};
     for (int i = 0; i < 3; ++i) drawButton(window, MENU_SEL[i], sel[i], focused(W_DIFF + i), true, "", 13);
     if (const ArtPic* ic = g_art.iconPic(relicIcon(relic)))
         drawIcon(window, *ic, {MENU_SEL[2].left + 14.f, MENU_SEL[2].top + MENU_SEL[2].height / 2.f}, std::min(22.f, MENU_SEL[2].height - 4.f));
@@ -1543,15 +1581,34 @@ void Game::drawMenu() {
 
     // description of whatever is focused
     std::string tip = T("Explore the dungeon, choose your path, and defeat the Demon Queen.");
-    if (focusId == W_DIFF) tip = T("Changes enemy strength, starting potions and the score multiplier.");
+    if (focusId == W_DIFF) {
+        tip = T("Changes enemy strength, starting potions and the score multiplier.");
+        if (cursed(1))
+            tip = F("Curse {0}: {1}, plus every lower curse. Score +{2}%.", curse, T(CURSE_DESCS[curse]),
+                    static_cast<int>(std::lround(curse * CURSE_SCORE_STEP * 100.f)));
+        else if (difficulty == CURSE_DIFFICULTY && profile.curseUnlocked > 0)
+            tip += std::string("  ") + T("Click again for Curse levels.");
+        else if (difficulty == CURSE_DIFFICULTY)
+            tip += std::string("  ") + T("Win Story on Hard to unlock Curse levels.");
+    }
     if (focusId == W_MODE) tip = mode == 0 ? T("Story: 12 depths, the Red Dragon and the Demon Queen.")
                                            : T("Endless: how deep can you go? Bosses every 6 depths.");
+    if (daily()) {
+        if (focusId == W_MODE || focusId < 0) {
+            tip = F("Daily challenge: everyone gets the same dungeon and hero today ({0}). Compare scores with friends!",
+                    T(CLASSES[dailyClass(today())].name));
+            if (profile.dailyDay == today() && profile.dailyTries > 0)
+                tip += "  " + F("Today's best: {0} (tries: {1})", profile.dailyBest, profile.dailyTries);
+        }
+        if (focusId == W_DIFF || focusId == W_RELIC) tip = T("The Daily challenge always uses Normal and no relic.");
+    }
     if (focusId == W_RELIC) tip = std::string(T(RELICS[relic].desc)) + "  -  " + T("Unlock more relics with achievements.");
     if (focusId == W_CONTINUE) tip = save ? T("Continue your saved run.") : T("No saved run.");
     if (focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT) {
         const int cls = focusId - W_CLASS;
         const ClassStats& c = CLASSES[cls];
-        if (!classUnlocked(cls)) tip = classUnlockHint(cls);
+        if (daily() && !classPlayable(cls)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
+        else if (!classPlayable(cls)) tip = classUnlockHint(cls);
         else tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " +
               T(c.skills[1].desc) + ".";
     }
@@ -1605,9 +1662,53 @@ void Game::drawOptions() {
     if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 464.f, 12, sf::Color(255, 150, 120), true);
 }
 
+// Bestiary: every monster kind with its picture, kills, weak spots and a note.
+// Monsters never defeated stay hidden.
+void Game::drawBestiary() {
+    int known = 0;
+    for (int k : profile.bestiary) if (k > 0) ++known;
+    drawTitle(T("BESTIARY"), 22.f, 28, sf::Color(235, 190, 90));
+    drawText(window, F("Monsters discovered: {0} / {1}", known, ENEMY_KINDS), WIN_W / 2.f, 58.f, 13, sf::Color(200, 190, 170), true);
+    const auto elems = [](int mask) {
+        std::string out;
+        for (int e = 0; e < ELEM_COUNT; ++e)
+            if (mask & bit(static_cast<Elem>(e))) out += (out.empty() ? "" : ", ") + std::string(T(ELEM_NAMES[e]));
+        return out.empty() ? std::string("-") : out;
+    };
+    for (int i = 0; i < ENEMY_KINDS; ++i) {
+        const EnemyStats& st = ENEMIES[i];
+        const int kills = profile.bestiary[i];
+        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + (i / 3) * 95.f, 234.f, 89.f);
+        drawCard(window, r, false, kills > 0, kills > 0 ? st.deathColor : sf::Color(80, 70, 60));
+        if (kills == 0) {
+            drawText(window, "?", r.left + 38.f, r.top + 22.f, 34, sf::Color(110, 100, 90), true);
+            drawText(window, "???", r.left + 78.f, r.top + 8.f, 15, sf::Color(140, 130, 120));
+            drawWrapped(window, T("Defeat this monster to learn about it."), r.left + 78.f, r.top + 32.f, 10, r.width - 88.f, 12.f,
+                        sf::Color(120, 115, 108), 3);
+            continue;
+        }
+        RS rs;
+        const float sc = st.boss ? 0.95f : 1.25f;
+        rs.transform.translate(r.left + 38.f, r.top + 42.f - (st.boss ? 4.f : 0.f)).scale(sc, sc);
+        drawEnemySprite(window, rs, static_cast<EnemyKind>(i), time + i * 0.7f);
+        drawTextFit(window, F("Defeated: {0}", kills), r.left + 38.f, r.top + 70.f, 10, 70.f, sf::Color(230, 220, 200), true);
+        const float tx = r.left + 80.f, tw = r.width - 88.f;
+        drawTextFit(window, T(st.name), tx, r.top + 4.f, 14, tw, st.deathColor);
+        drawTextFit(window, F("Weak: {0}", elems(st.weak)), tx, r.top + 23.f, 10, tw, sf::Color(140, 220, 150));
+        drawTextFit(window, F("Resists: {0}", elems(st.resist)), tx, r.top + 36.f, 10, tw, sf::Color(230, 150, 130));
+        drawWrapped(window, T(BESTIARY_NOTES[i]), tx, r.top + 51.f, 10, tw, 11.5f, sf::Color(185, 175, 160), 3);
+    }
+}
+
 void Game::drawRecords() {
     drawBackdrop();
     drawPanel(window, {30.f, 14.f, 740.f, 498.f});
+    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : T("Records"), focused(W_REC_PAGE));
+    if (recPage == 1) {
+        drawBestiary();
+        drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
+        return;
+    }
     drawTitle(T("RECORDS"), 22.f, 28, sf::Color(235, 190, 90));
     // achievements, two columns
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
@@ -1631,11 +1732,14 @@ void Game::drawRecords() {
         drawText(window, std::to_string(i + 1) + ".", 420.f, y, 15, sf::Color(200, 190, 170));
         drawText(window, std::to_string(s.score), 446.f, y, 15, s.won ? sf::Color(255, 215, 90) : sf::Color::White);
         const std::string line = std::string(T(CLASSES[s.cls].name)) + "  " + F("Lv {0}", s.level) + "  " +
-                                 F("Depth {0}", s.depth) + "  " + T(DIFFICULTIES[s.diff].name) + "  " + T(MODE_NAMES[s.mode]) +
+                                 F("Depth {0}", s.depth) + "  " + diffLabel(s.diff, s.curse) + "  " + T(MODE_NAMES[s.mode]) +
                                  (s.won ? std::string("  ") + T("WON") : "");
         drawTextFit(window, line, 446.f, y + 18.f, 11, 300.f, sf::Color(170, 165, 155));
     }
     drawText(window, F("Elite monsters defeated: {0}", profile.eliteKills), 420.f, 420.f, 12, sf::Color(170, 165, 155));
+    if (profile.curseUnlocked > 0)
+        drawText(window, F("Highest curse unlocked: {0} / {1}", profile.curseUnlocked, MAX_CURSE), 420.f, 438.f, 12,
+                 sf::Color(200, 140, 255));
     drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
 }
 
@@ -1983,24 +2087,21 @@ void Game::drawShop() {
         const sf::FloatRect r = shopGood(i);
         const bool foc = focused(W_BUY + i);
         std::string name, desc;
-        int price = 0;
+        const int price = shopPrice(i);
         sf::Color nc(240, 230, 210);
         bool sold = false;
         if (i < CONS_COUNT) {
             name = T(CONS_NAMES[i]);
-            price = CONS_PRICES[i];
             desc = i == C_POTION ? F("Heals {0} HP", potionHeal()) : i == C_ETHER ? F("Restores 30 {0}", T(resName()))
                                                                                   : F("{0} fire damage to all foes", 22 + depth * 4);
             desc += "  " + F("(you have {0})", hero.cons[i]);
         } else if (i == 3) {
             name = T("Scroll of Forgetting");
-            price = RESPEC_PRICE;
             desc = T("Get back every attribute point you spent");
             sold = shopBought[3];
         } else {
             const Item& it = shopItems[i - 4];
             name = T(itemName(it));
-            price = shopItemPrice(it);
             desc = itemStats(it);
             nc = RARITY_COLORS[it.rarity];
             sold = shopBought[i];
@@ -2044,7 +2145,7 @@ void Game::drawRest() {
     drawTitle(T("CAMPFIRE"), 90.f, 32, sf::Color(255, 190, 100));
     drawText(window, T("The fire is warm. You can only do one thing here."), WIN_W / 2.f, 136.f, 15, sf::Color(210, 200, 185), true);
     const std::string titles[2] = {T("Rest"), T("Train")};
-    const std::string descs[2] = {F("Heal {0} HP (40%)", hero.maxHp * 2 / 5), T("Gain 2 attribute points")};
+    const std::string descs[2] = {F("Heal {0} HP ({1}%)", restHeal(), cursed(CU_REST) ? 30 : 40), T("Gain 2 attribute points")};
     for (int i = 0; i < 2; ++i) {
         const sf::FloatRect r = restCard(i);
         const bool foc = focused(W_REST + i);
@@ -2202,7 +2303,8 @@ void Game::drawEnd() {
     g_alpha = 1.f;
     drawTextFit(window, std::string(T(info().name)) + "  " + F("Lv {0}", hero.level), 150.f, 312.f, 17, 230.f,
                 sf::Color(235, 220, 190), true);
-    drawTextFit(window, T(diff().name), 150.f, 336.f, 13, 230.f, sf::Color(190, 175, 150), true);
+    drawTextFit(window, daily() ? F("Daily {0}", dailyDateText(dailyDay)) : diffLabel(difficulty, cursed(1) ? curse : 0), 150.f, 336.f,
+                13, 230.f, daily() ? sf::Color(120, 200, 255) : sf::Color(190, 175, 150), true);
 
     // the summary
     const sf::FloatRect panel(280.f, 140.f, 490.f, 206.f);
@@ -2244,8 +2346,16 @@ void Game::drawEnd() {
     }
 
     drawText(window, F("Score {0}", groupDigits(runScore(won))), WIN_W / 2.f, 362.f, 20, sf::Color(255, 215, 90), true);
-    if (won && !classUnlockNotice.empty())
+    if (won && !classUnlockNotice.empty() && !curseUnlockNotice.empty()) {
+        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 386.f, 14, 700.f, sf::Color(142, 235, 165), true);
+        drawTextFit(window, curseUnlockNotice, WIN_W / 2.f, 408.f, 14, 700.f, sf::Color(200, 140, 255), true);
+    } else if (won && !classUnlockNotice.empty())
         drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(142, 235, 165), true);
+    else if (won && !curseUnlockNotice.empty())
+        drawTextFit(window, curseUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(200, 140, 255), true);
+    else if (daily())
+        drawTextFit(window, F("Today's best: {0} (tries: {1})", groupDigits(profile.dailyBest), profile.dailyTries), WIN_W / 2.f, 392.f,
+                    15, 700.f, sf::Color(120, 200, 255), true);
     else if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
         drawText(window, T("New high score!"), WIN_W / 2.f, 392.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
                  true);

@@ -647,6 +647,157 @@ void checkRunStats(Game& game) {
     game.state = State::Exploring;
 }
 
+void checkCurseLevels(Game& game) {
+    // Curses only count on Hard, and only up to what was unlocked.
+    game.profile.curseUnlocked = 0;
+    game.difficulty = CURSE_DIFFICULTY;
+    game.curse = 0;
+    game.mode = 0;
+    game.focusId = -1;
+    game.activate(W_DIFF);                          // nothing unlocked: Hard moves on
+    assert(game.difficulty == CURSE_DIFFICULTY + 1 && game.curse == 0);
+    game.difficulty = CURSE_DIFFICULTY;
+    game.profile.curseUnlocked = 2;
+    game.activate(W_DIFF);
+    assert(game.difficulty == CURSE_DIFFICULTY && game.curse == 1);
+    game.activate(W_DIFF);
+    assert(game.curse == 2);
+    game.activate(W_DIFF);                          // past the last unlocked level
+    assert(game.difficulty == CURSE_DIFFICULTY + 1 && game.curse == 0);
+    game.difficulty = 1;
+    game.curse = 5;
+    assert(!game.cursed(1));                        // Normal is never cursed
+
+    // Clean Hard run against a full curse: stronger monsters, fewer potions, higher prices.
+    game.difficulty = CURSE_DIFFICULTY;
+    game.curse = 0;
+    game.newRun(ClassType::Swordsman);
+    const int potions = game.hero.cons[C_POTION];
+    const Enemy plain = game.makeEnemy(EnemyKind::Ogre, false, -1);
+    const Enemy boss = game.makeEnemy(EnemyKind::Dragon, false, -1);
+    const int price = game.shopPrice(0), heal = game.potionHeal(), rest = game.restHeal();
+    const int score = game.runScore(true);
+    game.curse = MAX_CURSE;
+    game.newRun(ClassType::Swordsman);
+    assert(game.hero.cons[C_POTION] == potions - 1);
+    const Enemy hard = game.makeEnemy(EnemyKind::Ogre, false, -1);
+    const Enemy hardBoss = game.makeEnemy(EnemyKind::Dragon, false, -1);
+    assert(hard.atk > plain.atk && hard.maxHp > plain.maxHp && hardBoss.maxHp > boss.maxHp * 13 / 10);
+    assert(game.shopPrice(0) > price && game.potionHeal() < heal && game.restHeal() < rest);
+    assert(game.runScore(true) > score);
+
+    // The curse level survives a save and reload.
+    game.curse = 4;
+    game.saveRun();
+    game.curse = 0;
+    assert(game.loadRun() && game.curse == 4);
+
+    // Winning Story on Hard unlocks the next level, once.
+    game.profile.curseUnlocked = 4;
+    game.finishRun(true);
+    assert(game.profile.curseUnlocked == 5 && !game.curseUnlockNotice.empty());
+    assert(game.profile.scores.front().curse == 4 || game.profile.scores.front().score != game.runScore(true));
+    game.saveProfile();
+    game.profile.curseUnlocked = 0;
+    game.loadProfile();
+    assert(game.profile.curseUnlocked == 5);
+    game.state = State::Menu;
+    game.focusId = W_DIFF;
+    for (int l = 0; l < 4; ++l) { g_lang = l; game.draw(); }
+    g_lang = 0;
+    game.difficulty = 1;
+    game.curse = 0;
+}
+
+void checkBestiary(Game& game) {
+    game.difficulty = 1;
+    game.newRun(ClassType::Archer);
+    game.profile.bestiary.fill(0);
+    game.startBattle(0);
+    const int kind = static_cast<int>(game.foes()[0].kind);
+    game.onFoeDeath(0, 0.f);
+    assert(game.profile.bestiary[kind] == 1);
+    game.saveProfile();
+    game.profile.bestiary.fill(0);
+    game.loadProfile();
+    assert(game.profile.bestiary[kind] == 1);
+    for (auto& enemy : game.foes()) { enemy.alive = false; enemy.hp = 0; }
+    game.winBattle();
+    game.finishBattle();
+    // the page draws with known and unknown monsters, in every language
+    game.state = State::Records;
+    game.activate(W_REC_PAGE);
+    assert(game.recPage == 1);
+    for (int l = 0; l < 4; ++l) { g_lang = l; game.draw(); }
+    g_lang = 0;
+    game.activate(W_REC_BACK);
+    assert(game.state == State::Menu && game.recPage == 0);
+}
+
+void checkDailyChallenge(Game& game) {
+    // same date: same seed and hero; another date: a different seed
+    assert(dailySeed(20261204) == dailySeed(20261204));
+    assert(dailySeed(20261204) != dailySeed(20261205));
+    assert(dailyClass(20261204) == dailyClass(20261204));
+    bool classVaries = false;
+    for (int d = 1; d <= 28; ++d) classVaries |= dailyClass(20261200 + d) != dailyClass(20261201);
+    assert(classVaries);
+    assert(dailyDateText(20261204) == "2026-12-04");
+
+    game.state = State::Menu;
+    game.profile.bestStoryWin = -1;          // the Daily hero can be played even while locked
+    game.profile.dailyDay = 0;
+    game.difficulty = 2;
+    game.relic = 0;
+    game.mode = 1;
+    game.activate(W_MODE);
+    assert(game.daily());
+    game.dailyOverride = 20261204;
+    const int hero = dailyClass(20261204);
+    const int other = (hero + 1) % CLASS_COUNT;
+    assert(game.classPlayable(hero) && !game.classPlayable(other));
+    game.activate(W_DIFF);                   // fixed rules: the buttons do nothing
+    assert(game.difficulty == 2);
+    for (int l = 0; l < 4; ++l) { g_lang = l; game.layoutWidgets(); game.draw(); }
+    g_lang = 0;
+    game.startFromMenu(other);
+    assert(game.state == State::Menu && game.focusId == W_CLASS + hero);
+    game.startFromMenu(hero);
+    assert(game.runActive && static_cast<int>(game.hero.cls) == hero);
+    assert(game.runSeed == dailySeed(20261204) && game.difficulty == 1 && game.relic == 0 && game.curse == 0);
+    assert(game.profile.dailyDay == 20261204 && game.profile.dailyTries == 1);
+    // the first map is the same for every player that day
+    game.openMap();
+    std::vector<int> firstOptions;
+    for (const auto& o : game.options) firstOptions.push_back(static_cast<int>(o.type));
+    // a save keeps the Daily, and leaving brings back the player's own difficulty
+    game.saveRun();
+    game.returnToMenu();
+    assert(game.difficulty == 2);
+    assert(game.loadRun() && game.daily() && game.dailyDay == 20261204 && game.difficulty == 1);
+    assert(game.runSeed == dailySeed(20261204));
+    game.openMap();
+    for (std::size_t i = 0; i < firstOptions.size(); ++i) assert(static_cast<int>(game.options[i].type) == firstOptions[i]);
+    game.hero.hp = 0;
+    game.finishRun(false);
+    assert(game.profile.dailyBest > 0);
+    game.state = State::GameOver;
+    game.draw();
+    game.saveProfile();
+    game.profile.dailyBest = 0;
+    game.profile.dailyTries = 0;
+    game.loadProfile();
+    assert(game.profile.dailyDay == 20261204 && game.profile.dailyBest > 0 && game.profile.dailyTries == 1);
+    // a new day resets the count
+    game.dailyOverride = 20261205;
+    game.state = State::Menu;
+    game.startFromMenu(dailyClass(20261205));
+    assert(game.profile.dailyDay == 20261205 && game.profile.dailyTries == 1 && game.profile.dailyBest == 0);
+    game.returnToMenu();
+    game.dailyOverride = 0;
+    game.mode = 0;
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -672,6 +823,9 @@ int main() {
     checkCharacterPotion(game);
     checkCursedRoom(game);
     checkRunStats(game);
+    checkCurseLevels(game);
+    checkBestiary(game);
+    checkDailyChallenge(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

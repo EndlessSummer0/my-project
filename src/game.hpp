@@ -151,7 +151,7 @@ struct Settings {
 };
 
 struct ScoreEntry {
-    int score = 0, depth = 0, cls = 0, diff = 1, mode = 0, level = 1;
+    int score = 0, depth = 0, cls = 0, diff = 1, mode = 0, level = 1, curse = 0;
     bool won = false;
 };
 
@@ -163,6 +163,9 @@ struct Profile {
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int difficulty = 1, mode = 0, relic = 0;
+    int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
+    std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
+    int dailyDay = 0, dailyBest = 0, dailyTries = 0;   // the last Daily played (yyyymmdd), best score and tries that day
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
@@ -194,7 +197,7 @@ int digitOf(sf::Keyboard::Key k) {
 enum WidgetId {
     W_CLASS = 80, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
     W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
-    W_REC_BACK = 300,
+    W_REC_BACK = 300, W_REC_PAGE,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
     W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
     W_PERK = 600,
@@ -229,6 +232,8 @@ struct Game {
     // run
     Hero hero;
     int difficulty = 1, mode = 0, relic = 0;
+    int curse = 0;                 // curse level of this run (Hard only)
+    int recPage = 0;               // Records screen: 0 records, 1 bestiary
     int depth = 0;
     unsigned runSeed = 1;
     NodeType nodeType = NodeType::Fight;
@@ -290,7 +295,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
-    std::string classUnlockNotice;
+    std::string classUnlockNotice, curseUnlockNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -328,9 +333,19 @@ struct Game {
     const ClassStats& info() const { return CLASSES[static_cast<int>(hero.cls)]; }
     const char* resName() const { return info().usesMana ? "MP" : "SP"; }
     const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
+    // true when this run's curse includes the given rule
+    bool cursed(int rule) const { return difficulty == CURSE_DIFFICULTY && curse >= rule; }
+    int restHeal() const { return hero.maxHp * (cursed(CU_REST) ? 3 : 4) / 10; }
+    int shopPrice(int i) const;
+    int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
     float spd() const { return SPEED_MUL[settings.speed]; }
     bool endless() const { return mode == 1; }
+    bool daily() const { return mode == MODE_DAILY; }
+    int dailyDay = 0;                            // yyyymmdd of the Daily run being played
+    int dailyOverride = 0;                       // tests set this instead of reading the clock
+    int today() const;
+    bool classPlayable(int cls) const;
     bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
     std::vector<Enemy>& foes() { return mobs[battleMob].squad; }
     const std::vector<Enemy>& foes() const { return mobs[battleMob].squad; }
@@ -369,7 +384,7 @@ struct Game {
     void recalcStats();
     int gearStat(int s) const;
     bool heroRaging() const;
-    int potionHeal() const { return 25 + hero.maxHp / 5; }
+    int potionHeal() const { const int h = 25 + hero.maxHp / 5; return cursed(CU_POTION_HEAL) ? h * 3 / 4 : h; }
     void unlock(Ach a);
     void checkGoldAchievement();
     void gainGold(int g);
@@ -547,6 +562,7 @@ struct Game {
     void drawMenu();
     void drawOptions();
     void drawRecords();
+    void drawBestiary();
     void drawCharacter();
     void drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item* compare);
     void drawItemTooltip(const Item& it, float x, float y, const Item* compare);
