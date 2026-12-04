@@ -66,16 +66,16 @@ The boss: [BOSS]
 
 ---
 
-## Checklist
+## Checklist (all received and in the game)
 
-- [ ] `prop_blacksmith.png`
-- [ ] `map_mystery.png`
-- [ ] `mon_slime_king.png`
-- [ ] `mon_bone_lord.png`
-- [ ] `mon_swamp_matriarch.png`
-- [ ] `mon_lich.png`
-- [ ] `mon_ogre_chief.png`
-- [ ] `mon_forge_titan.png`
-- [ ] `mon_pit_lord.png`
+- [x] `prop_blacksmith.png`
+- [x] `map_mystery.png`
+- [x] `mon_slime_king.png`
+- [x] `mon_bone_lord.png`
+- [x] `mon_swamp_matriarch.png`
+- [x] `mon_lich.png`
+- [x] `mon_ogre_chief.png`
+- [x] `mon_forge_titan.png`
+- [x] `mon_pit_lord.png`
 
 You don't have to send them all at once. Each one I get goes into the game right away; the rest keep using the old look until then.

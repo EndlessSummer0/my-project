@@ -442,11 +442,14 @@ void drawEnemyStride(sf::RenderTarget& target, const ArtPic& pic, RS rs, EnemyKi
 // monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
                   float walkPhase, float walkWeight) {
-    const bool mini = miniBoss(k);
+    // A mini-boss with its own painting is drawn as painted (facing left, real size).
+    // Without one it borrows its base monster's picture, bigger and tinted.
+    const bool ownPic = miniBoss(k) && g_art.ownMonsterPic(k);
+    const bool mini = miniBoss(k) && !ownPic;
     const sf::Color miniColor = mini ? ENEMIES[static_cast<int>(k)].deathColor : sf::Color::White;
     if (mini) rs.transform.scale(1.42f, 1.42f);
-    k = baseEnemy(k);
     const ArtPic* p = g_art.monsterPic(k);
+    k = baseEnemy(k);
     if (!p) return false;
     float sx = 1.f, sy = 1.f, y = 0.f;
     sf::Color col = mini ? miniColor : sf::Color::White;
@@ -488,12 +491,11 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
             sy = 1.f + std::sin(time * 2.5f) * 0.025f;
             break;
     }
-    // These paintings face left in the source sheet. Match the right-facing
-    // fallback convention before the scene transform orients the monster.
-    if (k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre) sx = -sx;
-    // These look straight at the screen. Drawn mirrored they look wrong, so cancel
-    // the scene's flip and show them exactly as painted.
-    if (k == EnemyKind::Slime || k == EnemyKind::Wraith || k == EnemyKind::Golem || k == EnemyKind::Demon ||
+    // Cancel the scene's flip and show these exactly as painted: the skeleton,
+    // shaman, ogre and mini-boss paintings already face left, and the others look
+    // straight at the screen (drawn mirrored they look wrong).
+    if (ownPic || k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre ||
+        k == EnemyKind::Slime || k == EnemyKind::Wraith || k == EnemyKind::Golem || k == EnemyKind::Demon ||
         k == EnemyKind::Queen) sx = -sx;
     if (alt && (k == EnemyKind::Dragon || k == EnemyKind::Queen) && walkWeight <= 0.f) {
         walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
@@ -598,6 +600,19 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
                     k == 1 ? sf::Color(255, 200, 70) : sf::Color(255, 120, 40)), rs);
     }
     t.draw(poly({{-2.5f, 6.f}, {2.5f, 6.f}, {0.f, -4.f}}, sf::Color(255, 245, 180)), rs);
+}
+
+// The blacksmith at his anvil (campfire card and Blacksmith screen). Without the
+// painting, a plain anvil with a glowing blade.
+void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
+    if (const ArtPic* p = g_art.propPic(ART_BLACKSMITH)) {
+        drawPic(t, *p, rs, {0.f, 0.f}, 1.f, 1.f + std::sin(time * 2.f) * 0.006f);
+        return;
+    }
+    const float f = 0.5f + 0.5f * std::sin(time * 9.f) * std::sin(time * 5.f + 2.f);
+    t.draw(poly({{-20.f, 4.f}, {8.f, 4.f}, {4.f, 9.f}, {-14.f, 9.f}}, sf::Color(95, 95, 105), sf::Color(40, 40, 48), 1.f), rs);
+    t.draw(rect({12.f, 9.f}, sf::Color(80, 80, 90), {-11.f, 13.f}, 0.f, sf::Color(40, 40, 48), 1.f), rs);
+    t.draw(rect({20.f, 3.f}, sf::Color(255, u8(150 + 60 * f), 60), {-8.f, 2.f}), rs);
 }
 
 void drawMerchant(sf::RenderTarget& t, RS rs, float time) {

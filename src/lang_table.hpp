@@ -241,6 +241,7 @@ const TrEntry TR_TABLE[] = {
     {"The chest contains 50 gold.", {"El cofre contiene 50 de oro.", "O baú contém 50 de ouro.", "Le coffre contient 50 pièces d'or."}},
     {"The chest contains a Potion.", {"El cofre contiene una poción.", "O baú contém uma poção.", "Le coffre contient une potion."}},
     {"Blacksmith", {"Herrero", "Ferreiro", "Forgeron"}},
+    {"Upgrade one item", {"Mejora un objeto", "Melhore um item", "Améliorez un objet"}},
     {"Upgrade one item at this campfire.", {"Mejora un objeto en esta hoguera.", "Melhore um item nesta fogueira.", "Améliorez un objet à ce feu de camp."}},
     {"Maximum rarity", {"Rareza máxima", "Raridade máxima", "Rareté maximale"}},
     {"Equipped", {"Equipado", "Equipado", "Équipé"}},

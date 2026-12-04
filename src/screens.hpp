@@ -2250,7 +2250,17 @@ void Game::drawRest() {
                  foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         drawTextFit(window, descs[i], r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
     }
-    drawButton(window, restCard(2), T("Blacksmith"), focused(W_SMITH_OPEN), true, "", 18);
+    {
+        const sf::FloatRect r = restCard(2);
+        const bool foc = focused(W_SMITH_OPEN);
+        drawCard(window, r, foc, true, sf::Color(200, 140, 70));
+        RS rs;
+        rs.transform.translate(r.left + r.width / 2.f, r.top + 64.f).scale(1.6f, 1.6f);
+        drawBlacksmithArt(window, rs, time);
+        drawText(window, std::string("3) ") + T("Blacksmith"), r.left + r.width / 2.f, r.top + 110.f, 20,
+                 foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
+        drawTextFit(window, T("Upgrade one item"), r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
+    }
     drawButton(window, REST_LEAVE, T("Leave"), focused(W_REST_LEAVE), true, "", 14);
 }
 
@@ -2260,6 +2270,11 @@ void Game::drawBlacksmith() {
     dimScreen(180);
     drawTitle(T("Blacksmith"), 20.f, 28, sf::Color(240, 192, 112));
     drawText(window, T("Upgrade one item at this campfire."), WIN_W / 2.f, 53.f, 13, sf::Color(225, 205, 180), true);
+    {
+        RS rs;
+        rs.transform.translate(680.f, 72.f - 18.f * 1.5f).scale(1.5f, 1.5f);
+        drawBlacksmithArt(window, rs, time);
+    }
     for (int row = 0, shown = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row) {
         const Item& item = *smithItem(row);
         if (!item.valid()) continue;

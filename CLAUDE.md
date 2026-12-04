@@ -20,9 +20,9 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
 - **Daily challenge** (`MODE_DAILY` = mode 2): Story rules on Normal, no relic, no curse. The seed (`dailySeed`) and hero (`dailyClass`, any of the 12, even locked) come from the local date, so everyone gets the same run that day. `profile.dailyDay/dailyBest/dailyTries` (profile line `daily`), run save line `daily`. `returnToMenu` puts back the player's own difficulty and relic. No server: players compare end-screen scores.
 - **Codex tasks** (`docs/CODEX_TASKS.md`), done by Codex:
-  - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): Story/Daily has one on depth 4 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 12 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`. Each pool is tuned to the same strength.
+  - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): Story/Daily has one on depth 4 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 12 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`. Each pool is tuned to the same strength. Each has its own painting (`mon_slime_king` ... `mon_pit_lord`, painted facing left and shown as painted); without one, `drawEnemyArt` falls back to the base monster, 1.42x bigger and tinted.
   - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 11 always offers one in Story.
-  - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`).
+  - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`). Picture `prop_blacksmith` (`drawBlacksmithArt`) on the campfire's third card and the Blacksmith screen. The Mystery map icon is `map_mystery`.
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
@@ -111,6 +111,8 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
    /tmp/embed_art art/game art_data.hpp
    ```
 5. A new picture name must also be added to `Art::slot()` in `src/art.hpp`.
+
+Note: `build.py` is out of date (it wipes `art/game/` and doesn't know the later pictures), so don't run it as is. Later single pictures were added on their own: `art/tools/add_part3.py` handles the part 3 pictures in `art/source/part3/` (prompts in `art/ART_PROMPTS_3.md`) and only replaces its own manifest lines.
 
 ## Building
 
