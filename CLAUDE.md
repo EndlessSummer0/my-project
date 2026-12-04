@@ -90,7 +90,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
   - Idle breathes slightly.
 - **Monsters** move per kind: slime squish, bat and wraith float, everyone else breathes.
 - **Second forms**: wraith phased (see-through), golem hardened (blue tint), dragon flying (lifted), queen enraged (red aura).
-- **Battle background**: `bg_<theme>` covers the visible stage area. 8 of 9 are the user's full-size 1536x1024 paintings (`art/source/backgrounds/`, added by `art/tools/add_backgrounds.py` as JPEG quality 92; `tools/embed_art.cpp` takes `.png` or `.jpg`). Catacombs is still the old blurry 215 px one. Only the current area's background is loaded (`Art::bgPic` loads it on first draw and frees the previous one, about 6 MB). Big ones are placed so the fighters' feet sit 78% down the picture, in the middle of the painted floor. Prompts: `art/Art_Prompts_Backgrounds_Monsters_Rooms.pdf`.
+- **Battle background**: `bg_<theme>` covers the visible stage area. All 9 are the user's full-size 1536x1024 paintings (`art/source/backgrounds/`, added by `art/tools/add_backgrounds.py` as JPEG quality 92; `tools/embed_art.cpp` takes `.png` or `.jpg`). Only the current area's background is loaded (`Art::bgPic` loads it on first draw and frees the previous one, about 6 MB). Big ones are placed so the fighters' feet sit 78% down the picture, in the middle of the painted floor. Prompts: `art/Art_Prompts_Backgrounds_Monsters_Rooms.pdf`.
 - **Where else art shows**:
   - Map node icons, shop and item-card icons, the consumable buttons in battle, and the relic icon in the menu.
   - Projectiles: arrow, venom arrow, fireball, ice, orb, dagger and bomb.
@@ -200,7 +200,6 @@ Wine was broken in the old container, so the exe could not be run there. Test th
 
 ## Ideas for next time (not started)
 
-- The Catacombs background (`bg_catacombs`), still the old blurry one.
 - An Options toggle "Classic art". `g_art.enabled` already exists; it needs a settings field, a widget and translations.
 - Pictures for the exploration rooms (floor tiles, door, menu background), and hero portraits.
 - Monster attack or hurt frames (right now the code animates them).
