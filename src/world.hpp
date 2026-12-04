@@ -234,6 +234,7 @@ void Game::newRun(ClassType c) {
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
     hero.cls = c;
+    g_art.loadHeroMotion(c);
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;

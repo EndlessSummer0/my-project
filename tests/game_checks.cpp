@@ -105,7 +105,16 @@ int main() {
 
     for (int cls = 0; cls < CLASS_COUNT; ++cls) {
         int wipes = 0;
-        game.newRun(static_cast<ClassType>(cls));
+        const auto type = static_cast<ClassType>(cls);
+        game.newRun(type);
+        for (int frame = 0; frame < WALK_FRAMES; ++frame) {
+            assert(g_art.walkPic(type, frame));
+            assert(g_art.stepPic(type, frame));
+        }
+        for (int pose = HF_ATTACK; pose < HERO_FRAMES; ++pose)
+            for (int frame = 0; frame < POSE_INBETWEENS; ++frame)
+                assert(g_art.transitionPic(type, pose, frame));
+        if (cls > 0) assert(!g_art.stepPic(static_cast<ClassType>(cls - 1), 0));
         const Hero startingHero = game.hero;
         for (unsigned trial = 0; trial < 100; ++trial) {
             game.hero = startingHero;
