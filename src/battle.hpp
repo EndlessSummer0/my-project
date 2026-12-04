@@ -189,7 +189,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     }
     bool crit = false;
     if (canCrit) {
-        crit = hero.nextCrit || (hero.cls == ClassType::Rogue && hero.firstHit) || chance(hero.crit);
+        crit = hero.nextCrit || (hero.cls == ClassType::Rogue && hero.firstHit && mult == 1.f) || chance(hero.crit);
         hero.nextCrit = false;
         hero.firstHit = false;
     }
@@ -356,7 +356,7 @@ bool Game::useSkill(int idx) {
                     const int j = i == 0 ? fi : alive[randInt(0, static_cast<int>(alive.size()) - 1)];
                     const float delay = 0.1f + 0.11f * i;
                     shoot(ProjKind::Arrow, j, delay, 0.22f);
-                    total += heroHit(j, i == 0 ? 0.8f : 0.55f, E_PHYS, delay + 0.22f, true, false, i == 0);
+                    total += heroHit(j, i == 0 ? 0.8f : 0.6f, E_PHYS, delay + 0.22f, true, false, i == 0);
                     playLater(Sfx::Swing, delay);
                 }
                 addLog(F("VOLLEY! {0} arrows deal {1} damage.", arrows, total));
@@ -494,7 +494,7 @@ bool Game::useSkill(int idx) {
                 for (int j = 0; j < foeCount(); ++j) {
                     if (!foes()[j].alive || (!all && j != fi)) continue;
                     fx(FxKind::Beam, foeBase(j) + sf::Vector2f(0.f, 20.f * foeScale(j)), sf::Color(255, 240, 160), 0.6f, 0.15f, foeScale(j) / 3.f);
-                    const float mult = j == fi ? (hero.barrier > 0 ? 1.75f : 1.45f) : 0.7f;
+                    const float mult = j == fi ? (hero.barrier > 0 ? 1.9f : 1.65f) : 0.7f;
                     const int hybrid = (heroAttackPower() + heroSpellPower()) / 2;
                     const int bonus = static_cast<int>(hybrid * mult) - heroSpellPower();
                     const int d = heroHit(j, 1.f, E_HOLY, 0.3f, j == fi, true, j == fi, bonus);
