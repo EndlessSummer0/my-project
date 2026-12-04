@@ -484,6 +484,9 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
             sy = 1.f + std::sin(time * 2.5f) * 0.025f;
             break;
     }
+    // These paintings face left in the source sheet. Match the right-facing
+    // fallback convention before the scene transform orients the monster.
+    if (k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre) sx = -sx;
     if (alt && (k == EnemyKind::Dragon || k == EnemyKind::Queen) && walkWeight <= 0.f) {
         walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
         walkWeight = 0.75f;
