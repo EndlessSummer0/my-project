@@ -146,8 +146,14 @@ const ClassStats CLASSES[CLASS_COUNT] = {
 };
 
 // ---------- Monsters ----------
-enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic };
-constexpr int ENEMY_KINDS = 12;
+enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic, SlimeKing, BoneLord, Matriarch, Lich, OgreChief, ForgeTitan, PitLord };
+constexpr int BASE_ENEMY_KINDS = 12, ENEMY_KINDS = 19;
+bool miniBoss(EnemyKind k) { return static_cast<int>(k) >= BASE_ENEMY_KINDS; }
+EnemyKind baseEnemy(EnemyKind k) {
+    constexpr EnemyKind bases[] = {EnemyKind::Slime, EnemyKind::Skeleton, EnemyKind::Lizard, EnemyKind::Wraith,
+                                   EnemyKind::Ogre, EnemyKind::Golem, EnemyKind::Demon};
+    return miniBoss(k) ? bases[static_cast<int>(k) - BASE_ENEMY_KINDS] : k;
+}
 
 struct EnemyStats {
     const char* name;
@@ -186,6 +192,13 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
      bit(E_HOLY), bit(E_DARK), 12},
     {"Mimic",        95, 25,  6,  4, 36, 70,  0, false, false, false, "Chomp, gnaws gold", {200, 150, 80},
      bit(E_FIRE), bit(E_POISON), 3},
+    {"Slime King", 96, 17, 1, 2, 34, 34, 0, false, true, false, "Regenerates, acid corrodes armor", {230, 190, 90}, bit(E_FIRE), bit(E_POISON), 3},
+    {"Bone Lord", 104, 19, 4, 2, 36, 36, 0, false, true, false, "Bone Shield, heavy blow", {200, 160, 255}, bit(E_HOLY), bit(E_POISON), 3},
+    {"Swamp Matriarch", 110, 21, 5, 3, 39, 38, 5, false, true, false, "Venom Bite, claw flurry", {200, 220, 100}, bit(E_FROST), bit(E_POISON), 3},
+    {"Lich", 114, 22, 3, 9, 44, 44, 8, true, true, false, "Phases out (resists weapons), drains life", {175, 115, 255}, bit(E_HOLY), bit(E_DARK), 3},
+    {"Ogre Chief", 230, 32, 6, 3, 70, 66, 0, false, true, false, "Heavy blow", {255, 135, 95}, bit(E_FROST), 0, 9},
+    {"Forge Titan", 232, 33, 11, 7, 70, 66, 0, false, true, false, "Quake", {255, 150, 85}, bit(E_ARCANE), bit(E_PHYS), 9},
+    {"Pit Lord", 225, 35, 8, 12, 70, 66, 0, true, true, false, "Dark Hellfire", {255, 85, 145}, bit(E_HOLY), bit(E_FIRE), 9},
 };
 
 // Elite monsters are tougher, have one extra trait and drop better loot.
@@ -213,8 +226,8 @@ const Difficulty DIFFICULTIES[DIFFICULTY_COUNT] = {
     {"Infinite Escalation", 1.2f, 1.15f, 1.0f, 3, 2.0f},
 };
 
-const int MODE_COUNT = 3, MODE_DAILY = 2;          // Daily: Story rules, same seed and hero for everyone that day
-const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily"};
+const int MODE_COUNT = 4, MODE_DAILY = 2, MODE_DEMON_KING = 3;          // Daily: Story rules, same seed and hero for everyone that day
+const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily", "Demon King"};
 
 // Curse levels: unlocked one by one by winning Story on Hard. Each level adds
 // its own rule on top of every lower level, and raises the score.
@@ -237,7 +250,7 @@ const char* const CURSE_DESCS[MAX_CURSE + 1] = {
 };
 
 // Bestiary: a short funny note for every monster (same order as EnemyKind).
-const char* const BESTIARY_NOTES[12] = {
+const char* const BESTIARY_NOTES[ENEMY_KINDS] = {
     "Mostly water. The rest is regret.",
     "Hangs upside down to save on chairs.",
     "Has a bone to pick with everyone.",
@@ -250,6 +263,9 @@ const char* const BESTIARY_NOTES[12] = {
     "Reads the small print on every contract.",
     "Rules the dungeon. Never says please.",
     "Not a chest. Please stop opening it.",
+    "The crown is probably edible.", "Never misses a skeleton crew meeting.",
+    "Treats venom as a family recipe.", "Dead for centuries. Still paying rent.",
+    "Settles disputes with a club.", "Forged to last. Hates warranties.", "Runs a very warm office.",
 };
 
 // ---------- Rooms ----------
@@ -275,21 +291,75 @@ const ThemeDef THEMES[THEME_COUNT] = {
 };
 
 // ---------- Map ----------
-enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Cursed };
-constexpr int NODE_TYPES = 8;
-const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Cursed Elites"};
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Cursed, Passage, Mystery };
+constexpr int NODE_TYPES = 10;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Cursed Elites", "Hidden Passage", "Mystery"};
 const char* const NODE_DESCS[NODE_TYPES] = {
     "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
     "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
     "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
     "Make one bargain or walk away.",
-    "Very dangerous. Win for a Legendary item and a Cursed Altar."};
+    "Very dangerous. Win for a Legendary item and a Cursed Altar.",
+    "Bypass this battle without combat rewards.", "Something strange awaits."};
+struct MysteryDef { const char* title; const char* story; const char* choices[3]; };
+constexpr MysteryDef MYSTERIES[] = {
+    {"Trapped Adventurer", "Someone calls for help from behind a barricade.", {"Help", "Leave"}},
+    {"Strange Fountain", "Water shimmers in an ancient stone basin.", {"Drink", "Leave"}},
+    {"Gambling Goblin", "A goblin rolls worn dice and offers you a wager.", {"Bet 30 gold", "Bet everything", "Leave"}},
+    {"Old Shrine", "An old shrine hums as you approach.", {"Pray", "Smash it", "Leave"}},
+    {"Lost Merchant", "A lost merchant offers to improve the cheapest item in your bag.", {"Trade", "Leave"}},
+    {"Mimic Nest", "Three identical chests sit in the dark. One is breathing.", {"Left chest", "Middle chest", "Right chest"}},
+};
 // Cursed Elite rooms: every monster is elite and this much stronger (percent).
 constexpr int CURSED_HP_BOOST = 30, CURSED_ATK_BOOST = 15;
 constexpr int CURSED_MIN_DEPTH = 4;
 
-enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE, ALTAR_BARGAINS };
-enum class AltarTrial { None, Dragons, Might };
+enum AltarBargain {
+    BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE,
+    QUEENS_COURT, EMPTY_SATCHEL, BORROWED_POWER, COLLECTOR, CRYPT_DEBT, LAST_STAND,
+    BLIND_ORACLE, SHATTERED_HOURGLASS, MIRROR_DUEL, UNBROKEN_SEAL, PRICE_OF_PASSAGE, RELIC_BROKER, ALTAR_BARGAINS
+};
+enum class AltarTrial { None, Dragons, Might, Court, Satchel, Borrowed, Debt, LastStand, Hourglass, Mirror, Seal };
+enum class BargainRarity { Normal, Rare, Epic, Legendary };
+enum class AltarChoice { None, CollectorItem, CollectorSlot, Blessing, Prize };
+enum class BossBlessing { None, Ward, Might, Renewal };
+struct BargainDef { const char* name; BargainRarity rarity; bool immediate; };
+constexpr BargainDef ALTAR_DEFS[ALTAR_BARGAINS] = {
+    {"Blood Oath", BargainRarity::Rare, false},
+    {"Crimson Trade", BargainRarity::Normal, true},
+    {"Ashen Tithe", BargainRarity::Normal, true},
+    {"Dragon Covenant", BargainRarity::Legendary, false},
+    {"Trial of Might", BargainRarity::Epic, false},
+    {"Silver Votive", BargainRarity::Rare, true},
+    {"The Queen's Court", BargainRarity::Legendary, false},
+    {"Empty Satchel", BargainRarity::Rare, false},
+    {"Borrowed Power", BargainRarity::Normal, false},
+    {"The Collector", BargainRarity::Rare, true},
+    {"Debt to the Crypt", BargainRarity::Normal, true},
+    {"The Last Stand", BargainRarity::Epic, false},
+    {"The Blind Oracle", BargainRarity::Rare, true},
+    {"Shattered Hourglass", BargainRarity::Epic, false},
+    {"Mirror Duel", BargainRarity::Legendary, false},
+    {"The Unbroken Seal", BargainRarity::Rare, false},
+    {"The Price of Passage", BargainRarity::Rare, true},
+    {"The Relic Broker", BargainRarity::Epic, true},
+};
+constexpr const char* ALTAR_RARITY_NAMES[] = {"Normal", "Rare", "Epic", "Legendary"};
+constexpr AltarTrial bargainTrial(int bargain) {
+    switch (bargain) {
+        case DRAGON_COVENANT: return AltarTrial::Dragons;
+        case TRIAL_OF_MIGHT: return AltarTrial::Might;
+        case QUEENS_COURT: return AltarTrial::Court;
+        case EMPTY_SATCHEL: return AltarTrial::Satchel;
+        case BORROWED_POWER: return AltarTrial::Borrowed;
+        case CRYPT_DEBT: return AltarTrial::Debt;
+        case LAST_STAND: return AltarTrial::LastStand;
+        case SHATTERED_HOURGLASS: return AltarTrial::Hourglass;
+        case MIRROR_DUEL: return AltarTrial::Mirror;
+        case UNBROKEN_SEAL: return AltarTrial::Seal;
+        default: return AltarTrial::None;
+    }
+}
 // Each altar offers ALTAR_OFFERS random bargains, each with its own rarity.
 // Rare is the plain version; Common is weaker, Epic and Legendary are stronger.
 constexpr int ALTAR_OFFERS = 3;
@@ -315,9 +385,14 @@ constexpr int VOTIVE_RING_BY[4] = {1, 2, 2, 3};
 constexpr int VOTIVE_PRICE_PERCENT_BY[4] = {60, 100, 75, 150};
 constexpr int votiveRing(int r) { return VOTIVE_RING_BY[altarR(r)]; }
 
-constexpr int STORY_DEPTHS = 13;          // depth 0 .. 12, the Queen waits at depth 12
-constexpr int DRAGON_DEPTH = 6;
-constexpr int QUEEN_DEPTH = 12;
+constexpr int STORY_DEPTHS = 17;          // depth 0 .. 16, the Queen waits at depth 16
+constexpr int DRAGON_DEPTH = 8;
+constexpr int QUEEN_DEPTH = 16;
+// A boss every 4 depths (mini-boss 4, Dragon 8, mini-boss 12, Queen 16), so 3 normal rooms sit between them.
+constexpr int MINI_BOSS_EARLY_DEPTH = 4, MINI_BOSS_LATE_DEPTH = 12;
+constexpr int BOSS_SPACING = 4;           // Endless keeps the same rhythm after the Queen
+// Monster strength grows as it did when Story was 12 depths long, so the longer run is not harder.
+constexpr int STRENGTH_QUEEN_DEPTH = 12;
 
 using EK = EnemyKind;
 struct DepthDef {
@@ -332,11 +407,15 @@ const DepthDef DEPTHS[STORY_DEPTHS] = {
     {Theme::Bones,  {EK::Skeleton, EK::Bat, EK::Slime}, 3},
     {Theme::Swamp,  {EK::Lizard, EK::Shaman, EK::Slime}, 3},
     {Theme::Crypt,  {EK::Wraith, EK::Skeleton, EK::Bat}, 3},
+    {Theme::Crypt,  {EK::Wraith, EK::Skeleton, EK::Shaman}, 3},          // mini-boss
     {Theme::Hall,   {EK::Ogre, EK::Shaman, EK::Lizard}, 3},
     {Theme::Forge,  {EK::Golem, EK::Lizard, EK::Wraith}, 3},
+    {Theme::Forge,  {EK::Golem, EK::Ogre, EK::Lizard}, 3},
     {Theme::Lair,   {EK::Dragon}, 1},
     {Theme::Crypt,  {EK::Wraith, EK::Golem, EK::Shaman, EK::Skeleton}, 4},
+    {Theme::Swamp,  {EK::Lizard, EK::Wraith, EK::Ogre, EK::Shaman}, 4},
     {Theme::Forge,  {EK::Golem, EK::Ogre, EK::Demon}, 3},
+    {Theme::Hell,   {EK::Demon, EK::Wraith, EK::Shaman}, 3},             // mini-boss
     {Theme::Hell,   {EK::Demon, EK::Wraith, EK::Shaman}, 3},
     {Theme::Hell,   {EK::Demon, EK::Ogre, EK::Golem, EK::Shaman}, 4},
     {Theme::Hall,   {EK::Ogre, EK::Demon}, 2},
@@ -452,7 +531,7 @@ constexpr int BAG_SIZE = 8;
 
 // ---------- Achievements and relics ----------
 enum Ach { ACH_FIRST, ACH_DRAGON, ACH_QUEEN, ACH_HARD, ACH_ELITE, ACH_RICH, ACH_LEGEND, ACH_MIMIC,
-           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COUNT };
+           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COURT, ACH_COUNT };
 
 struct AchDef {
     const char* name;
@@ -468,10 +547,11 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Treasure Hoarder", "Carry 300 gold at once"},
     {"Legendary", "Find a Legendary item"},
     {"Not a Chest", "Defeat a Mimic"},
-    {"Into the Abyss", "Reach depth 18 in Endless mode"},
+    {"Into the Abyss", "Reach depth 24 in Endless mode"},
     {"Untouchable", "Beat a group of 3 without losing HP"},
     {"Master of Arms", "Win with 3 different classes"},
     {"Bloodbath", "Beat the game on Hard with the Berserker"},
+    {"Courtbreaker", "Win the Queen's Court altar challenge"},
 };
 
 struct RelicDef {
@@ -480,7 +560,7 @@ struct RelicDef {
     int ach;            // achievement that unlocks it (-1 = always)
 };
 
-constexpr int RELIC_COUNT = 9;
+constexpr int RELIC_COUNT = 10;
 const RelicDef RELICS[RELIC_COUNT] = {
     {"No relic", "Start without a relic", -1},
     {"Healer's Satchel", "+1 Potion and +1 Ether", ACH_FIRST},
@@ -491,4 +571,5 @@ const RelicDef RELICS[RELIC_COUNT] = {
     {"Hunter's Charm", "+6% crit chance", ACH_ELITE},
     {"War Paint", "+4 Attack, +10 max HP", ACH_BLOOD},
     {"Mimic Tooth", "+2 Bombs", ACH_MIMIC},
+    {"Court Sigil", "+4 Magic Res and +4% crit chance", ACH_COURT},
 };

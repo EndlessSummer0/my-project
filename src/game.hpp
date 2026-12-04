@@ -4,6 +4,7 @@
 #pragma once
 #include "audio.hpp"
 #include "sprites.hpp"
+#include "king_data.hpp"
 
 // ---------- Run-time structures ----------
 // Numbers for the end-of-run summary screen. Saved with the run.
@@ -39,7 +40,11 @@ struct Hero {
     int bloodOathRarity = 1;  // rarity of the bargain, sets the HP cost and the weapon
     int trialRarity = 1;      // rarity of the Trial of Might
     AltarTrial altarTrial = AltarTrial::None;
-    int trialMob = -1;
+    int trialMob = -1, trialWinsLeft = 0;
+    int altarPrizeDepth = -1, oracleUntil = -1;
+    int altarPrizeSlots = (1 << SLOT_COUNT) - 1;
+    bool passage = false;
+    BossBlessing bossBlessing = BossBlessing::None;
     Item altarReward;
     RunStats stats;           // shown on the end-of-run summary
 };
@@ -47,6 +52,7 @@ struct Hero {
 // What an enemy will do on its next turn. It is shown to the player in advance.
 
 struct Enemy {
+    bool demonKing = false;
     EnemyKind kind{};
     int elite = ELITE_NONE;
     int hp = 1, maxHp = 1, atk = 0, def = 0, mr = 0, dodgeBonus = 0;
@@ -63,6 +69,7 @@ struct Enemy {
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
     bool hitHeavy = false;
     bool graveMarked = false;
+    bool mirror = false, lastStand = false;
     Intent animatedIntent = Intent::Attack;
     float actionMotion = 0.f, actionDuration = 1.f;
     float shownHp = 0.f, ghostHp = 0.f;
@@ -85,7 +92,7 @@ struct Mob {
     }
 };
 
-enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST, PROP_ALTAR };
+enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST, PROP_ALTAR, PROP_MYSTERY };
 struct Prop {
     PropKind kind;
     sf::Vector2f pos;
@@ -162,6 +169,7 @@ struct Profile {
     unsigned classWins = 0;
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
+    int demonKingBest = 0;
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
     std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
@@ -169,7 +177,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -204,7 +212,9 @@ enum WidgetId {
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
     W_REST = 900, W_TRAIN, W_REST_LEAVE,
-    W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_BARGAINS,
+    W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_OFFERS,
+    W_ALCHOICE = 930, W_ALCHOICE_BACK = 940,
+    W_SMITH = 950, W_SMITH_BACK = 965, W_SMITH_OPEN, W_EVENT = 970, W_EVENT_CONTINUE = 974,
     W_OPEN = 1000, W_TREASURE_LEAVE,
     W_ACT = 1100, W_FOE = 1110, W_ITEM = 1120, W_ITEM_BACK = 1123,
     W_END = 1200,
@@ -270,6 +280,10 @@ struct Game {
     BattleResult result = BattleResult::None;
     bool itemMenu = false;
     int battleXp = 0, battleGold = 0;
+    BossBlessing battleBlessing = BossBlessing::None;
+    AltarChoice altarChoice = AltarChoice::None;
+    int collectorIndex = -1;
+    std::array<Item, SLOT_COUNT> altarPrizes;
     std::vector<int> battleStartHp;     // enemy HP when the fight began, for the damage total
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
@@ -329,12 +343,12 @@ struct Game {
 
     // ----- small lookups -----
     const ThemeDef& themeDef() const { return THEMES[static_cast<int>(theme)]; }
-    const EnemyStats& statsOf(const Enemy& e) const { return ENEMIES[static_cast<int>(e.kind)]; }
+    const EnemyStats& statsOf(const Enemy& e) const { return e.demonKing ? DEMON_KING_STATS : ENEMIES[static_cast<int>(e.kind)]; }
     const ClassStats& info() const { return CLASSES[static_cast<int>(hero.cls)]; }
     const char* resName() const { return info().usesMana ? "MP" : "SP"; }
     const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
     // true when this run's curse includes the given rule
-    bool cursed(int rule) const { return difficulty == CURSE_DIFFICULTY && curse >= rule; }
+    bool cursed(int rule) const { return !kingActive && difficulty == CURSE_DIFFICULTY && curse >= rule; }
     int restHeal() const { return hero.maxHp * (cursed(CU_REST) ? 3 : 4) / 10; }
     int shopPrice(int i) const;
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
@@ -400,6 +414,7 @@ struct Game {
     void curseEnemy(Enemy& e);
     void openCursedAltar(bool used = false);
     void openMap();
+    std::vector<MapNode> planOptionsAt(int next) const;
     void genOptions();
     void chooseNode(int i);
     Theme themeForDepth(int d) const;
@@ -416,6 +431,18 @@ struct Game {
     void shopBuy(int i);
     void shopSell(int i);
     void restChoice(bool train);
+    Item* smithItem(int row);
+    int smithPrice(const Item& item) const;
+    void smithUpgrade(int row);
+    int mysteryEvent = 0, mysteryFight = -1, fountainLoss = 0;
+    bool shrineCurse = false;
+    std::string mysteryResult;
+    void chooseMystery(int option);
+    void buildMysteryFight();
+    Enemy makeGuardianAdd(EnemyKind boss);
+    void guardianRound();
+    void drawMystery();
+    void drawBlacksmith();
     int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }
     std::array<AltarOffer, ALTAR_OFFERS> altarOffers{};
     int altarRarity(int bargain) const {
@@ -430,6 +457,15 @@ struct Game {
     int altarTradeGold() const { return (30 + depth * 5) * CRIMSON_GOLD_PERCENT_BY[altarR(altarRarity(CRIMSON_TRADE))] / 100; }
     int altarVotiveGold() const { return (60 + depth * 8) * VOTIVE_PRICE_PERCENT_BY[altarR(altarRarity(SILVER_VOTIVE))] / 100; }
     const char* altarBargainBlock(int choice) const;
+    int altarOracleGold() const { return 15 + 2 * depth; }
+    int altarDebtGold() const { return 50 + 5 * depth; }
+    void finishAltarBargain();
+    void openAltarPrize();
+    void chooseAltarOption(int choice);
+    void applyRelicStats(int id, int dir);
+    void prepareTrialMob(int mobIdx);
+    bool currentTrial(AltarTrial trial) const { return hero.altarTrial == trial && hero.trialMob == battleMob && battleMob >= 0; }
+    bool battleItemsLocked() const { return currentTrial(AltarTrial::Satchel); }
     bool canTakeAltarBargain(int choice) const { return altarBargainBlock(choice) == nullptr; }
     void empowerTrialMob(Mob& mob);
     void settleAltarTrial();
@@ -454,7 +490,8 @@ struct Game {
 
     // ----- battle (battle.hpp) -----
     static constexpr int FIRST_SKILL_TURN = 3;
-    bool skillsLocked() const { return turnCount < FIRST_SKILL_TURN - 1; }
+    int firstSkillTurn() const { return FIRST_SKILL_TURN + (currentTrial(AltarTrial::Hourglass) ? 1 : 0); }
+    bool skillsLocked() const { return turnCount < firstSkillTurn() - 1; }
     void startBattle(int mobIdx);
     bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }
     sf::Vector2f foeBase(int i) const;
@@ -530,6 +567,47 @@ struct Game {
     void openOptions(State from);
     bool classUnlocked(int cls) const;
     void startFromMenu(int cls);
+    KingCampaign king;
+    bool kingActive = false, kingFast = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
+    float kingTravel = 0.f;
+    int kingSelected = 0, kingPreviousDifficulty = 1, kingSelectedRecruit = -1;
+    void setupInvader();
+    std::array<int, 3> kingBattleIds{};
+    bool saveKing();
+    bool loadKing();
+    void openKing();
+    void newKing();
+    bool kingCommit(KingCampaign before);
+    bool kingRecruit(int recruit);
+    int kingRoomCount(int room) const;
+    int kingRoomCapacity(int room) const;
+    void kingActivate(int id);
+    void kingWidgets();
+    void drawKing();
+    void startInvasion();
+    void advanceKing();
+    void enterKingRoom();
+    void finishKingBattle();
+    void finishInvasion(bool won);
+    void updateKing(float dt);
+    int kingDefenderMax(const KingDefender& unit) const;
+    int kingReward() const;
+    bool kingWaiting() const;
+    bool kingReleased = false;
+    bool kingChoosingHeal = false, kingConfirmEvolution = false, kingReplacing = false;
+    int kingManagedUnit = 0, kingKiller = -1;
+    KingRule kingNewRule = KingRule::Roguelike;
+    std::pair<Intent, int> kingSpecial(int fi) const;
+    void kingCommand(bool special, int target = -1);
+    void stepKingParty(bool defeated);
+    int kingThreat() const;
+    int kingParty() const;
+    int kingLevelFor(int threat) const;
+    ClassType kingClass(int serial, int invader) const;
+    int kingMaxHp() const;
+    int kingPerkStrength(int path) const;
+    int kingPendingPerk() const;
+    bool kingEvolve(int index);
     void returnToMenu();
     void pollJoystick(float dt);
 
@@ -571,6 +649,8 @@ struct Game {
     void drawShop();
     void drawRest();
     void drawAltarMenu();
+    void drawAltarChoice();
+    void mirrorAct(int fi);
     void drawTreasure();
     void drawPause();
     void drawEnd();

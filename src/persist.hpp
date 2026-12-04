@@ -12,6 +12,7 @@ namespace fs = std::filesystem;
 
 #ifdef _WIN32
 extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void* module, wchar_t* name, unsigned long size);
+extern "C" __declspec(dllimport) int __stdcall MoveFileExW(const wchar_t*, const wchar_t*, unsigned long);
 #endif
 
 namespace {
@@ -82,6 +83,15 @@ bool writeFile(const char* name, const std::string& text) {
         if (!out) return false;
     }
     std::error_code ec;
+    if (std::string_view(name) == KING_FILE) {
+#ifdef _WIN32
+        constexpr unsigned long replaceAndFlush = 0x1 | 0x8;
+        return MoveFileExW(tmp.c_str(), target.c_str(), replaceAndFlush) != 0;
+#else
+        fs::rename(tmp, target, ec);
+        return !ec;
+#endif
+    }
     fs::rename(tmp, target, ec);
     if (ec) {                                 // some systems refuse to rename over a file
         fs::remove(target, ec);
@@ -163,6 +173,7 @@ void Game::loadProfile() {
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
     if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
+    profile.demonKingBest = std::max(0, getInt(kv, "demonKingBest", 0));
     profile.scores.clear();
     const std::vector<int> v = getInts(kv, "scores");
     for (std::size_t i = 0; i + 7 <= v.size() && profile.scores.size() < 8; i += 7) {
@@ -203,6 +214,7 @@ void Game::saveProfile() const {
     out << "\ncurse " << profile.curseUnlocked << " " << profile.curse << "\nbestiary";
     for (int k : profile.bestiary) out << " " << k;
     out << "\ndaily " << profile.dailyDay << " " << profile.dailyBest << " " << profile.dailyTries << "\n";
+    out << "demonKingBest " << profile.demonKingBest << "\n";
     writeFile(PROFILE_FILE, out.str());
 }
 
@@ -223,7 +235,7 @@ void Game::deleteSave() const {
 // Saved at the start of every room and when the player leaves. The room is rebuilt from
 // the seed, then the "room" line puts back what already happened in it.
 void Game::saveRun() {
-    if (!runActive || hero.hp <= 0) return;   // never save a hero who is already dead
+    if (kingActive || !runActive || hero.hp <= 0) return;   // never save a hero who is already dead
     std::ostringstream out;
     const Hero& h = hero;
     out << "version 1\n";
@@ -233,6 +245,19 @@ void Game::saveRun() {
     if (daily()) out << "daily " << dailyDay << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
+    if (nodeType == NodeType::Boss && !mobs.empty() && miniBoss(mobs.front().squad.front().kind)) {
+        const auto& squad = mobs.front().squad;
+        out << "guardian " << squad.size() << " " << squad.front().turn << "\n";
+    }
+    out << "mystery " << mysteryFight << " " << (!props.empty() && nodeType == NodeType::Mystery && props.front().used)
+        << " " << fountainLoss << " " << shrineCurse << "\n";
+    out << "altarState " << h.altarPrizeDepth << " " << h.oracleUntil << " " << h.passage << " "
+        << static_cast<int>(h.bossBlessing) << " " << h.trialWinsLeft << " " << h.altarPrizeSlots << "\n";
+    if (std::any_of(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_ALTAR; })) {
+        out << "altarOffers";
+        for (const auto& offer : altarOffers) out << " " << offer.bargain << " " << offer.rarity;
+        out << "\n";
+    }
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
     out << "stats " << static_cast<long long>(h.stats.seconds) << " " << h.stats.dealt << " " << h.stats.taken << " "
         << h.stats.bestHit << " " << h.stats.goldEarned << " " << h.stats.potions << " " << h.stats.rooms << "\n";
@@ -298,7 +323,7 @@ bool Game::loadRun() {
     Hero h;
     h.cls = static_cast<ClassType>(std::clamp(run[0], 0, CLASS_COUNT - 1));
     difficulty = std::clamp(run[1], 0, DIFFICULTY_COUNT - 1);
-    mode = std::clamp(run[2], 0, MODE_COUNT - 1);
+    mode = std::clamp(run[2], 0, MODE_DAILY);
     relic = std::clamp(run[3], 0, RELIC_COUNT - 1);
     depth = std::clamp(run[4], 0, 999);
     runSeed = seed | 1u;
@@ -322,9 +347,19 @@ bool Game::loadRun() {
     h.bloodOath = !oath.empty() && oath[0] != 0;
     h.bloodOathRarity = oath.size() > 1 ? altarR(oath[1]) : 1;  // older saves: the plain (Rare) bargain
     const auto trial = getInts(kv, "altarTrial");
-    if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Might)));
-    if (trial.size() > 1 && h.altarTrial == AltarTrial::Might) h.trialMob = std::clamp(trial[1], -1, 63);
-    h.trialRarity = trial.size() > 2 ? altarR(trial[2]) : 1;
+    if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Seal)));
+    if (trial.size() > 1 && h.altarTrial != AltarTrial::None) h.trialMob = std::clamp(trial[1], -1, 63);
+    h.trialRarity = trial.size() > 2 ? altarR(trial[2]) : R_RARE;
+    if (h.altarTrial != AltarTrial::None) h.trialWinsLeft = 1;
+    const auto altarState = getInts(kv, "altarState");
+    if (altarState.size() >= 4) {
+        h.altarPrizeDepth = std::clamp(altarState[0], -1, depth);
+        h.oracleUntil = std::clamp(altarState[1], -1, depth + 2);
+        if (h.altarTrial != AltarTrial::None && altarState.size() > 4) h.trialWinsLeft = std::clamp(altarState[4], 1, 2);
+        if (altarState.size() > 5) h.altarPrizeSlots = std::clamp(altarState[5], 1, (1 << SLOT_COUNT) - 1);
+        h.passage = altarState[2] != 0;
+        h.bossBlessing = static_cast<BossBlessing>(std::clamp(altarState[3], 0, static_cast<int>(BossBlessing::Renewal)));
+    }
     const auto reward = getInts(kv, "altarReward");
     std::size_t rewardPos = 0;
     h.altarReward = itemFromInts(reward, rewardPos);
@@ -380,7 +415,36 @@ bool Game::loadRun() {
     turnCount = 0;
     addLog(T("Welcome back."));
     loadRoom(std::clamp(getInt(kv, "roomEntryKills", hero.kills), 0, hero.kills));
+    const auto mystery = getInts(kv, "mystery");
+    fountainLoss = 0;
+    shrineCurse = false;
+    if (mystery.size() == 4) {
+        fountainLoss = std::clamp(mystery[2], 0, 9999);
+        shrineCurse = mystery[3] != 0;
+        if (nodeType == NodeType::Mystery) {
+            props.front().used = mystery[1] != 0;
+            mysteryFight = std::clamp(mystery[0], -1, 1);
+            if (mysteryFight >= 0) buildMysteryFight();
+        }
+    }
+    const auto guardian = getInts(kv, "guardian");
+    if (guardian.size() == 2 && nodeType == NodeType::Boss && !mobs.empty() && miniBoss(mobs.front().squad.front().kind)) {
+        auto& squad = mobs.front().squad;
+        const EnemyKind kind = squad.front().kind;
+        const int limit = kind == EnemyKind::SlimeKing ? 3 : kind == EnemyKind::PitLord || kind == EnemyKind::BoneLord ? 2 : 1;
+        squad.front().turn = std::clamp(guardian[1], 0, 99999);
+        while (static_cast<int>(squad.size()) < std::clamp(guardian[0], 1, limit))
+            squad.push_back(makeGuardianAdd(kind));
+    }
     restoreRoom(getInts(kv, "room"));
+    const auto offers = getInts(kv, "altarOffers");
+    if (offers.size() == ALTAR_OFFERS * 2 &&
+        std::any_of(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_ALTAR; })) {
+        for (int i = 0; i < ALTAR_OFFERS; ++i) {
+            const int id = offers[2 * i];
+            if (id >= 0 && id < ALTAR_BARGAINS) altarOffers[i] = {id, altarR(offers[2 * i + 1])};
+        }
+    }
     return true;
 }
 
@@ -420,7 +484,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
         if (i + n > r.size()) return;
         if (k < static_cast<int>(mobs.size())) {
             Mob& m = mobs[k];
-            if (hero.altarTrial == AltarTrial::Might && hero.trialMob == k) empowerTrialMob(m);
+            if (hero.altarTrial != AltarTrial::None && hero.trialMob == k) prepareTrialMob(k);
             if (!blocked(static_cast<float>(x), static_cast<float>(y))) m.pos = sf::Vector2f(static_cast<float>(x), static_cast<float>(y));
             for (int e = 0; e < n && e < static_cast<int>(m.squad.size()); ++e) {
                 Enemy& en = m.squad[e];
@@ -438,3 +502,5 @@ void Game::restoreRoom(const std::vector<int>& r) {
                         nodeType == NodeType::Cursed))
         audio.playTrack(Track::Calm, themeDef().musicPitch);
 }
+
+#include "demonking.hpp"

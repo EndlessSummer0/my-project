@@ -441,11 +441,18 @@ void drawEnemyStride(sf::RenderTarget& target, const ArtPic& pic, RS rs, EnemyKi
 // Idle motion for the pictures: breathing, hovering, squishing. alt = the
 // monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
-                  float walkPhase, float walkWeight) {
+                  float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White) {
+    // A mini-boss with its own painting is drawn as painted (facing left, real size).
+    // Without one it borrows its base monster's picture, bigger and tinted.
+    const bool ownPic = miniBoss(k) && g_art.ownMonsterPic(k);
+    const bool mini = miniBoss(k) && !ownPic;
+    const sf::Color miniColor = mini ? ENEMIES[static_cast<int>(k)].deathColor : sf::Color::White;
+    if (mini) rs.transform.scale(1.42f, 1.42f);
     const ArtPic* p = g_art.monsterPic(k);
+    k = baseEnemy(k);
     if (!p) return false;
     float sx = 1.f, sy = 1.f, y = 0.f;
-    sf::Color col = sf::Color::White;
+    sf::Color col = mini ? miniColor : sf::Color::White;
     switch (k) {
         case EnemyKind::Slime: {
             const float q = std::sin(time * 4.f) * 0.07f;
@@ -484,25 +491,25 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
             sy = 1.f + std::sin(time * 2.5f) * 0.025f;
             break;
     }
-    // These paintings face left in the source sheet. Match the right-facing
-    // fallback convention before the scene transform orients the monster.
-    if (k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre) sx = -sx;
-    // These look straight at the screen. Drawn mirrored they look wrong, so cancel
-    // the scene's flip and show them exactly as painted.
-    if (k == EnemyKind::Slime || k == EnemyKind::Wraith || k == EnemyKind::Golem || k == EnemyKind::Demon ||
+    // Cancel the scene's flip and show these exactly as painted: the skeleton,
+    // shaman, ogre and mini-boss paintings already face left, and the others look
+    // straight at the screen (drawn mirrored they look wrong).
+    if (ownPic || k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre ||
+        k == EnemyKind::Slime || k == EnemyKind::Wraith || k == EnemyKind::Golem || k == EnemyKind::Demon ||
         k == EnemyKind::Queen) sx = -sx;
     if (alt && (k == EnemyKind::Dragon || k == EnemyKind::Queen) && walkWeight <= 0.f) {
         walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
         walkWeight = 0.75f;
     }
+    col *= tintColor;
     if (walkWeight > 0.f) drawEnemyStride(t, *p, rs, k, walkPhase, walkWeight, sx, sy, y, col, alt);
     else drawPic(t, *p, rs, {0.f, y}, sx, sy, col);
     return true;
 }
 
 void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool rage = false,
-                     float walkPhase = 0.f, float walkWeight = 0.f) {
-    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight)) return;
+                     float walkPhase = 0.f, float walkWeight = 0.f, sf::Color tintColor = sf::Color::White) {
+    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight, tintColor)) return;
     if (walkWeight > 0.f) {
         const auto step = enemyStrideAt(walkPhase);
         rs.transform.translate(0.f, -1.6f * (1.f - step.bob) * walkWeight)
@@ -594,6 +601,56 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
                     k == 1 ? sf::Color(255, 200, 70) : sf::Color(255, 120, 40)), rs);
     }
     t.draw(poly({{-2.5f, 6.f}, {2.5f, 6.f}, {0.f, -4.f}}, sf::Color(255, 245, 180)), rs);
+}
+
+// The blacksmith at his anvil (campfire card and Blacksmith screen). With the
+// painted animation (smith_0..21, 24 steps from the sheet, a few held twice) he
+// swings the hammer. Otherwise the still painting strikes in code (squash, blade
+// flash, sparks), and without any painting a plain anvil with a glowing blade.
+void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
+    static const int STEP[24] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
+    const float STEP_TIME = 1.f / 15.f;
+    if (const ArtPic* f = g_art.smithPic(STEP[static_cast<int>(time / STEP_TIME) % 24])) {
+        drawPic(t, *f, rs);
+        return;
+    }
+    const float PERIOD = 1.25f;
+    const float ts = std::fmod(time, PERIOD);                     // seconds since the last strike
+    const unsigned strike = static_cast<unsigned>(time / PERIOD);
+    const ArtPic* p = g_art.propPic(ART_BLACKSMITH);
+    const sf::Vector2f hit = p ? sf::Vector2f(-8.f, 3.f) : sf::Vector2f(2.f, 2.f);   // the hot blade
+    if (p) {
+        // wind up (taller) before the strike, a small squash right after it
+        const float up = ts > PERIOD - 0.45f ? (ts - (PERIOD - 0.45f)) / 0.45f : 0.f;
+        const float squash = ts < 0.18f ? 1.f - ts / 0.18f : 0.f;
+        drawPic(t, *p, rs, {0.f, 0.f}, 1.f + 0.008f * squash, 1.f + 0.012f * up * up - 0.018f * squash);
+    } else {
+        const float f = 0.5f + 0.5f * std::sin(time * 9.f) * std::sin(time * 5.f + 2.f);
+        t.draw(poly({{-20.f, 4.f}, {8.f, 4.f}, {4.f, 9.f}, {-14.f, 9.f}}, sf::Color(95, 95, 105), sf::Color(40, 40, 48), 1.f), rs);
+        t.draw(rect({12.f, 9.f}, sf::Color(80, 80, 90), {-11.f, 13.f}, 0.f, sf::Color(40, 40, 48), 1.f), rs);
+        t.draw(rect({20.f, 3.f}, sf::Color(255, u8(150 + 60 * f), 60), {-8.f, 2.f}), rs);
+    }
+    RS add(sf::BlendAdd);
+    add.transform = rs.transform;
+    if (ts < 0.2f) {   // white-hot flash along the blade
+        const float k = 1.f - ts / 0.2f;
+        t.draw(circ(6.f, sf::Color(255, 140, 50, u8(35 * k)), hit, NONE, 0.f, {1.8f, 0.7f}), add);
+        t.draw(circ(3.f, sf::Color(255, 230, 160, u8(90 * k)), hit, NONE, 0.f, {1.8f, 0.6f}), add);
+    }
+    if (ts < 0.7f) {
+        for (unsigned i = 0; i < 9; ++i) {
+            unsigned h = (strike * 9u + i) * 2654435761u;
+            h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+            const float r1 = (h & 1023u) / 1023.f, r2 = ((h >> 10) & 1023u) / 1023.f, r3 = ((h >> 20) & 1023u) / 1023.f;
+            const float life = 0.35f + 0.35f * r3;
+            if (ts > life) continue;
+            const sf::Vector2f v(-35.f + 60.f * r1, -55.f + 30.f * r2);
+            const sf::Vector2f a(hit.x + v.x * ts, hit.y + v.y * ts + 45.f * ts * ts);
+            const sf::Vector2f b(a.x - v.x * 0.03f, a.y - (v.y + 90.f * ts) * 0.03f);
+            const float k = 1.f - ts / life;
+            t.draw(seg(b, a, 0.9f, sf::Color(255, u8(150 + 100 * k), u8(60 * k), u8(255 * k))), add);
+        }
+    }
 }
 
 void drawMerchant(sf::RenderTarget& t, RS rs, float time) {

@@ -12,14 +12,18 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
   - After every level-up the player gets attribute points to spend.
   - Each class has a perk tree.
 - **12 monsters**: Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic. Elite monsters exist too.
-- **Story mode**: 9 themed areas. The Demon Queen waits at depth 12.
+- **Story mode**: 17 depths (0-16), 9 themed areas. A boss every 4 depths: mini-boss 4, Red Dragon 8, mini-boss 12, Demon Queen 16, so there are always 3 normal rooms between bosses (the user asked for at least 3). Monster strength uses `STRENGTH_QUEEN_DEPTH` 12, so the longer Story is not harder than the old 12-depth one. Endless keeps a boss every `BOSS_SPACING` 4 depths after the Queen.
 - **Endless mode.** Difficulties: Easy, Normal, Hard, Infinite Escalation (enemies scale with kills).
 - **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss, cursed altar, cursed elites).
   - **Cursed Elites** (`NodeType::Cursed`, depth 4+, rare): every monster is elite and +30% HP / +15% ATK (`curseEnemy`). Clearing the room gives a Legendary item and opens a Cursed Altar (`openCursedAltar`, also rebuilt on reload).
 - **Curse levels** (Hard + Story only, `CURSE_DESCS`, `MAX_CURSE` 10): winning Story on Hard at curse N unlocks N+1 (`profile.curseUnlocked`). The Difficulty button steps Hard → Hard, Curse 1 → ... Each level adds one rule on top of the lower ones (`cursed(rule)`), and the score gets +15% per level. Saved as `curse` in the profile and run save; `scoreCurse` holds each high score's level.
 - **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
 - **Daily challenge** (`MODE_DAILY` = mode 2): Story rules on Normal, no relic, no curse. The seed (`dailySeed`) and hero (`dailyClass`, any of the 12, even locked) come from the local date, so everyone gets the same run that day. `profile.dailyDay/dailyBest/dailyTries` (profile line `daily`), run save line `daily`. `returnToMenu` puts back the player's own difficulty and relic. No server: players compare end-screen scores.
-- **Codex tasks**: `docs/CODEX_TASKS.md` holds specs for Codex (area bosses, mystery rooms, blacksmith).
+- **Codex tasks** (`docs/CODEX_TASKS.md`), done by Codex:
+  - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): Story/Daily has one on depth 4 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 12 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`. Each pool is tuned to the same strength. Each has its own painting (`mon_slime_king` ... `mon_pit_lord`, painted facing left and shown as painted); without one, `drawEnemyArt` falls back to the base monster, 1.42x bigger and tinted.
+  - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 11 always offers one in Story.
+  - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`). Picture `prop_blacksmith` (`drawBlacksmithArt`) on the campfire's third card and the Blacksmith screen. He swings the hammer with the user's painted animation `smith_0`..`smith_21` (24 steps at 15 fps, made by `art/tools/add_smith_anim.py` from `art/source/part3/blacksmith_anim_sheet.webp`, about 3 MB of textures); without those frames the still picture strikes in code (squash, blade flash, sparks). The Mystery map icon is `map_mystery`.
+- **Demon King mode** (`MODE_DEMON_KING` = mode 3, by Codex from `docs/CODEX_DEMON_KING.md`): the player defends a 5-room dungeon (Combat/Trap/Regeneration/Throne) with recruited monsters, paid with Dungeon Points; invaders (1-3 heroes, one at a time) fight with the normal battle system, AI on both sides. Code in `src/demonking.hpp` and `src/king_data.hpp`; `kingActive` routes input, drawing and update to it. Own save file `demonking.txt`; best streak is the profile line `demonKingBest`. The Demon King is a blue-tinted Queen until the user's `demon_king.png` arrives (prompts in `art/ART_PROMPTS_4.md`).
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
@@ -108,6 +112,8 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
    /tmp/embed_art art/game art_data.hpp
    ```
 5. A new picture name must also be added to `Art::slot()` in `src/art.hpp`.
+
+Note: `build.py` is out of date (it wipes `art/game/` and doesn't know the later pictures), so don't run it as is. Later single pictures were added on their own: `art/tools/add_part3.py` handles the part 3 pictures in `art/source/part3/` (prompts in `art/ART_PROMPTS_3.md`) and only replaces its own manifest lines.
 
 ## Building
 

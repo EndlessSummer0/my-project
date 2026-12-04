@@ -16,6 +16,8 @@ Menu
     Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
+  Story has a boss every 4 depths: a mini-boss on depths 4 and 12, the Red Dragon on 8 and the Demon Queen on 16.
+  "?" rooms hold a short story with a choice. At a campfire you can rest, train or use the Blacksmith to upgrade an item.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.
   Continue: go on with your saved run (it is saved when you go back to the menu or quit).
@@ -37,3 +39,10 @@ Tip: every enemy shows its next move. Defend against heavy attacks!
 
 If Windows SmartScreen says "Windows protected your PC", click "More info" -> "Run anyway"
 (the exe is not code-signed, which is normal for hobby games).
+
+Demon King
+  Select Demon King from Mode, then Open campaign.
+  Choose a defeat rule. Spend Dungeon Points on rooms and defenders.
+  Command pauses for each defender's move. Toggle Watch for AI control.
+  Defenders gain levels and can evolve. The King unlocks perk choices.
+  This mode has a separate campaign save (demonking.txt).

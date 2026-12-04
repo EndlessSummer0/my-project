@@ -29,7 +29,7 @@ enum ArtIcon {
     ICON_COUNT
 };
 enum ArtFx { FXA_ARROW, FXA_VENOM, FXA_FIREBALL, FXA_ICE, FXA_ORB, FXA_DAGGER, FXA_EXPLOSION, FXA_SMOKE, FXA_SHIELD, FXA_RING, FXA_COUNT };
-enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_PROP_COUNT };
+enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_BLACKSMITH, ART_PROP_COUNT };
 
 constexpr int HERO_FRAMES = 6;
 constexpr int WALK_FRAMES = 6;
@@ -45,8 +45,10 @@ struct Art {
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
-    ArtPic monster[ENEMY_KINDS];
+    ArtPic monster[ENEMY_KINDS];   // mini-bosses without their own picture use their base monster's
     ArtPic prop[ART_PROP_COUNT];
+    static constexpr int SMITH_FRAMES = 22;   // Blacksmith hammer animation (smith_0..21)
+    ArtPic smith[SMITH_FRAMES];
     ArtPic icon[ICON_COUNT];
     ArtPic node[NODE_TYPES];
     ArtPic fx[FXA_COUNT];
@@ -78,7 +80,13 @@ struct Art {
         const ArtPic& p = transition[static_cast<int>(c)][pose - 1][f];
         return on() && p.ok ? &p : nullptr;
     }
-    const ArtPic* monsterPic(EnemyKind k) const { const ArtPic& p = monster[static_cast<int>(k)]; return on() && p.ok ? &p : nullptr; }
+    bool ownMonsterPic(EnemyKind k) const { return on() && monster[static_cast<int>(k)].ok; }
+    const ArtPic* monsterPic(EnemyKind k) const {
+        if (ownMonsterPic(k)) return &monster[static_cast<int>(k)];
+        const ArtPic& p = monster[static_cast<int>(baseEnemy(k))];
+        return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* smithPic(int i) const { return on() && smith[i].ok ? &smith[i] : nullptr; }
     const ArtPic* propPic(int i) const { return on() && prop[i].ok ? &prop[i] : nullptr; }
     const ArtPic* iconPic(int i) const { return on() && i >= 0 && i < ICON_COUNT && icon[i].ok ? &icon[i] : nullptr; }
     const ArtPic* nodePic(NodeType t) const { const ArtPic& p = node[static_cast<int>(t)]; return on() && p.ok ? &p : nullptr; }
@@ -89,12 +97,14 @@ struct Art {
     ArtPic* slot(const std::string& n) {
         static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard"};
         static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
-                                                     "ogre", "golem", "dragon", "demon", "queen", "mimic"};
-        static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar"};
+                                                     "ogre", "golem", "dragon", "demon", "queen", "mimic",
+                                                     "slime_king", "bone_lord", "swamp_matriarch", "lich",
+                                                     "ogre_chief", "forge_titan", "pit_lord"};
+        static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
         static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                      "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
                                                      "heart", "charm", "warpaint", "tooth", "scroll"};
-        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed"};
+        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage", "mystery"};
         static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
         static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
         for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
@@ -112,6 +122,7 @@ struct Art {
         }
         for (int i = 0; i < ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
         for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
+        for (int i = 0; i < SMITH_FRAMES; ++i) if (n == "smith_" + std::to_string(i)) return &smith[i];
         for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
         for (int i = 0; i < NODE_TYPES; ++i) if (n == std::string("map_") + NODE[i]) return &node[i];
         for (int i = 0; i < FXA_COUNT; ++i) if (n == std::string("fx_") + FX[i]) return &fx[i];
@@ -243,6 +254,6 @@ int itemIcon(const Item& it) {
 
 // Icon picture for a relic (index into RELICS), or -1.
 int relicIcon(int r) {
-    static const int R[RELIC_COUNT] = {-1, ICON_SATCHEL, ICON_COINBAG, ICON_DRAGONSCALE, ICON_CROWN, ICON_HEART, ICON_CHARM, ICON_WARPAINT, ICON_TOOTH};
+    static const int R[RELIC_COUNT] = {-1, ICON_SATCHEL, ICON_COINBAG, ICON_DRAGONSCALE, ICON_CROWN, ICON_HEART, ICON_CHARM, ICON_WARPAINT, ICON_TOOTH, ICON_CROWN};
     return r >= 0 && r < RELIC_COUNT ? R[r] : -1;
 }

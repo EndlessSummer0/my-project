@@ -310,7 +310,7 @@ void checkAltarBargains(Game& game) {
     assert(game.state == State::Exploring && !game.props.front().used);
     assert(game.hero.maxHp == maxHp && game.hero.gold == originalGold);
     game.touchProp(game.props.front());
-    game.activate(W_ALTAR + BLOOD_OATH);
+    game.acceptAltarBargain(BLOOD_OATH);
     assert(game.hero.bloodOath && game.props.front().used);
     assert(game.hero.maxHp == maxHp - maxHp * BLOOD_OATH_HP_PERCENT / 100);
     assert(game.loadRun() && game.hero.bloodOath && game.props.front().used);
@@ -443,6 +443,187 @@ void checkAltarTrials(Game& game) {
     game.hero.gold = cost;
     game.acceptAltarBargain(SILVER_VOTIVE);
     assert(game.hero.gold == 0 && game.hero.bag.back().slot == SLOT_RING && game.hero.bag.back().rarity == R_EPIC);
+}
+
+void checkRotatingAltarOffers(Game& game) {
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+    game.depth = DRAGON_DEPTH - 1;
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+    const auto dragonOffers = game.altarOffers;
+    assert(ALTAR_DEFS[dragonOffers[0].bargain].immediate && dragonOffers[1].bargain == DRAGON_COVENANT);
+    assert(dragonOffers[2].bargain != dragonOffers[0].bargain && dragonOffers[2].bargain != dragonOffers[1].bargain);
+    assert(game.loadRun());
+    for (int i = 0; i < ALTAR_OFFERS; ++i)
+        assert(game.altarOffers[i].bargain == dragonOffers[i].bargain && game.altarOffers[i].rarity == dragonOffers[i].rarity);
+    game.depth = QUEEN_DEPTH - 1;
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Throne));
+    assert(game.altarOffers[1].bargain == QUEENS_COURT);
+    assert(ALTAR_DEFS[QUEENS_COURT].rarity == BargainRarity::Legendary);
+
+    auto prepare = [&](int bargain) {
+        game.newRun(ClassType::Swordsman);
+        game.depth = 3;
+        game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+        game.touchProp(game.props.front());
+        game.altarOffers[0] = {bargain, R_RARE};
+        return bargain;
+    };
+    auto fight = [&](int mob) {
+        game.startBattle(mob);
+        game.battleIntro = 0.f;
+    };
+    auto win = [&] {
+        for (int i = 0; i < game.foeCount(); ++i) game.onFoeDeath(i, 0.f);
+        game.winBattle();
+    };
+    auto room = [&] {
+        ++game.depth;
+        game.beginNode(NodeType::Fight, static_cast<int>(Theme::Crypt));
+    };
+
+    game.acceptAltarBargain(prepare(EMPTY_SATCHEL));
+    room();
+    for (int mob = 0; mob < 2; ++mob) {
+        fight(mob);
+        assert(game.battleItemsLocked());
+        game.battleAction(5);
+        assert(!game.itemMenu);
+        win();
+        if (mob == 0) {
+            game.saveRun();
+            assert(game.loadRun() && game.hero.trialWinsLeft == 1);
+        }
+    }
+    assert(game.hero.altarTrial == AltarTrial::None && game.hero.bag.back().slot == SLOT_ARMOR);
+
+    game.acceptAltarBargain(prepare(BORROWED_POWER));
+    room();
+    fight(0);
+    assert(game.hero.mp == game.hero.maxMp / 2);
+    const int borrowedPoints = game.hero.statPoints;
+    win();
+    assert(game.hero.statPoints == borrowedPoints + 3);
+
+    game.acceptAltarBargain(prepare(SHATTERED_HOURGLASS));
+    room();
+    const int hourglassPoints = game.hero.statPoints;
+    for (int mob = 0; mob < 2; ++mob) {
+        fight(mob);
+        game.turnCount = 2;
+        assert(game.skillsLocked());
+        game.turnCount = 3;
+        assert(!game.skillsLocked());
+        win();
+    }
+    assert(game.hero.statPoints == hourglassPoints + 4);
+
+    const int collector = prepare(COLLECTOR);
+    game.hero.bag.push_back(genItem(SLOT_ARMOR, R_EPIC, game.depth, game.hero.cls));
+    game.acceptAltarBargain(collector);
+    assert(game.altarChoice == AltarChoice::CollectorItem && !game.props.front().used);
+    game.chooseAltarOption(0);
+    assert(game.altarChoice == AltarChoice::CollectorSlot && game.hero.bag.size() == 1);
+    game.chooseAltarOption(SLOT_RING);
+    assert(game.props.front().used && game.hero.bag.size() == 1 && game.hero.bag[0].slot == SLOT_RING);
+
+    const int debt = prepare(CRYPT_DEBT);
+    const int coins = game.hero.gold;
+    game.acceptAltarBargain(debt);
+    assert(game.hero.gold == coins + game.altarDebtGold());
+    room();
+    for (int i = 0; i < 2; ++i) {
+        fight(i);
+        game.battleGold = 20;
+        win();
+        assert(game.battleGold == 0);
+    }
+    assert(game.hero.altarTrial == AltarTrial::None);
+
+    game.acceptAltarBargain(prepare(LAST_STAND));
+    room();
+    fight(0);
+    auto& empowered = game.foes().front();
+    const int normalDamage = game.enemyRawDamage(empowered, 1.f, false);
+    empowered.hp = empowered.maxHp / 2 - 1;
+    assert(game.enemyRawDamage(empowered, 1.f, false) > normalDamage);
+    win();
+    game.saveRun();
+    assert(game.loadRun() && game.hero.altarPrizeDepth == game.depth);
+    game.openAltarPrize();
+    assert(game.altarChoice == AltarChoice::Prize);
+    game.chooseAltarOption(SLOT_WEAPON);
+    assert(game.hero.bag.back().rarity == R_EPIC && game.hero.altarPrizeDepth == -1);
+
+    const int oracle = prepare(BLIND_ORACLE);
+    game.hero.gold = 100;
+    const auto forecast = game.planOptionsAt(game.depth + 2);
+    game.acceptAltarBargain(oracle);
+    assert(game.loadRun() && game.hero.oracleUntil == game.depth + 2);
+    const auto afterReload = game.planOptionsAt(game.depth + 2);
+    assert(forecast.size() == afterReload.size());
+    for (std::size_t i = 0; i < forecast.size(); ++i) assert(forecast[i].type == afterReload[i].type);
+
+    game.acceptAltarBargain(prepare(PRICE_OF_PASSAGE));
+    const int kills = game.hero.kills, xp = game.hero.xp, gold = game.hero.gold;
+    game.options = {{NodeType::Fight, static_cast<int>(Theme::Crypt)}};
+    game.chooseNode(0);
+    assert(game.nodeType == NodeType::Passage && game.roomClear() && !game.hero.passage);
+    assert(game.hero.kills == kills && game.hero.xp == xp && game.hero.gold == gold);
+
+    game.acceptAltarBargain(prepare(MIRROR_DUEL));
+    room();
+    fight(0);
+    assert(game.foeCount() == 1 && game.foes()[0].mirror);
+    game.foes()[0].turn = 2;
+    game.foes()[0].cd[0] = 0;
+    game.chooseIntent(0);
+    assert(game.foes()[0].intent == Intent::Heavy);
+    sf::Color intentColor;
+    assert(game.intentText(game.foes()[0], intentColor, false) == T(game.info().skills[0].name));
+    game.saveRun();
+    assert(game.loadRun() && game.mobs[0].squad.front().mirror);
+    fight(0);
+    win();
+    game.saveRun();
+    assert(game.loadRun());
+    game.openAltarPrize();
+    game.chooseAltarOption(SLOT_RING);
+    assert(game.altarChoice == AltarChoice::Prize);
+    game.chooseAltarOption(SLOT_WEAPON);
+    assert(game.hero.bag.back().rarity == R_EPIC && game.hero.bag.back().slot == SLOT_WEAPON);
+
+    game.acceptAltarBargain(prepare(UNBROKEN_SEAL));
+    room();
+    fight(0);
+    game.hero.hp = game.hero.maxHp / 2 - 1;
+    win();
+    assert(game.hero.bag.empty() && game.hero.altarTrial == AltarTrial::None);
+
+    game.relic = 3;
+    const int broker = prepare(RELIC_BROKER);
+    const int beforeDef = game.hero.def;
+    game.acceptAltarBargain(broker);
+    assert(game.altarChoice == AltarChoice::Blessing);
+    game.chooseAltarOption(0);
+    assert(game.relic == 0 && game.hero.def == beforeDef - 3 && game.hero.bossBlessing == BossBlessing::Ward);
+    game.depth = DRAGON_DEPTH;
+    game.beginNode(NodeType::Boss, static_cast<int>(Theme::Lair));
+    fight(0);
+    assert(game.hero.barrier == game.hero.maxHp * 3 / 10);
+    win();
+    assert(game.hero.bossBlessing == BossBlessing::None);
+
+    game.profile.ach &= ~(1u << ACH_COURT);
+    game.acceptAltarBargain(prepare(QUEENS_COURT));
+    game.depth = QUEEN_DEPTH;
+    game.beginNode(NodeType::Boss, static_cast<int>(Theme::Throne));
+    fight(0);
+    assert(game.foeCount() == 3 && game.foes()[0].kind == EnemyKind::Queen &&
+           game.foes()[1].kind == EnemyKind::Shaman && game.foes()[2].kind == EnemyKind::Golem);
+    win();
+    assert(game.profile.ach & (1u << ACH_COURT));
 }
 
 void checkAltarRarity(Game& game) {
@@ -614,6 +795,7 @@ void checkRunStats(Game& game) {
     game.difficulty = 1;
     game.mode = 0;
     game.newRun(ClassType::Archer);
+    game.beginNode(NodeType::Fight, static_cast<int>(Theme::Moss));
     assert(game.hero.stats.seconds == 0.f && game.hero.stats.dealt == 0 && !game.hero.stats.bestItem.valid());
     for (int i = 0; i < 120; ++i) game.update(1.f / 60.f);
     assert(game.hero.stats.seconds > 1.9f);
@@ -634,11 +816,12 @@ void checkRunStats(Game& game) {
     game.winBattle();
     game.finishBattle();
     assert(game.hero.stats.dealt >= 7 && game.hero.stats.taken == 5);
+    const int bestRarity = game.hero.stats.bestItem.rarity; // combat can award better gear
     game.hero.stats.dealt = 3000000000LL;  // bigger than an int
     game.saveRun();
     assert(game.loadRun());
     assert(game.hero.stats.dealt == 3000000000LL && game.hero.stats.goldEarned >= 50 && game.hero.stats.potions == 1 &&
-           game.hero.stats.bestItem.rarity == R_RARE && game.hero.stats.seconds >= 1.f);
+           game.hero.stats.bestItem.rarity == bestRarity && game.hero.stats.seconds >= 1.f);
     // the summary screen draws in every language
     game.endText = "test";
     game.state = State::GameOver;
@@ -798,6 +981,245 @@ void checkDailyChallenge(Game& game) {
     game.mode = 0;
 }
 
+void checkAreaUpdate(Game& game) {
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+    assert(game.nodeType == NodeType::Fight);          // the run never opens on a boss
+    // only depths 4 and 12 hold a mini-boss; the others keep their normal doors
+    for (int depth = 1; depth <= QUEEN_DEPTH; ++depth) {
+        const auto doors = game.planOptionsAt(depth);
+        const bool boss = depth % BOSS_SPACING == 0;   // 4, 8, 12 and 16: three normal rooms between bosses
+        assert(boss == (doors.size() == 1 && doors[0].type == NodeType::Boss));
+    }
+    // every mini-boss turns up for some run seed, on its own depth
+    std::vector<std::pair<int, unsigned>> guardians;      // depth, a seed that picks a new kind
+    {
+        std::vector<EnemyKind> seen;
+        for (unsigned seed = 1; seed < 4000 && seen.size() < 7; seed += 2)
+            for (int depth : {MINI_BOSS_EARLY_DEPTH, MINI_BOSS_LATE_DEPTH}) {
+                const EnemyKind k = areaGuardian(depth, seed);
+                assert(miniBoss(k));
+                if (std::find(seen.begin(), seen.end(), k) == seen.end()) { seen.push_back(k); guardians.push_back({depth, seed}); }
+            }
+        assert(seen.size() == 7);
+    }
+    for (const auto& [depth, seed] : guardians) {
+        game.runSeed = seed;
+        game.depth = depth;
+        game.beginNode(NodeType::Boss, static_cast<int>(game.themeForDepth(depth)));
+        const auto kind = game.mobs.front().squad.front().kind;
+        assert(kind == areaGuardian(depth, seed));
+        assert(miniBoss(kind) && game.loadRun() && game.mobs.front().squad.front().kind == kind);
+        game.startBattle(0);
+        game.battleIntro = 0.f;
+        game.battleAction(6);
+        assert(game.result == BattleResult::None);
+        if (kind == EnemyKind::SlimeKing) {
+            game.foes().front().hp /= 2;
+            game.guardianRound();
+            assert(game.foeCount() == 3);
+            game.saveRun();
+            assert(game.loadRun() && game.mobs.front().squad.size() == 3);
+            game.startBattle(0);
+        }
+        game.hero.bag.clear();
+        const int points = game.hero.statPoints;
+        for (int i = 0; i < game.foeCount(); ++i) game.onFoeDeath(i, 0.f);
+        game.winBattle();
+        game.finishBattle();
+        assert(!game.hero.bag.empty() && game.hero.bag.back().rarity == R_EPIC && game.hero.statPoints > points);
+    }
+
+    game.depth = 5;
+    game.beginNode(NodeType::Rest, static_cast<int>(Theme::Forge));
+    game.hero.equip[SLOT_WEAPON] = genItem(SLOT_WEAPON, R_COMMON, 5, game.hero.cls);
+    const Item before = game.hero.equip[SLOT_WEAPON];
+    game.touchProp(game.props.front());
+    game.activate(W_SMITH_OPEN);
+    const int price = game.smithPrice(before);
+    game.hero.gold = price - 1;
+    game.smithUpgrade(SLOT_WEAPON);
+    assert(game.hero.equip[SLOT_WEAPON].rarity == R_COMMON && !game.props.front().used);
+    game.hero.gold = price;
+    game.smithUpgrade(SLOT_WEAPON);
+    assert(game.hero.gold == 0 && game.hero.equip[SLOT_WEAPON].rarity == R_RARE && game.props.front().used);
+    assert(game.loadRun() && game.props.front().used && game.hero.equip[SLOT_WEAPON].kind == before.kind);
+    for (int i = 0; i < STAT_COUNT; ++i) assert(game.hero.equip[SLOT_WEAPON].stat[i] >= before.stat[i]);
+
+    game.beginNode(NodeType::Rest, static_cast<int>(Theme::Forge));
+    game.hero.bag = {genItem(SLOT_RING, R_EPIC, 5, game.hero.cls), genItem(SLOT_RING, R_LEGEND, 5, game.hero.cls)};
+    game.hero.gold = 1000;
+    game.touchProp(game.props.front());
+    game.activate(W_SMITH_OPEN);
+    game.smithUpgrade(SLOT_COUNT);
+    game.smithUpgrade(SLOT_COUNT + 1);
+    assert(game.hero.gold == 1000 && !game.props.front().used);
+    assert(game.hero.bag[0].rarity == R_EPIC && game.hero.bag[1].rarity == R_LEGEND);
+
+    game.depth = 9;
+    for (int event = 0; event < static_cast<int>(std::size(MYSTERIES)); ++event) {
+        for (int choice = 0; choice < 3 && MYSTERIES[event].choices[choice]; ++choice) {
+            game.beginNode(NodeType::Mystery, static_cast<int>(Theme::Hell));
+            const int seededEvent = game.mysteryEvent;
+            assert(game.loadRun() && game.mysteryEvent == seededEvent);
+            game.mysteryEvent = event;
+            game.hero.gold = 100;
+            game.touchProp(game.props.front());
+            game.chooseMystery(choice);
+            const int fight = game.mysteryFight;
+            assert(game.state == State::MysteryResult && game.hero.hp > 0 && game.hero.gold >= 0);
+            assert(game.loadRun() && game.props.front().used && game.mysteryFight == fight);
+            if (fight >= 0) assert(game.mobs.size() == 1 && game.mobs.front().alive());
+        }
+    }
+}
+
+void checkDemonKing(Game& game) {
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+    game.saveRun();
+    const auto adventure = readKeyValues(SAVE_FILE);
+    const auto bestiary = game.profile.bestiary;
+    game.mode = MODE_DEMON_KING;
+    game.openKing();
+    assert(game.state == State::KingSetup);
+    game.kingActivate(W_KING_CONFIRM);
+    assert(game.kingActive && game.state == State::KingDungeon && game.king.dp == KING_START_DP);
+    assert(!game.kingRecruit(10) && game.king.roster.empty());
+    game.kingActivate(W_KING_SHOP);
+    game.kingActivate(W_KING_RECRUIT_ITEM + 2);
+    game.kingActivate(W_KING_RECRUIT_ITEM + 2);
+    assert(game.king.roster.empty());
+    game.kingActivate(W_KING_BUY);
+    game.kingActivate(W_KING_BUY);
+    assert(game.king.roster.size() == 1 && game.king.roster.front().id == 1 && game.king.dp == KING_START_DP - 25);
+    game.kingActivate(W_KING_BACK);
+    assert(game.loadKing() && game.king.roster.front().hp == ENEMIES[static_cast<int>(EnemyKind::Skeleton)].hp);
+    game.kingActivate(W_KING_ROOM + 1);
+    game.kingActivate(W_KING_SET_ROOM + static_cast<int>(KingRoom::Trap));
+    game.kingActivate(W_KING_TRAP);
+    assert(game.king.slots[1].upgraded);
+
+    for (int wins : {0, 2, 5}) {
+        game.newKing();
+        game.king.wins = wins;
+        game.king.command = false;
+        game.kingFast = true;
+        game.startInvasion();
+        const int expected = wins == 0 ? 1 : wins == 2 ? 2 : 3;
+        assert(game.king.party == expected && game.king.phase == KingPhase::Invasion);
+        assert(game.loadKing() && game.king.phase == KingPhase::Invasion);
+        game.advanceKing();
+        for (int frame = 0; frame < 30000 && game.king.phase == KingPhase::Invasion; ++frame)
+            game.update(.12f);
+        assert(game.state == State::KingResults && game.king.phase == KingPhase::Results);
+        const int dp = game.king.dp;
+        const auto result = game.king.earned;
+        game.finishInvasion(true);
+        assert(game.king.dp == dp && dp == KING_START_DP + result);
+        assert(game.loadKing() && game.king.phase == KingPhase::Results && game.king.dp == dp);
+        assert(game.profile.bestiary == bestiary);
+    }
+    game.newKing();
+    game.king.wins = 5;
+    game.king.dp = 700;
+    game.king.command = false;
+    assert(game.kingRecruit(10) == false);
+    assert(game.kingRecruit(7) && game.kingRecruit(7) && game.kingRecruit(7));
+    game.kingSelected = 1;
+    assert(game.kingRecruit(7) && game.kingRecruit(7) && game.kingRecruit(7));
+    game.startInvasion();
+    for (int frame = 0; frame < 30000 && game.king.phase == KingPhase::Invasion; ++frame)
+        game.update(.12f);
+    assert(game.state == State::KingResults && !game.king.lost && game.king.invader == 3 && game.king.wins == 6);
+    int totalKills = 0;
+    for (int kills : game.king.kills) totalKills += kills;
+    assert(totalKills == 3 && game.king.earned == totalKills * 30 + 55 + 3 * 15 + 2 * 18);
+    game.newKing();
+    game.king.dp = 1000;
+    assert(game.kingRecruit(0));
+    game.king.roster[0].xp = 48;
+    const int oldHp = game.kingDefenderMax(game.king.roster[0]);
+    assert(game.kingEvolve(0) && game.king.roster[0].id == 1 && game.king.roster[0].room == 0);
+    assert(game.kingDefenderMax(game.king.roster[0]) > oldHp);
+    game.king.xp = 100;
+    assert(game.king.level() == 6 && game.kingPendingPerk() == 0);
+    game.kingActivate(W_KING_PERKS);
+    game.kingActivate(W_KING_PERK + 2);
+    assert(game.kingPendingPerk() == 1 && game.king.perks[0] == 2);
+    assert(game.loadKing() && game.king.roster[0].evolved && game.king.perks[0] == 2);
+
+    for (const auto rule : {KingRule::Roguelike, KingRule::Roguelite, KingRule::Persistent}) {
+        game.kingNewRule = rule;
+        game.newKing();
+        game.king.dp = 11;
+        game.king.wins = 9;
+        game.king.phase = KingPhase::Invasion;
+        game.king.waveThreat = 3;
+        game.finishInvasion(false);
+        assert(game.loadKing() && game.king.lost && game.king.rule == rule);
+        if (rule == KingRule::Persistent) {
+            assert(game.king.dp >= 30 && game.kingThreat() == 2);
+            game.kingActivate(W_KING_NEXT);
+            assert(game.king.phase == KingPhase::Planning && !game.king.lost);
+        } else {
+            assert(game.king.dp == 11);
+            game.kingActivate(W_KING_NEW);
+            assert(game.state == State::KingSetup && game.kingReplacing);
+            game.kingActivate(W_KING_CANCEL);
+            assert(game.loadKing() && game.king.wins == 9);
+        }
+    }
+
+    game.kingNewRule = KingRule::Roguelite;
+    game.newKing();
+    assert(game.king.dp == KING_START_DP + game.profile.demonKingBest / 3 * 10);
+    game.kingNewRule = KingRule::Roguelike;
+    game.newKing();
+    game.king.slots[0].type = KingRoom::Curse;
+    game.king.slots[1].type = KingRoom::Treasure;
+    game.kingSelected = 2;
+    assert(game.kingRecruit(7));
+    game.king.roster[0].hp = 1;
+    game.startInvasion();
+    game.enterKingRoom();
+    assert(game.king.room == 1 && game.king.curseMask != 0);
+    game.enterKingRoom();
+    assert(game.king.room == 2);
+    game.enterKingRoom();
+    assert(game.state == State::Battle && game.foes()[0].hp >= game.foes()[0].maxHp * 3 / 10);
+    for (int i = 0; i < 100 && !game.kingWaiting(); ++i) game.update(.12f);
+    assert(game.kingWaiting());
+    game.hero.hp = 1;
+    game.hero.dodge = 0;
+    game.kingActivate(W_KING_ATTACK);
+    for (int i = 0; i < 160 && game.king.phase == KingPhase::Invasion; ++i) game.update(.12f);
+    assert(game.king.phase == KingPhase::Results && !game.king.lost && game.king.treasureBonus == 20);
+    assert(game.king.roster[0].xp > 0 && game.king.xp > 0);
+
+    game.newKing();
+    game.startInvasion();
+    while (game.state == State::KingTravel) game.enterKingRoom();
+    assert(game.king.command && game.foes()[0].demonKing);
+    game.onFoeDeath(0, 0.f);
+    game.finishKingBattle();
+    assert(game.state == State::KingResults && game.king.lost);
+
+    game.newKing();
+    auto oldCampaign = readKeyValues(KING_FILE);
+    oldCampaign.erase("progress");
+    oldCampaign.erase("defenderProgress");
+    oldCampaign.erase("partyProgress");
+    std::ostringstream legacy;
+    for (const auto& [key, value] : oldCampaign) legacy << key << ' ' << value << '\n';
+    assert(writeFile(KING_FILE, legacy.str()) && game.loadKing());
+    assert(game.king.command && game.king.rule == KingRule::Roguelike && game.king.level() == 1);
+    game.kingActivate(W_KING_BACK);
+    assert(readKeyValues(SAVE_FILE) == adventure && game.loadRun() && game.mode == 0);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -819,6 +1241,7 @@ int main() {
     checkMotionCycles(game);
     checkAltarBargains(game);
     checkAltarTrials(game);
+    checkRotatingAltarOffers(game);
     checkAltarRarity(game);
     checkCharacterPotion(game);
     checkCursedRoom(game);
@@ -826,6 +1249,8 @@ int main() {
     checkCurseLevels(game);
     checkBestiary(game);
     checkDailyChallenge(game);
+    checkDemonKing(game);
+    checkAreaUpdate(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {
