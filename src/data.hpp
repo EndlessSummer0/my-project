@@ -238,17 +238,62 @@ const ThemeDef THEMES[THEME_COUNT] = {
 };
 
 // ---------- Map ----------
-enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar };
-constexpr int NODE_TYPES = 7;
-const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar"};
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Passage };
+constexpr int NODE_TYPES = 8;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Hidden Passage"};
 const char* const NODE_DESCS[NODE_TYPES] = {
     "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
     "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
     "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
-    "Make one bargain or walk away."};
+    "Make one bargain or walk away.", "Bypass this battle without combat rewards."};
 
-enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE, ALTAR_BARGAINS };
-enum class AltarTrial { None, Dragons, Might };
+enum AltarBargain {
+    BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE,
+    QUEENS_COURT, EMPTY_SATCHEL, BORROWED_POWER, COLLECTOR, CRYPT_DEBT, LAST_STAND,
+    BLIND_ORACLE, SHATTERED_HOURGLASS, MIRROR_DUEL, UNBROKEN_SEAL, PRICE_OF_PASSAGE, RELIC_BROKER, ALTAR_BARGAINS
+};
+enum class AltarTrial { None, Dragons, Might, Court, Satchel, Borrowed, Debt, LastStand, Hourglass, Mirror, Seal };
+enum class BargainRarity { Normal, Rare, Epic, Legendary };
+enum class AltarChoice { None, CollectorItem, CollectorSlot, Blessing, Prize };
+enum class BossBlessing { None, Ward, Might, Renewal };
+constexpr int ALTAR_OFFERS = 3;
+struct BargainDef { const char* name; BargainRarity rarity; bool immediate; };
+constexpr BargainDef ALTAR_DEFS[ALTAR_BARGAINS] = {
+    {"Blood Oath", BargainRarity::Rare, false},
+    {"Crimson Trade", BargainRarity::Normal, true},
+    {"Ashen Tithe", BargainRarity::Normal, true},
+    {"Dragon Covenant", BargainRarity::Legendary, false},
+    {"Trial of Might", BargainRarity::Epic, false},
+    {"Silver Votive", BargainRarity::Rare, true},
+    {"The Queen's Court", BargainRarity::Legendary, false},
+    {"Empty Satchel", BargainRarity::Rare, false},
+    {"Borrowed Power", BargainRarity::Normal, false},
+    {"The Collector", BargainRarity::Rare, true},
+    {"Debt to the Crypt", BargainRarity::Normal, true},
+    {"The Last Stand", BargainRarity::Epic, false},
+    {"The Blind Oracle", BargainRarity::Rare, true},
+    {"Shattered Hourglass", BargainRarity::Epic, false},
+    {"Mirror Duel", BargainRarity::Legendary, false},
+    {"The Unbroken Seal", BargainRarity::Rare, false},
+    {"The Price of Passage", BargainRarity::Rare, true},
+    {"The Relic Broker", BargainRarity::Epic, true},
+};
+constexpr const char* ALTAR_RARITY_NAMES[] = {"Normal", "Rare", "Epic", "Legendary"};
+constexpr AltarTrial bargainTrial(int bargain) {
+    switch (bargain) {
+        case DRAGON_COVENANT: return AltarTrial::Dragons;
+        case TRIAL_OF_MIGHT: return AltarTrial::Might;
+        case QUEENS_COURT: return AltarTrial::Court;
+        case EMPTY_SATCHEL: return AltarTrial::Satchel;
+        case BORROWED_POWER: return AltarTrial::Borrowed;
+        case CRYPT_DEBT: return AltarTrial::Debt;
+        case LAST_STAND: return AltarTrial::LastStand;
+        case SHATTERED_HOURGLASS: return AltarTrial::Hourglass;
+        case MIRROR_DUEL: return AltarTrial::Mirror;
+        case UNBROKEN_SEAL: return AltarTrial::Seal;
+        default: return AltarTrial::None;
+    }
+}
 constexpr int ALTAR_TRIAL_BOOST = 25;
 constexpr int ALTAR_TRIAL_POINTS = 6;
 constexpr int BLOOD_OATH_HP_PERCENT = 15;
@@ -393,7 +438,7 @@ constexpr int BAG_SIZE = 8;
 
 // ---------- Achievements and relics ----------
 enum Ach { ACH_FIRST, ACH_DRAGON, ACH_QUEEN, ACH_HARD, ACH_ELITE, ACH_RICH, ACH_LEGEND, ACH_MIMIC,
-           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COUNT };
+           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COURT, ACH_COUNT };
 
 struct AchDef {
     const char* name;
@@ -413,6 +458,7 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Untouchable", "Beat a group of 3 without losing HP"},
     {"Master of Arms", "Win with 3 different classes"},
     {"Bloodbath", "Beat the game on Hard with the Berserker"},
+    {"Courtbreaker", "Win the Queen's Court altar challenge"},
 };
 
 struct RelicDef {
@@ -421,7 +467,7 @@ struct RelicDef {
     int ach;            // achievement that unlocks it (-1 = always)
 };
 
-constexpr int RELIC_COUNT = 9;
+constexpr int RELIC_COUNT = 10;
 const RelicDef RELICS[RELIC_COUNT] = {
     {"No relic", "Start without a relic", -1},
     {"Healer's Satchel", "+1 Potion and +1 Ether", ACH_FIRST},
@@ -432,4 +478,5 @@ const RelicDef RELICS[RELIC_COUNT] = {
     {"Hunter's Charm", "+6% crit chance", ACH_ELITE},
     {"War Paint", "+4 Attack, +10 max HP", ACH_BLOOD},
     {"Mimic Tooth", "+2 Bombs", ACH_MIMIC},
+    {"Court Sigil", "+4 Magic Res and +4% crit chance", ACH_COURT},
 };

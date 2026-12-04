@@ -29,7 +29,10 @@ struct Hero {
     int kills = 0;
     bool bloodOath = false;
     AltarTrial altarTrial = AltarTrial::None;
-    int trialMob = -1;
+    int trialMob = -1, trialWinsLeft = 0;
+    int altarPrizeDepth = -1, oracleUntil = -1;
+    bool passage = false;
+    BossBlessing bossBlessing = BossBlessing::None;
     Item altarReward;
 };
 
@@ -52,6 +55,7 @@ struct Enemy {
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
     bool hitHeavy = false;
     bool graveMarked = false;
+    bool mirror = false, lastStand = false;
     Intent animatedIntent = Intent::Attack;
     float actionMotion = 0.f, actionDuration = 1.f;
     float shownHp = 0.f, ghostHp = 0.f;
@@ -155,7 +159,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar };
+                   Treasure, GameOver, Victory, Altar, AltarChoice };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -190,7 +194,8 @@ enum WidgetId {
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
     W_REST = 900, W_TRAIN, W_REST_LEAVE,
-    W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_BARGAINS,
+    W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_OFFERS,
+    W_ALCHOICE = 930, W_ALCHOICE_BACK = 940,
     W_OPEN = 1000, W_TREASURE_LEAVE,
     W_ACT = 1100, W_FOE = 1110, W_ITEM = 1120, W_ITEM_BACK = 1123,
     W_END = 1200,
@@ -254,6 +259,11 @@ struct Game {
     BattleResult result = BattleResult::None;
     bool itemMenu = false;
     int battleXp = 0, battleGold = 0;
+    BossBlessing battleBlessing = BossBlessing::None;
+    std::array<int, ALTAR_OFFERS> altarOffers = {-1, -1, -1};
+    AltarChoice altarChoice = AltarChoice::None;
+    int collectorIndex = -1;
+    std::array<Item, SLOT_COUNT> altarPrizes;
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
     Pose heroPose = Pose::Idle;
@@ -371,6 +381,7 @@ struct Game {
     Enemy makeEnemy(EnemyKind k, bool follower, int elite);
     void spawnMobs();
     void openMap();
+    std::vector<MapNode> planOptionsAt(int next) const;
     void genOptions();
     void chooseNode(int i);
     Theme themeForDepth(int d) const;
@@ -391,6 +402,16 @@ struct Game {
     int altarTradeGold() const { return 30 + depth * 5; }
     int altarVotiveGold() const { return 60 + depth * 8; }
     const char* altarBargainBlock(int choice) const;
+    void rollAltarOffers();
+    int altarOracleGold() const { return 15 + 2 * depth; }
+    int altarDebtGold() const { return 50 + 5 * depth; }
+    void finishAltarBargain();
+    void openAltarPrize();
+    void chooseAltarOption(int choice);
+    void applyRelicStats(int id, int dir);
+    void prepareTrialMob(int mobIdx);
+    bool currentTrial(AltarTrial trial) const { return hero.altarTrial == trial && hero.trialMob == battleMob && battleMob >= 0; }
+    bool battleItemsLocked() const { return currentTrial(AltarTrial::Satchel); }
     bool canTakeAltarBargain(int choice) const { return altarBargainBlock(choice) == nullptr; }
     void empowerTrialMob(Mob& mob);
     void settleAltarTrial();
@@ -415,7 +436,8 @@ struct Game {
 
     // ----- battle (battle.hpp) -----
     static constexpr int FIRST_SKILL_TURN = 3;
-    bool skillsLocked() const { return turnCount < FIRST_SKILL_TURN - 1; }
+    int firstSkillTurn() const { return FIRST_SKILL_TURN + (currentTrial(AltarTrial::Hourglass) ? 1 : 0); }
+    bool skillsLocked() const { return turnCount < firstSkillTurn() - 1; }
     void startBattle(int mobIdx);
     bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }
     sf::Vector2f foeBase(int i) const;
@@ -531,6 +553,8 @@ struct Game {
     void drawShop();
     void drawRest();
     void drawAltarMenu();
+    void drawAltarChoice();
+    void mirrorAct(int fi);
     void drawTreasure();
     void drawPause();
     void drawEnd();

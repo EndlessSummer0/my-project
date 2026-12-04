@@ -308,7 +308,7 @@ void checkAltarBargains(Game& game) {
     assert(game.state == State::Exploring && !game.props.front().used);
     assert(game.hero.maxHp == maxHp && game.hero.gold == originalGold);
     game.touchProp(game.props.front());
-    game.activate(W_ALTAR + BLOOD_OATH);
+    game.acceptAltarBargain(BLOOD_OATH);
     assert(game.hero.bloodOath && game.props.front().used);
     assert(game.hero.maxHp == maxHp - maxHp * BLOOD_OATH_HP_PERCENT / 100);
     assert(game.loadRun() && game.hero.bloodOath && game.props.front().used);
@@ -441,6 +441,178 @@ void checkAltarTrials(Game& game) {
     assert(game.hero.gold == 0 && game.hero.bag.back().slot == SLOT_RING && game.hero.bag.back().rarity == R_EPIC);
 }
 
+void checkRotatingAltarOffers(Game& game) {
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+    game.depth = DRAGON_DEPTH - 1;
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+    const auto dragonOffers = game.altarOffers;
+    assert(ALTAR_DEFS[dragonOffers[0]].immediate && dragonOffers[1] == DRAGON_COVENANT);
+    assert(dragonOffers[2] != dragonOffers[0] && dragonOffers[2] != dragonOffers[1]);
+    assert(game.loadRun() && game.altarOffers == dragonOffers);
+    game.depth = QUEEN_DEPTH - 1;
+    game.beginNode(NodeType::Altar, static_cast<int>(Theme::Throne));
+    assert(game.altarOffers[1] == QUEENS_COURT);
+    assert(ALTAR_DEFS[QUEENS_COURT].rarity == BargainRarity::Legendary);
+
+    auto prepare = [&](int bargain) {
+        game.newRun(ClassType::Swordsman);
+        game.depth = 3;
+        game.beginNode(NodeType::Altar, static_cast<int>(Theme::Crypt));
+        game.touchProp(game.props.front());
+        return bargain;
+    };
+    auto fight = [&](int mob) {
+        game.startBattle(mob);
+        game.battleIntro = 0.f;
+    };
+    auto win = [&] {
+        for (int i = 0; i < game.foeCount(); ++i) game.onFoeDeath(i, 0.f);
+        game.winBattle();
+    };
+    auto room = [&] {
+        ++game.depth;
+        game.beginNode(NodeType::Fight, static_cast<int>(Theme::Crypt));
+    };
+
+    game.acceptAltarBargain(prepare(EMPTY_SATCHEL));
+    room();
+    for (int mob = 0; mob < 2; ++mob) {
+        fight(mob);
+        assert(game.battleItemsLocked());
+        game.battleAction(5);
+        assert(!game.itemMenu);
+        win();
+        if (mob == 0) {
+            game.saveRun();
+            assert(game.loadRun() && game.hero.trialWinsLeft == 1);
+        }
+    }
+    assert(game.hero.altarTrial == AltarTrial::None && game.hero.bag.back().slot == SLOT_ARMOR);
+
+    game.acceptAltarBargain(prepare(BORROWED_POWER));
+    room();
+    fight(0);
+    assert(game.hero.mp == game.hero.maxMp / 2);
+    const int borrowedPoints = game.hero.statPoints;
+    win();
+    assert(game.hero.statPoints == borrowedPoints + 3);
+
+    game.acceptAltarBargain(prepare(SHATTERED_HOURGLASS));
+    room();
+    const int hourglassPoints = game.hero.statPoints;
+    for (int mob = 0; mob < 2; ++mob) {
+        fight(mob);
+        game.turnCount = 2;
+        assert(game.skillsLocked());
+        game.turnCount = 3;
+        assert(!game.skillsLocked());
+        win();
+    }
+    assert(game.hero.statPoints == hourglassPoints + 4);
+
+    const int collector = prepare(COLLECTOR);
+    game.hero.bag.push_back(genItem(SLOT_ARMOR, R_EPIC, game.depth, game.hero.cls));
+    game.acceptAltarBargain(collector);
+    assert(game.altarChoice == AltarChoice::CollectorItem && !game.props.front().used);
+    game.chooseAltarOption(0);
+    assert(game.altarChoice == AltarChoice::CollectorSlot && game.hero.bag.size() == 1);
+    game.chooseAltarOption(SLOT_RING);
+    assert(game.props.front().used && game.hero.bag.size() == 1 && game.hero.bag[0].slot == SLOT_RING);
+
+    const int debt = prepare(CRYPT_DEBT);
+    const int coins = game.hero.gold;
+    game.acceptAltarBargain(debt);
+    assert(game.hero.gold == coins + game.altarDebtGold());
+    room();
+    for (int i = 0; i < 2; ++i) {
+        fight(i);
+        game.battleGold = 20;
+        win();
+        assert(game.battleGold == 0);
+    }
+    assert(game.hero.altarTrial == AltarTrial::None);
+
+    game.acceptAltarBargain(prepare(LAST_STAND));
+    room();
+    fight(0);
+    auto& empowered = game.foes().front();
+    const int normalDamage = game.enemyRawDamage(empowered, 1.f, false);
+    empowered.hp = empowered.maxHp / 2 - 1;
+    assert(game.enemyRawDamage(empowered, 1.f, false) > normalDamage);
+    win();
+    game.saveRun();
+    assert(game.loadRun() && game.hero.altarPrizeDepth == game.depth);
+    game.openAltarPrize();
+    assert(game.altarChoice == AltarChoice::Prize);
+    game.chooseAltarOption(SLOT_WEAPON);
+    assert(game.hero.bag.back().rarity == R_EPIC && game.hero.altarPrizeDepth == -1);
+
+    const int oracle = prepare(BLIND_ORACLE);
+    game.hero.gold = 100;
+    const auto forecast = game.planOptionsAt(game.depth + 2);
+    game.acceptAltarBargain(oracle);
+    assert(game.loadRun() && game.hero.oracleUntil == game.depth + 2);
+    const auto afterReload = game.planOptionsAt(game.depth + 2);
+    assert(forecast.size() == afterReload.size());
+    for (std::size_t i = 0; i < forecast.size(); ++i) assert(forecast[i].type == afterReload[i].type);
+
+    game.acceptAltarBargain(prepare(PRICE_OF_PASSAGE));
+    const int kills = game.hero.kills, xp = game.hero.xp, gold = game.hero.gold;
+    game.options = {{NodeType::Fight, static_cast<int>(Theme::Crypt)}};
+    game.chooseNode(0);
+    assert(game.nodeType == NodeType::Passage && game.roomClear() && !game.hero.passage);
+    assert(game.hero.kills == kills && game.hero.xp == xp && game.hero.gold == gold);
+
+    game.acceptAltarBargain(prepare(MIRROR_DUEL));
+    room();
+    fight(0);
+    assert(game.foeCount() == 1 && game.foes()[0].mirror);
+    game.foes()[0].turn = 2;
+    game.foes()[0].cd[0] = 0;
+    game.chooseIntent(0);
+    assert(game.foes()[0].intent == Intent::Heavy);
+    sf::Color intentColor;
+    assert(game.intentText(game.foes()[0], intentColor, false) == T(game.info().skills[0].name));
+    game.saveRun();
+    assert(game.loadRun() && game.mobs[0].squad.front().mirror);
+    fight(0);
+    win();
+    assert(game.hero.bag.back().rarity == R_EPIC);
+
+    game.acceptAltarBargain(prepare(UNBROKEN_SEAL));
+    room();
+    fight(0);
+    game.hero.hp = game.hero.maxHp / 2 - 1;
+    win();
+    assert(game.hero.bag.empty() && game.hero.altarTrial == AltarTrial::None);
+
+    game.relic = 3;
+    const int broker = prepare(RELIC_BROKER);
+    const int beforeDef = game.hero.def;
+    game.acceptAltarBargain(broker);
+    assert(game.altarChoice == AltarChoice::Blessing);
+    game.chooseAltarOption(0);
+    assert(game.relic == 0 && game.hero.def == beforeDef - 3 && game.hero.bossBlessing == BossBlessing::Ward);
+    game.depth = DRAGON_DEPTH;
+    game.beginNode(NodeType::Boss, static_cast<int>(Theme::Lair));
+    fight(0);
+    assert(game.hero.barrier == game.hero.maxHp * 3 / 10);
+    win();
+    assert(game.hero.bossBlessing == BossBlessing::None);
+
+    game.profile.ach &= ~(1u << ACH_COURT);
+    game.acceptAltarBargain(prepare(QUEENS_COURT));
+    game.depth = QUEEN_DEPTH;
+    game.beginNode(NodeType::Boss, static_cast<int>(Theme::Throne));
+    fight(0);
+    assert(game.foeCount() == 3 && game.foes()[0].kind == EnemyKind::Queen &&
+           game.foes()[1].kind == EnemyKind::Shaman && game.foes()[2].kind == EnemyKind::Golem);
+    win();
+    assert(game.profile.ach & (1u << ACH_COURT));
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -462,6 +634,7 @@ int main() {
     checkMotionCycles(game);
     checkAltarBargains(game);
     checkAltarTrials(game);
+    checkRotatingAltarOffers(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

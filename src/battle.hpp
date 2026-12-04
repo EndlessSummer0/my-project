@@ -55,6 +55,7 @@ bool Game::altForm(const Enemy& e) const {
 }
 
 std::string Game::foeName(const Enemy& e) const {
+    if (e.mirror) return F("{0} Reflection", T(info().name));
     const char* n = T(statsOf(e).name);
     return e.elite >= 0 ? F("Elite {0}", n) : std::string(n);
 }
@@ -85,11 +86,15 @@ void Game::cycleTarget(int d) {
 // ---------- Battle start ----------
 void Game::startBattle(int mobIdx) {
     battleMob = mobIdx;
-    if (hero.altarTrial == AltarTrial::Might && hero.trialMob < 0) {
+    const bool isBoss = std::any_of(foes().begin(), foes().end(), [this](const Enemy& foe) { return statsOf(foe).boss; });
+    const auto trial = hero.altarTrial;
+    if (trial != AltarTrial::None && trial != AltarTrial::Dragons && trial != AltarTrial::Court &&
+        hero.trialMob < 0 && (trial != AltarTrial::Mirror || !isBoss)) {
         hero.trialMob = mobIdx;
-        empowerTrialMob(mobs[mobIdx]);
-        addLog(F("Trial of Might: +{0}% enemy combat stats.", ALTAR_TRIAL_BOOST));
+        prepareTrialMob(mobIdx);
+        if (trial == AltarTrial::Might) addLog(F("Trial of Might: +{0}% enemy combat stats.", ALTAR_TRIAL_BOOST));
     }
+    battleBlessing = isBoss ? hero.bossBlessing : BossBlessing::None;
     state = State::Battle;
     hasTarget = false;
     clearEffects();
@@ -116,6 +121,13 @@ void Game::startBattle(int mobIdx) {
     hero.defending = false;
     hero.mp = hero.maxMp;                  // stamina / mana is refilled before every fight
     hero.smokeTurns = hero.barrier = hero.barrierTurns = 0;
+    if (currentTrial(AltarTrial::Borrowed)) hero.mp /= 2;
+    if (battleBlessing == BossBlessing::Ward) {
+        hero.barrier = hero.maxHp * 30 / 100;
+        hero.barrierTurns = 3;
+    } else if (battleBlessing == BossBlessing::Renewal) {
+        hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * 4 / 10);
+    }
     hero.undyingUsed = hero.layUsed = hero.nextCrit = false;
     hero.firstHit = true;
     bool boss = false;
@@ -157,14 +169,14 @@ void Game::startBattle(int mobIdx) {
 
 // ---------- Numbers ----------
 int Game::heroAttackPower() const {
-    float a = static_cast<float>(hero.atk);
+    float a = static_cast<float>(hero.atk) * (battleBlessing == BossBlessing::Might ? 1.2f : 1.f);
     if (heroRaging()) a *= hasPerk(2, 1) ? 1.7f : 1.5f;
     if (hero.weakTurns > 0) a *= 0.7f;
     return static_cast<int>(a);
 }
 
 int Game::heroSpellPower() const {
-    float a = static_cast<float>(hero.mag);
+    float a = static_cast<float>(hero.mag) * (battleBlessing == BossBlessing::Might ? 1.2f : 1.f);
     if (hero.weakTurns > 0) a *= 0.7f;
     return static_cast<int>(a);
 }
@@ -750,6 +762,7 @@ void Game::battleAction(int choice) {
     float extraDelay = 0.f;
 
     if (itemMenu) {
+        if (battleItemsLocked()) { itemMenu = false; return; }
         if (choice >= 1 && choice <= CONS_COUNT) {
             const int c = choice - 1;
             if (hero.cons[c] <= 0) { audio.play(Sfx::Error); return; }
@@ -773,7 +786,7 @@ void Game::battleAction(int choice) {
             case 2:
             case 3: {
                 if (skillsLocked()) {
-                    addLog(F("Class skills unlock on turn {0}.", FIRST_SKILL_TURN));
+                    addLog(F("Class skills unlock on turn {0}.", firstSkillTurn()));
                     audio.play(Sfx::Error);
                     return;
                 }
@@ -814,6 +827,11 @@ void Game::battleAction(int choice) {
                 break;
             }
             case 5: {
+                if (battleItemsLocked()) {
+                    addLog(T("Empty Satchel forbids items in this fight."));
+                    audio.play(Sfx::Error);
+                    return;
+                }
                 int total = 0;
                 for (int c : hero.cons) total += c;
                 if (total <= 0) { addLog(T("You have no items left!")); audio.play(Sfx::Error); return; }
@@ -979,7 +997,8 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
 
 // Damage an enemy attack would do before random spread, dodge and blocking.
 int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
-    const double a = static_cast<double>(e.atk) * mult * (e.weakTurns > 0 ? 0.7 : 1.0);
+    const double surge = e.lastStand && 2LL * e.hp < e.maxHp ? 1.35 : 1.0;
+    const double a = static_cast<double>(e.atk) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
     const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
@@ -1015,6 +1034,15 @@ const char* Game::heavyName(const Enemy& e) const {
 // Picks what the enemy does next turn. The choice is shown to the player so they can react.
 void Game::chooseIntent(int fi) {
     Enemy& e = foes()[fi];
+    if (e.mirror) {
+        e.intent = Intent::Attack;
+        if (e.turn >= 2) {
+            if (e.turn % 2 == 0 && !e.cd[0]) e.intent = Intent::Heavy;
+            else if (!e.cd[1]) e.intent = Intent::Shield;
+            else if (!e.cd[0]) e.intent = Intent::Heavy;
+        }
+        return;
+    }
     const bool easy = difficulty == 0;
     const bool advanced = difficulty >= 2;
     const bool physicalHero = hero.cls != ClassType::Mage && hero.cls != ClassType::Necromancer;
@@ -1145,6 +1173,10 @@ void Game::chooseIntent(int fi) {
 
 // Text describing an enemy's next move: short (under the monster) or long (on its panel).
 std::string Game::intentText(const Enemy& e, sf::Color& col, bool shortForm) const {
+    if (e.mirror) {
+        col = e.intent == Intent::Heavy ? sf::Color(242, 152, 172) : sf::Color(212, 160, 240);
+        return T(e.intent == Intent::Attack ? info().basicName : info().skills[e.intent == Intent::Heavy ? 0 : 1].name);
+    }
     const bool mag = statsOf(e).magicBasic;
     col = sf::Color(255, 200, 160);
     if (e.stunned || e.frozen) {
@@ -1238,6 +1270,69 @@ void Game::healEnemy(int fi, int amount, float delay) {
         floatText(foeBase(fi) + sf::Vector2f(0.f, -32.f * foeScale(fi)), "+" + std::to_string(e.hp - before), sf::Color(110, 255, 120), 20, delay);
 }
 
+void Game::mirrorAct(int fi) {
+    Enemy& e = foes()[fi];
+    const ClassType cls = hero.cls;
+    const bool caster = cls == ClassType::Mage || cls == ClassType::Necromancer;
+    const bool primary = e.intent == Intent::Heavy;
+    const bool secondary = e.intent == Intent::Shield;
+    const auto at = HERO_STAGE_POS + sf::Vector2f(10.f, -10.f);
+    addLog(F("The reflection uses {0}!", T(!primary && !secondary ? info().basicName : info().skills[primary ? 0 : 1].name)));
+
+    if (secondary) {
+        e.cd[1] = info().skills[1].cooldown;
+        switch (cls) {
+            case ClassType::Swordsman:
+                healEnemy(fi, e.maxHp / 5);
+                e.weakTurns = e.poisonTurns = e.burnTurns = 0;
+                fx(FxKind::Beam, foeBase(fi), info().color, 0.5f);
+                return;
+            case ClassType::Archer:
+            case ClassType::Mage:
+                if (damageHero(enemyDamage(e, 1.f, caster), true, fi, caster)) {
+                    if (caster) hero.weakTurns = std::max(hero.weakTurns, 2);
+                    else { hero.poisonTurns = 3; hero.poisonDmg = 4; }
+                }
+                fx(caster ? FxKind::Shards : FxKind::Claw, at, info().color, 0.4f);
+                return;
+            case ClassType::Berserker:
+            case ClassType::Lancer:
+                hero.weakTurns = std::max(hero.weakTurns, 2);
+                if (cls == ClassType::Lancer) damageHero(enemyDamage(e, 0.9f, false), true, fi, false);
+                fx(FxKind::Ring, at, info().color, 0.45f);
+                return;
+            case ClassType::Rogue:
+            case ClassType::Samurai:
+                e.phase2 = true;
+                break;
+            default:
+                break;
+        }
+        e.shieldTurns = std::max(e.shieldTurns, 2);
+        fx(FxKind::Bubble, foeBase(fi), info().color, 0.55f);
+        return;
+    }
+
+    const bool magic = caster || (primary && (cls == ClassType::Paladin || cls == ClassType::Spellblade));
+    float power = primary ? 1.6f : 1.f;
+    if (primary) {
+        e.cd[0] = info().skills[0].cooldown;
+        if (e.phase2) { power += 0.4f; e.phase2 = false; }
+        if (cls == ClassType::Berserker) { e.hp = std::max(1, e.hp - e.maxHp / 10); power += 0.35f; }
+        if (cls == ClassType::Rogue && (hero.poisonTurns > 0 || hero.weakTurns > 0)) power += 0.35f;
+        if (cls == ClassType::Spellblade && e.shieldTurns > 0) power += 0.25f;
+    }
+    if (!magic) e.lunge = 0.35f;
+    fx(magic ? FxKind::Beam : FxKind::Slash, at, info().color, 0.35f);
+    const int before = hero.hp;
+    if (damageHero(enemyDamage(e, power, magic), true, fi, magic) && primary) {
+        if (cls == ClassType::Paladin || cls == ClassType::Necromancer) healEnemy(fi, (before - hero.hp) / 3);
+        if (cls == ClassType::Mage) { hero.burnTurns = 2; hero.burnDmg = 6; }
+        if (cls == ClassType::Lancer || cls == ClassType::Runesmith) hero.sunderTurns = 2;
+        if (cls == ClassType::MartialArtist) hero.weakTurns = std::max(hero.weakTurns, 2);
+    }
+}
+
 void Game::enemyAct(int fi, bool projectileImpact) {
     Enemy& e = foes()[fi];
     const std::string name = foeName(e);
@@ -1245,6 +1340,10 @@ void Game::enemyAct(int fi, bool projectileImpact) {
     if (!projectileImpact) {
         e.animatedIntent = e.intent;
         e.actionMotion = e.actionDuration = 0.45f * spd();
+    }
+    if (e.mirror) {
+        mirrorAct(fi);
+        return;
     }
     const sf::Vector2f overEnemy = base + sf::Vector2f(0.f, -32.f * foeScale(fi));
     const sf::Vector2f overHero = HERO_STAGE_POS + sf::Vector2f(0, -90);
@@ -1431,7 +1530,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
 // effects resolve when the projectile reaches the hero.
 float Game::launchEnemyProjectile(int fi) {
     Enemy& e = foes()[fi];
-    if (!e.alive || e.stunned || e.frozen) return 0.f;
+    if (!e.alive || e.stunned || e.frozen || e.mirror) return 0.f;
     ProjKind projectile;
     float travel;
     switch (e.intent) {
@@ -1605,21 +1704,49 @@ void Game::onFoeDeath(int fi, float delay) {
 }
 
 void Game::settleAltarTrial() {
-    if (hero.altarTrial == AltarTrial::Dragons && foeCount() == 3 &&
-        std::all_of(foes().begin(), foes().end(), [](const Enemy& e) { return e.kind == EnemyKind::Dragon && !e.alive; })) {
-        hero.altarTrial = AltarTrial::None;
-        addLog(T("Dragon Covenant fulfilled. Legendary equipment earned."));
-        hero.altarReward = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
+    if (!allFoesDead() || hero.altarTrial == AltarTrial::None) return;
+    const auto trial = hero.altarTrial;
+    auto reward = [&](int slot, int rarity) {
+        hero.altarReward = genItem(slot, rarity, depth, hero.cls);
         claimAltarReward();
-        if (hero.altarReward.valid()) addLog(T("Legendary reward held safely. Free a bag slot to claim it."));
-    } else if (hero.altarTrial == AltarTrial::Might && hero.trialMob == battleMob &&
-               mobs[battleMob].altarEmpowered && allFoesDead()) {
-        hero.altarTrial = AltarTrial::None;
+        if (hero.altarReward.valid()) addLog(T("Reward held safely. Free a bag slot to claim it."));
+    };
+    if (trial == AltarTrial::Dragons) {
+        if (foeCount() != 3 || !std::all_of(foes().begin(), foes().end(),
+                                         [](const Enemy& e) { return e.kind == EnemyKind::Dragon; })) return;
+        addLog(T("Dragon Covenant fulfilled. Legendary equipment earned."));
+        reward(randInt(0, SLOT_COUNT - 1), R_LEGEND);
+    } else if (trial == AltarTrial::Court) {
+        if (!std::any_of(foes().begin(), foes().end(), [](const Enemy& e) { return e.kind == EnemyKind::Queen; })) return;
+        unlock(ACH_COURT);
+        addLog(T("Court Sigil unlocked for future runs."));
+    } else {
+        if (hero.trialMob != battleMob) return;
+        if (trial == AltarTrial::Debt) battleGold = 0;
         hero.trialMob = -1;
-        hero.statPoints += ALTAR_TRIAL_POINTS;
-        addLog(F("Trial of Might completed. Gained {0} attribute points.", ALTAR_TRIAL_POINTS));
-        toast(T("Trial completed"), F("+{0} attribute points", ALTAR_TRIAL_POINTS), sf::Color(204, 152, 237));
+        if (hero.trialWinsLeft > 1) {
+            --hero.trialWinsLeft;
+            addLog(F("{0} trial victory left.", hero.trialWinsLeft));
+            return;
+        }
+        switch (trial) {
+            case AltarTrial::Might: hero.statPoints += ALTAR_TRIAL_POINTS; break;
+            case AltarTrial::Borrowed: hero.statPoints += 3; break;
+            case AltarTrial::Hourglass: hero.statPoints += 4; break;
+            case AltarTrial::Satchel: reward(SLOT_ARMOR, R_EPIC); break;
+            case AltarTrial::LastStand: hero.altarPrizeDepth = depth; break;
+            case AltarTrial::Mirror: reward(randInt(SLOT_WEAPON, SLOT_ARMOR), R_EPIC); break;
+            case AltarTrial::Seal:
+                if (hero.hp * 2LL >= hero.maxHp) reward(SLOT_RING, R_EPIC);
+                else addLog(T("The Unbroken Seal failed. You finished below half HP."));
+                break;
+            default: break;
+        }
+        addLog(T("The altar trial has ended."));
     }
+    hero.altarTrial = AltarTrial::None;
+    hero.trialMob = -1;
+    hero.trialWinsLeft = 0;
 }
 
 void Game::winBattle() {
@@ -1635,6 +1762,7 @@ void Game::winBattle() {
     unlock(ACH_FIRST);
     if (count >= 3 && !battleHurt) unlock(ACH_UNTOUCH);
     if (boss) {
+        hero.bossBlessing = BossBlessing::None;
         settleBloodOath();
         addShake(20.f);
         flashWhite = 0.7f;
@@ -1696,6 +1824,7 @@ void Game::rollLoot(const Enemy& e) {
 }
 
 void Game::finishBattle() {
+    battleBlessing = BossBlessing::None;
     Mob& mob = mobs[battleMob];
     hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
     hero.defending = false;

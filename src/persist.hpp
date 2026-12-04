@@ -214,7 +214,14 @@ void Game::saveRun() {
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << "\n";
-    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << "\n";
+    out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialWinsLeft << "\n";
+    out << "altarState " << h.altarPrizeDepth << " " << h.oracleUntil << " " << h.passage << " "
+        << static_cast<int>(h.bossBlessing) << "\n";
+    if (nodeType == NodeType::Altar) {
+        out << "altarOffers";
+        for (int id : altarOffers) out << " " << id;
+        out << "\n";
+    }
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
     out << "path";
     for (int p : path) out << " " << p;
@@ -295,8 +302,16 @@ bool Game::loadRun() {
     h.kills = std::max(0, hv[8]);
     h.bloodOath = getInt(kv, "bloodOath", 0) != 0;
     const auto trial = getInts(kv, "altarTrial");
-    if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Might)));
-    if (trial.size() > 1 && h.altarTrial == AltarTrial::Might) h.trialMob = std::clamp(trial[1], -1, 63);
+    if (!trial.empty()) h.altarTrial = static_cast<AltarTrial>(std::clamp(trial[0], 0, static_cast<int>(AltarTrial::Seal)));
+    if (trial.size() > 1 && h.altarTrial != AltarTrial::None) h.trialMob = std::clamp(trial[1], -1, 63);
+    if (h.altarTrial != AltarTrial::None) h.trialWinsLeft = trial.size() > 2 ? std::clamp(trial[2], 1, 2) : 1;
+    const auto altarState = getInts(kv, "altarState");
+    if (altarState.size() == 4) {
+        h.altarPrizeDepth = std::clamp(altarState[0], -1, depth);
+        h.oracleUntil = std::clamp(altarState[1], -1, depth + 2);
+        h.passage = altarState[2] != 0;
+        h.bossBlessing = static_cast<BossBlessing>(std::clamp(altarState[3], 0, static_cast<int>(BossBlessing::Renewal)));
+    }
     const auto reward = getInts(kv, "altarReward");
     std::size_t rewardPos = 0;
     h.altarReward = itemFromInts(reward, rewardPos);
@@ -335,6 +350,13 @@ bool Game::loadRun() {
     turnCount = 0;
     addLog(T("Welcome back."));
     loadRoom(std::clamp(getInt(kv, "roomEntryKills", hero.kills), 0, hero.kills));
+    if (nodeType == NodeType::Altar) {
+        const auto offers = getInts(kv, "altarOffers");
+        if (offers.size() == ALTAR_OFFERS &&
+            std::all_of(offers.begin(), offers.end(), [](int id) { return id >= 0 && id < ALTAR_BARGAINS; }) &&
+            offers[0] != offers[1] && offers[0] != offers[2] && offers[1] != offers[2])
+            std::copy(offers.begin(), offers.end(), altarOffers.begin());
+    }
     restoreRoom(getInts(kv, "room"));
     return true;
 }
@@ -375,7 +397,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
         if (i + n > r.size()) return;
         if (k < static_cast<int>(mobs.size())) {
             Mob& m = mobs[k];
-            if (hero.altarTrial == AltarTrial::Might && hero.trialMob == k) empowerTrialMob(m);
+            if (hero.altarTrial != AltarTrial::None && hero.trialMob == k) prepareTrialMob(k);
             if (!blocked(static_cast<float>(x), static_cast<float>(y))) m.pos = sf::Vector2f(static_cast<float>(x), static_cast<float>(y));
             for (int e = 0; e < n && e < static_cast<int>(m.squad.size()); ++e) {
                 Enemy& en = m.squad[e];

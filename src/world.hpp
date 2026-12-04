@@ -251,6 +251,18 @@ Theme Game::themeForDepth(int d) const {
     return pool[(runSeed / 7 + static_cast<unsigned>(d) * 2654435761u) % 7];
 }
 
+void Game::applyRelicStats(int id, int dir) {
+    switch (id) {
+        case 3: hero.bonus[ST_DEF] += 3 * dir; hero.bonus[ST_RES] += 3 * dir; break;
+        case 4: hero.bonus[ST_ATK] += 3 * dir; hero.bonus[ST_MAG] += 3 * dir; break;
+        case 5: hero.bonus[ST_HP] += 25 * dir; break;
+        case 6: hero.bonus[ST_CRIT] += 6 * dir; break;
+        case 7: hero.bonus[ST_ATK] += 4 * dir; hero.bonus[ST_HP] += 10 * dir; break;
+        case 9: hero.bonus[ST_RES] += 4 * dir; hero.bonus[ST_CRIT] += 4 * dir; break;
+        default: break;
+    }
+}
+
 void Game::newRun(ClassType c) {
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
@@ -268,14 +280,10 @@ void Game::newRun(ClassType c) {
     switch (relic) {
         case 1: hero.cons[C_POTION] += 1; hero.cons[C_ETHER] += 1; break;
         case 2: hero.gold += 60; break;
-        case 3: hero.bonus[ST_DEF] += 3; hero.bonus[ST_RES] += 3; break;
-        case 4: hero.bonus[ST_ATK] += 3; hero.bonus[ST_MAG] += 3; break;
-        case 5: hero.bonus[ST_HP] += 25; break;
-        case 6: hero.bonus[ST_CRIT] += 6; break;
-        case 7: hero.bonus[ST_ATK] += 4; hero.bonus[ST_HP] += 10; break;
         case 8: hero.cons[C_BOMB] += 2; break;
         default: break;
     }
+    applyRelicStats(relic, 1);
     deriveStats(hero);
     hero.hp = hero.maxHp;
     hero.mp = hero.maxMp;
@@ -304,10 +312,13 @@ void Game::beginNode(NodeType type, int themeIdx) {
 // Builds the current room. Its random content depends only on the run seed and the
 // depth, so loading a saved game recreates exactly the same room.
 void Game::loadRoom(int savedEntryKills) {
+    battleBlessing = BossBlessing::None;
     roomEntryKills = savedEntryKills >= 0 ? savedEntryKills : hero.kills;
     rng.seed(runSeed * 31u + static_cast<unsigned>(depth) * 104729u + static_cast<unsigned>(nodeType));
     mobs.clear();
     props.clear();
+    altarOffers.fill(-1);
+    altarChoice = AltarChoice::None;
     staticLights.clear();
     clearEffects();
     ambient.clear();
@@ -334,6 +345,9 @@ void Game::loadRoom(int savedEntryKills) {
             break;
         case NodeType::Altar:
             props.push_back(Prop{PROP_ALTAR, centre});
+            rollAltarOffers();
+            break;
+        case NodeType::Passage:
             break;
         case NodeType::Treasure:
             props.push_back(Prop{PROP_CHEST, centre});
@@ -408,6 +422,10 @@ void Game::spawnMobs() {
         Mob m;
         const int count = k == EnemyKind::Dragon && hero.altarTrial == AltarTrial::Dragons ? 3 : 1;
         for (int i = 0; i < count; ++i) m.squad.push_back(makeEnemy(k, false, ELITE_NONE));
+        if (k == EnemyKind::Queen && hero.altarTrial == AltarTrial::Court) {
+            m.squad.push_back(makeEnemy(EnemyKind::Shaman, false, ELITE_NONE));
+            m.squad.push_back(makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
+        }
         m.pos = sf::Vector2f(MAP_W / 2.f * TILE, 2.7f * TILE);
         mobs.push_back(m);
         return;
@@ -454,17 +472,17 @@ void Game::openMap() {
 }
 
 // Picks the doors offered for the next depth.
-void Game::genOptions() {
-    const int next = depth + 1;
-    rng.seed(runSeed * 17u + static_cast<unsigned>(next) * 7919u);
-    options.clear();
+std::vector<MapNode> Game::planOptionsAt(int next) const {
+    std::mt19937 layout(runSeed * 17u + static_cast<unsigned>(next) * 7919u);
+    auto rollInt = [&](int min, int max) { return std::uniform_int_distribution<int>(min, max)(layout); };
+    std::vector<MapNode> options;
     const int th = static_cast<int>(themeForDepth(next));
     auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
     const bool storyPart = next <= QUEEN_DEPTH;
     if ((storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
         add(NodeType::Boss);
     } else if (next == DRAGON_DEPTH - 1) {
-        add(chance(25) ? NodeType::Elite : NodeType::Fight);
+        add((rollInt(1, 100) <= 25) ? NodeType::Elite : NodeType::Fight);
         add(NodeType::Rest);
         add(NodeType::Altar);
     } else if (storyPart && next == QUEEN_DEPTH - 1) {
@@ -472,12 +490,12 @@ void Game::genOptions() {
         add(NodeType::Shop);
         add(NodeType::Altar);
     } else {
-        const int n = next >= 2 && chance(35) ? 3 : 2;
+        const int n = next >= 2 && (rollInt(1, 100) <= 35) ? 3 : 2;
         const int weights[NODE_TYPES] = {40, next >= 2 ? 16 : 0, next >= 2 ? 14 : 0, next >= 3 ? 12 : 0, 14, 0, next >= 2 ? 10 : 0};
         while (static_cast<int>(options.size()) < n) {
             int total = 0;
             for (int w : weights) total += w;
-            int roll = randInt(1, total), t = 0;
+            int roll = rollInt(1, total), t = 0;
             while (roll > weights[t]) roll -= weights[t++];
             const NodeType nt = static_cast<NodeType>(t);
             if (std::any_of(options.begin(), options.end(), [&](const MapNode& m) { return m.type == nt; })) continue;
@@ -486,14 +504,21 @@ void Game::genOptions() {
         // there is always at least one fight on offer
         if (std::none_of(options.begin(), options.end(),
                          [](const MapNode& m) { return m.type == NodeType::Fight || m.type == NodeType::Elite; }))
-            options[randInt(0, n - 1)].type = NodeType::Fight;
+            options[rollInt(0, n - 1)].type = NodeType::Fight;
     }
-    rng.seed(std::random_device{}());
+    return options;
 }
+
+void Game::genOptions() { options = planOptionsAt(depth + 1); }
 
 void Game::chooseNode(int i) {
     if (i < 0 || i >= static_cast<int>(options.size())) return;
-    const MapNode n = options[i];
+    MapNode n = options[i];
+    if (hero.passage && (n.type == NodeType::Fight || n.type == NodeType::Elite)) {
+        hero.passage = false;
+        n.type = NodeType::Passage;
+        addLog(T("The hidden passage bypasses this fight."));
+    }
     options.clear();
     ++depth;
     addLog(T("You step through the door..."));
@@ -589,6 +614,10 @@ void Game::usePotionExploring() {
 
 void Game::updateExploring(float dt) {
     claimAltarReward();
+    if (hero.altarPrizeDepth >= 0) {
+        openAltarPrize();
+        return;
+    }
     using K = sf::Keyboard;
     sf::Vector2f dir(0.f, 0.f);
     if (window.hasFocus()) {
@@ -785,7 +814,39 @@ void Game::restChoice(bool train) {
 }
 
 // ---------- Cursed altar ----------
+void Game::rollAltarOffers() {
+    std::mt19937 draws(runSeed ^ (static_cast<unsigned>(depth) * 1664525u + 1013904223u));
+    constexpr int rarityWeights[] = {54, 27, 14, 5};
+    auto structurallyPossible = [&](int id) {
+        if (!endless() && depth >= DRAGON_DEPTH && (id == BLOOD_OATH || id == DRAGON_COVENANT)) return false;
+        if (!endless() && depth >= QUEEN_DEPTH - 2 && (id == MIRROR_DUEL || id == PRICE_OF_PASSAGE)) return false;
+        if (!endless() && depth >= QUEEN_DEPTH - 1)
+            return ALTAR_DEFS[id].immediate && id != BLIND_ORACLE && id != PRICE_OF_PASSAGE && id != RELIC_BROKER;
+        return true;
+    };
+    auto pick = [&](int slot, int group) {
+        std::vector<int> ids, weights;
+        for (int id = 0; id < ALTAR_BARGAINS; ++id) {
+            if (!structurallyPossible(id) || std::find(altarOffers.begin(), altarOffers.end(), id) != altarOffers.end()) continue;
+            if (group != -1 && ALTAR_DEFS[id].immediate != (group == 0)) continue;
+            ids.push_back(id);
+            weights.push_back(rarityWeights[static_cast<int>(ALTAR_DEFS[id].rarity)]);
+        }
+        if (ids.empty()) return;
+        altarOffers[slot] = ids[std::discrete_distribution<int>(weights.begin(), weights.end())(draws)];
+    };
+    if (depth == DRAGON_DEPTH - 1) altarOffers[1] = DRAGON_COVENANT;
+    if (depth == QUEEN_DEPTH - 1) altarOffers[1] = QUEENS_COURT;
+    pick(0, 0);
+    if (altarOffers[1] < 0) pick(1, 1);
+    pick(2, -1);
+}
+
 const char* Game::altarBargainBlock(int choice) const {
+    const AltarTrial trial = bargainTrial(choice);
+    if (trial != AltarTrial::None && hero.altarTrial != AltarTrial::None) return "Trial already active.";
+    if (trial != AltarTrial::None && trial != AltarTrial::Court && !endless() && depth >= QUEEN_DEPTH - 1)
+        return "No time to finish the trial.";
     switch (choice) {
         case BLOOD_OATH:
             if (hero.bloodOath) return "Blood Oath already active.";
@@ -810,6 +871,40 @@ const char* Game::altarBargainBlock(int choice) const {
             if (static_cast<int>(hero.bag.size()) >= BAG_SIZE) return "Bag full.";
             if (hero.gold < altarVotiveGold()) return "Not enough gold.";
             break;
+        case QUEENS_COURT:
+            if (!endless() && depth >= QUEEN_DEPTH) return "No Demon Queen ahead.";
+            if (profile.ach & (1u << ACH_COURT)) return "You already earned the Court Sigil.";
+            break;
+        case LAST_STAND:
+        case EMPTY_SATCHEL:
+        case UNBROKEN_SEAL:
+            if (hero.altarReward.valid() || hero.altarPrizeDepth >= 0) return "Claim your previous reward first.";
+            break;
+        case BORROWED_POWER:
+        case CRYPT_DEBT:
+        case SHATTERED_HOURGLASS:
+            break;
+        case MIRROR_DUEL:
+            if (!endless() && depth >= QUEEN_DEPTH - 2) return "No eligible duel ahead.";
+            if (hero.altarReward.valid()) return "Claim your previous reward first.";
+            break;
+        case COLLECTOR:
+            if (std::none_of(hero.bag.begin(), hero.bag.end(), [](const Item& item) { return item.rarity == R_EPIC; }))
+                return "You need an unequipped Epic item.";
+            break;
+        case BLIND_ORACLE:
+            if (hero.oracleUntil > depth) return "The route is already revealed.";
+            if (!endless() && depth >= QUEEN_DEPTH - 2) return "The remaining doors are known.";
+            if (hero.gold < altarOracleGold()) return "Not enough gold.";
+            break;
+        case PRICE_OF_PASSAGE:
+            if (hero.passage) return "You already have a passage.";
+            if (!endless() && depth >= QUEEN_DEPTH - 2) return "No regular battle ahead.";
+            break;
+        case RELIC_BROKER:
+            if (hero.bossBlessing != BossBlessing::None) return "A blessing is already active.";
+            if (relic < 3 || relic == 8) return "You need a relic with an ongoing stat bonus.";
+            break;
         default:
             return "Unavailable.";
     }
@@ -821,9 +916,17 @@ void Game::acceptAltarBargain(int choice) {
         audio.play(Sfx::Error);
         return;
     }
-    const auto altar = std::find_if(props.begin(), props.end(),
-                                   [](const Prop& prop) { return prop.kind == PROP_ALTAR && !prop.used; });
-    if (altar == props.end()) return;
+    if (std::none_of(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_ALTAR && !p.used; })) return;
+    const AltarTrial trial = bargainTrial(choice);
+    if (trial != AltarTrial::None) {
+        hero.altarTrial = trial;
+        hero.trialMob = -1;
+        hero.trialWinsLeft = trial == AltarTrial::Satchel || trial == AltarTrial::Debt || trial == AltarTrial::Hourglass ? 2 : 1;
+        if (trial == AltarTrial::Debt) gainGold(altarDebtGold());
+        addLog(F("{0} accepted.", T(ALTAR_DEFS[choice].name)));
+        finishAltarBargain();
+        return;
+    }
     switch (choice) {
         case BLOOD_OATH:
             hero.bloodOath = true;
@@ -842,26 +945,91 @@ void Game::acceptAltarBargain(int choice) {
             hero.statPoints += ASHEN_TITHE_POINTS;
             addLog(F("Ashen Tithe: traded one potion for {0} attribute points.", ASHEN_TITHE_POINTS));
             break;
-        case DRAGON_COVENANT:
-            hero.altarTrial = AltarTrial::Dragons;
-            hero.trialMob = -1;
-            addLog(T("Dragon Covenant accepted. Three Red Dragons await."));
-            break;
-        case TRIAL_OF_MIGHT:
-            hero.altarTrial = AltarTrial::Might;
-            hero.trialMob = -1;
-            addLog(T("Trial of Might accepted. The next enemy squad will be empowered."));
-            break;
         case SILVER_VOTIVE:
             hero.gold -= altarVotiveGold();
             addItem(genItem(SLOT_RING, R_EPIC, depth, hero.cls), true);
             break;
+        case BLIND_ORACLE:
+            hero.gold -= altarOracleGold();
+            hero.oracleUntil = depth + 2;
+            addLog(T("The next two depths are revealed on your map."));
+            break;
+        case PRICE_OF_PASSAGE:
+            hero.passage = true;
+            addLog(T("Choose a battle door to use your hidden passage."));
+            break;
+        case COLLECTOR:
+        case RELIC_BROKER:
+            altarChoice = choice == COLLECTOR ? AltarChoice::CollectorItem : AltarChoice::Blessing;
+            state = State::AltarChoice;
+            focusId = -1;
+            return;
+        default: return;
     }
-    altar->used = true;
+    finishAltarBargain();
+}
+
+void Game::finishAltarBargain() {
+    for (Prop& p : props) if (p.kind == PROP_ALTAR) p.used = true;
+    altarChoice = AltarChoice::None;
     state = State::Exploring;
     focusId = -1;
     saveRun();
     audio.play(Sfx::Holy);
+}
+
+void Game::openAltarPrize() {
+    std::mt19937 saved = rng;
+    rng.seed(runSeed ^ (static_cast<unsigned>(hero.altarPrizeDepth) * 8191u + 347u));
+    for (int slot = 0; slot < SLOT_COUNT; ++slot)
+        altarPrizes[slot] = genItem(slot, R_EPIC, hero.altarPrizeDepth, hero.cls);
+    rng = saved;
+    altarChoice = AltarChoice::Prize;
+    state = State::AltarChoice;
+    focusId = -1;
+}
+
+void Game::chooseAltarOption(int choice) {
+    if (state != State::AltarChoice || choice < 0) return;
+    if (altarChoice == AltarChoice::CollectorItem) {
+        if (choice >= static_cast<int>(hero.bag.size()) || hero.bag[choice].rarity != R_EPIC) return;
+        collectorIndex = choice;
+        altarChoice = AltarChoice::CollectorSlot;
+        focusId = -1;
+        return;
+    }
+    if (altarChoice == AltarChoice::CollectorSlot && choice < SLOT_COUNT && collectorIndex >= 0 &&
+        collectorIndex < static_cast<int>(hero.bag.size()) && hero.bag[collectorIndex].rarity == R_EPIC) {
+        hero.bag.erase(hero.bag.begin() + collectorIndex);
+        addItem(genItem(choice, R_EPIC, depth, hero.cls), true);
+        finishAltarBargain();
+    } else if (altarChoice == AltarChoice::Blessing && choice < 3 && canTakeAltarBargain(RELIC_BROKER)) {
+        applyRelicStats(relic, -1);
+        relic = 0;
+        recalcStats();
+        hero.bossBlessing = static_cast<BossBlessing>(choice + 1);
+        finishAltarBargain();
+    } else if (altarChoice == AltarChoice::Prize && choice < SLOT_COUNT && hero.altarPrizeDepth >= 0) {
+        hero.altarReward = altarPrizes[choice];
+        hero.altarPrizeDepth = -1;
+        altarChoice = AltarChoice::None;
+        state = State::Exploring;
+        claimAltarReward();
+        if (hero.altarReward.valid()) addLog(T("Reward held safely. Free a bag slot to claim it."));
+        saveRun();
+    }
+}
+
+void Game::prepareTrialMob(int mobIdx) {
+    Mob& mob = mobs[mobIdx];
+    if (hero.altarTrial == AltarTrial::Might) empowerTrialMob(mob);
+    if (hero.altarTrial == AltarTrial::LastStand)
+        for (Enemy& enemy : mob.squad) enemy.lastStand = true;
+    if (hero.altarTrial == AltarTrial::Mirror && !mob.squad.empty() && !mob.squad.front().mirror) {
+        mob.squad.resize(1);
+        empowerTrialMob(mob);
+        mob.squad.front().mirror = true;
+    }
 }
 
 void Game::empowerTrialMob(Mob& mob) {
@@ -1099,7 +1267,7 @@ void Game::updateEffects(float dt) {
 
 void Game::updateAmbient(float dt) {
     const bool inDungeon = state == State::Exploring || state == State::Battle || state == State::Character ||
-                           state == State::Shop || state == State::Rest || state == State::Treasure || state == State::Altar ||
+                           state == State::Shop || state == State::Rest || state == State::Treasure || state == State::Altar || state == State::AltarChoice ||
                            state == State::PerkChoice || state == State::Map;
     const std::size_t want = 45;
     while (ambient.size() < want) {
