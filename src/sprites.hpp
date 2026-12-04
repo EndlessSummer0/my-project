@@ -399,6 +399,9 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt)
             sy = 1.f + std::sin(time * 2.5f) * 0.025f;
             break;
     }
+    // These paintings face left in the source sheet. Match the right-facing
+    // fallback convention before the scene transform orients the monster.
+    if (k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre) sx = -sx;
     drawPic(t, *p, rs, {0.f, y}, sx, sy, col);
     return true;
 }
@@ -561,7 +564,16 @@ bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, b
     // breathing when standing still; a small pop when a new pose starts
     float sy = 1.f + std::sin(time * 2.5f) * 0.012f;
     float sx = 1.f;
-    if (frame != HF_IDLE && pp < 0.2f) { const float k = 1.f - pp / 0.2f; sx += 0.05f * k; sy -= 0.03f * k; }
+    if (pose == Pose::Heavy || pose == Pose::Swing || pose == Pose::Stab) {
+        push += swingAngle(pp, -2.f, pose == Pose::Stab ? 7.f : 4.f);
+        const float flex = std::sin(pp * PI);
+        sx += 0.06f * flex;
+        sy -= 0.04f * flex;
+    } else if (pose == Pose::Cast || pose == Pose::Shoot) {
+        const float lift = std::sin(pp * PI);
+        sy += 0.035f * lift;
+        push -= 2.f * lift;
+    }
     drawPic(t, *p, rs, {push, 0.f}, sx, sy);
     return true;
 }
@@ -571,7 +583,7 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
     const float bob = moving ? -std::fabs(std::sin(walk)) * 2.f : std::sin(time * 2.f) * 0.6f;
     rs.transform.translate(0.f, bob);
     if (pose == Pose::Hurt) rs.transform.rotate(-12.f * std::sin(pp * PI), {0.f, 16.f});
-    if (pose == Pose::Heavy || pose == Pose::Swing) rs.transform.rotate(8.f * std::sin(pp * PI) * (pp > 0.35f ? 1.f : -0.6f), {0.f, 16.f});
+    if (pose == Pose::Heavy || pose == Pose::Swing) rs.transform.rotate(swingAngle(pp, -7.f, 10.f), {0.f, 16.f});
     if (raging) {
         const float p = std::sin(time * 8.f);
         t.draw(circ(20.f + p * 2.f, sf::Color(255, 40, 30, 60), {0.f, 0.f}), rs);

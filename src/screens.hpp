@@ -8,6 +8,10 @@ sf::FloatRect menuCard(int i) { return {88.f + (i % 2) * 319.f, 108.f + (i / 2) 
 const sf::FloatRect MENU_SEL[3] = {{88.f, 318.f, 200.f, 34.f}, {300.f, 318.f, 200.f, 34.f}, {512.f, 318.f, 200.f, 34.f}};
 sf::FloatRect menuButton(int i) { return {88.f + i * 158.f, 362.f, 148.f, 34.f}; }
 sf::FloatRect optionRow(int i) { return {170.f, 112.f + i * 46.f, 460.f, 38.f}; }
+sf::FloatRect optionArrow(int i, int direction) {
+    const sf::FloatRect row = optionRow(i);
+    return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
+}
 const sf::FloatRect OPT_BACK(300.f, 420.f, 200.f, 38.f);
 const sf::FloatRect REC_BACK(300.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
@@ -244,7 +248,7 @@ void Game::activate(int id) {
     if (id >= W_ITEM && id < W_ITEM + CONS_COUNT) { battleAction(id - W_ITEM + 1); return; }
     if (id >= W_OPT_LANG && id <= W_OPT_DISPLAY) { adjust(id, 1); return; }
     switch (id) {
-        case W_DIFF:    difficulty = (difficulty + 1) % 3; audio.play(Sfx::Click); break;
+        case W_DIFF:    difficulty = (difficulty + 1) % DIFFICULTY_COUNT; audio.play(Sfx::Click); break;
         case W_MODE:    mode = 1 - mode; audio.play(Sfx::Click); break;
         case W_RELIC:
             for (int k = 1; k <= RELIC_COUNT; ++k) {
@@ -391,17 +395,20 @@ void Game::handleEvent(const sf::Event& ev) {
             const Widget* w = widgetAt(p);
             if (ev.mouseButton.button == sf::Mouse::Right) {
                 if (state == State::Character && w && w->id >= W_BAG && w->id < W_BAG + BAG_SIZE) discardBag(w->id - W_BAG);
-                if (state == State::Options && w && w->id >= W_OPT_LANG && w->id <= W_OPT_DISPLAY) adjust(w->id, -1);
                 break;
             }
             if (ev.mouseButton.button != sf::Mouse::Left) break;
             if (w) {
                 const int id = w->id;
-                // the left half of an options row goes down, the right half up
-                if (state == State::Options && id >= W_OPT_LANG && id <= W_OPT_DISPLAY)
-                    adjust(id, p.x < w->r.left + w->r.width / 2.f ? -1 : 1);
-                else
+                if (state == State::Options && id >= W_OPT_LANG && id <= W_OPT_DISPLAY) {
+                    keyboardNav = false;
+                    focusId = id;
+                    const int row = id - W_OPT_LANG;
+                    if (optionArrow(row, -1).contains(p)) adjust(id, -1);
+                    else if (optionArrow(row, 1).contains(p)) adjust(id, 1);
+                } else {
                     activate(id);
+                }
             } else if (state == State::Exploring && p.y < STAGE_H) {
                 target = p;
                 hasTarget = true;
@@ -1044,9 +1051,6 @@ void Game::drawBattleStage() {
         RS rs;
         // death: the monster tips over and sinks while dissolving
         rs.transform.translate(ep + sf::Vector2f(0.f, deathF * 10.f * s / 3.f)).rotate(deathF * 25.f).scale(-s * (1.f + deathF * 0.15f), s * (1.f - deathF * 0.35f));
-        if (deathF > 0.f && randInt(0, 1) == 0)
-            particles.push_back(Particle{ep + sf::Vector2f(randFloat(-12.f, 12.f) * s, randFloat(-15.f, 15.f) * s), {0.f, -50.f},
-                                         0.7f, 0.7f, 3.f, 0.f, 1.f, statsOf(e).deathColor, true});
         if (e.elite >= 0 && deathF <= 0.f) {
             const float p = 0.5f + 0.5f * std::sin(time * 5.f);
             window.draw(circ(24.f + p * 2.f, sf::Color(255, 200, 60, u8(35 + 35 * p)), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
@@ -1059,7 +1063,42 @@ void Game::drawBattleStage() {
             window.draw(circ(26.f + p * 3.f, sf::Color(255, 60, 30, u8(40 + 50 * p)), {0.f, 0.f}), rs);
         }
         if (e.frozen) g_flash = std::max(g_flash, 0.35f);
-        drawEnemySprite(window, rs, e.kind, time + e.animOffset, altForm(e));
+        RS body = rs;
+        if (e.actionMotion > 0.f && e.alive) {
+            const float p = 1.f - e.actionMotion / 0.45f;
+            const float pulse = std::sin(p * PI);
+            switch (e.animatedIntent) {
+                case Intent::Heavy:
+                    if (heavyMagic(e)) body.transform.scale(1.f + pulse * 0.05f, 1.f + pulse * 0.08f, 0.f, 16.f);
+                    else body.transform.rotate(swingAngle(p, -13.f, 21.f), {0.f, 16.f});
+                    break;
+                case Intent::Flurry:
+                    body.transform.rotate(7.f * pulse * std::sin(p * 6.f * PI), {0.f, 16.f});
+                    break;
+                case Intent::Poison:
+                case Intent::Sunder:
+                    body.transform.scale(1.f + pulse * 0.14f, 1.f - pulse * 0.1f, 0.f, 16.f);
+                    break;
+                case Intent::Phase:
+                case Intent::Fly:
+                    body.transform.translate(0.f, -7.f * pulse);
+                    break;
+                case Intent::Heal:
+                case Intent::Curse:
+                case Intent::Pact:
+                case Intent::Fire:
+                case Intent::Drain:
+                    body.transform.rotate(-7.f * pulse, {0.f, 16.f});
+                    break;
+                case Intent::Shield:
+                    body.transform.scale(1.f + 0.06f * pulse, 1.f - 0.08f * pulse, 0.f, 16.f);
+                    break;
+                case Intent::Attack:
+                    body.transform.rotate((statsOf(e).magicBasic ? -5.f : 10.f) * pulse, {0.f, 16.f});
+                    break;
+            }
+        }
+        drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e));
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
             for (int k = 0; k < 5; ++k) {
@@ -1252,7 +1291,7 @@ void Game::drawBattleButtons(float y0) {
     if (itemMenu) tip = T("Using an item takes your turn. Esc: back");
     if (focused(W_ITEM + C_POTION)) tip = F("Potion: heal {0} HP.", potionHeal());
     if (focused(W_ITEM + C_ETHER)) tip = F("Ether: restore 30 {0}.", T(resName()));
-    if (focused(W_ITEM + C_BOMB)) tip = F("Bomb: {0} fire damage to every foe.", 22 + depth * 4);
+    if (focused(W_ITEM + C_BOMB)) tip = F("Bomb: {0} fire to the target, {1} to other foes.", bombPower(true), bombPower(false));
     drawWrapped(window, tip, 20.f, y0 + 83.f, 12, 375.f, 14.f, sf::Color(175, 165, 150), 2);
 
     if (itemMenu) {
@@ -1305,6 +1344,13 @@ void Game::drawHUD() {
     trim.setPosition(hl, y0);
     trim.setFillColor(sf::Color(150, 115, 65));
     window.draw(trim);
+
+    if (difficulty == ESCALATION_DIFFICULTY) {
+        std::ostringstream mult;
+        mult << escalationMultiplier(hero.kills);
+        drawTextFit(window, F("{0} kills  +{1}%  {2}x next room", hero.kills, std::to_string(5LL * hero.kills), mult.str()),
+                    20.f, y0 - 21.f, 13, 345.f, sf::Color(255, 215, 120));
+    }
 
     const bool battle = state == State::Battle || (state == State::Paused && pausedFrom == State::Battle) ||
                         ((state == State::Options) && optionsFrom == State::Paused && pausedFrom == State::Battle);
@@ -1467,14 +1513,19 @@ void Game::drawOptions() {
         T(SPEED_NAMES[settings.speed]),
         settings.shake ? T("On") : T("Off"),
         settings.fullscreen ? T("Fullscreen") : T("Window")};
+    const auto pointer = window.mapPixelToCoords(sf::Mouse::getPosition(window), gameView);
     for (int i = 0; i < 6; ++i) {
         const sf::FloatRect r = optionRow(i);
         const bool foc = focused(W_OPT_LANG + i);
         drawCard(window, r, foc);
         drawTextFit(window, T(labels[i]), r.left + 14.f, r.top + 9.f, 16, 200.f, sf::Color(235, 225, 210));
         const float cx = r.left + r.width - 115.f;
-        drawText(window, "<", cx - 92.f, r.top + 8.f, 18, foc ? sf::Color(255, 215, 120) : sf::Color(140, 120, 90), true);
-        drawText(window, ">", cx + 92.f, r.top + 8.f, 18, foc ? sf::Color(255, 215, 120) : sf::Color(140, 120, 90), true);
+        for (int direction : {-1, 1}) {
+            sf::FloatRect arrow = optionArrow(i, direction);
+            const bool hovered = !keyboardNav && arrow.contains(pointer);
+            if (hovered && sf::Mouse::isButtonPressed(sf::Mouse::Left)) arrow.top += 2.f;
+            drawButton(window, arrow, direction < 0 ? "<" : ">", hovered || (keyboardNav && foc));
+        }
         if (i == 1 || i == 2) {
             const int v = i == 1 ? settings.music : settings.sfx;
             drawBar(window, cx - 70.f, r.top + 22.f, 140.f, 6.f, static_cast<float>(v), 100.f, sf::Color(220, 170, 70));
@@ -1682,13 +1733,21 @@ void Game::drawCharacter() {
             drawItemTooltip(hero.equip[focusId - W_EQUIP], 60.f, 362.f, nullptr);
         }
     } else {
+        const float physCrit = heroCritMultiplier(false);
+        const int hybridPower = (heroAttackPower() + heroSpellPower()) / 2;
+        const std::string power = hero.cls == ClassType::Paladin
+            ? F("Attack {0}  /  Magic {1}  /  Hybrid {2}", heroAttackPower(), heroSpellPower(), hybridPower)
+            : F("Attack {0}  /  Magic {1}", heroAttackPower(), heroSpellPower());
+        const std::string crit = F("{0}% crit chance  /  {1}% physical, 150% magic crit damage",
+                                   hero.crit, static_cast<int>(std::round(physCrit * 100.f)));
+        drawTextFit(window, power + "    " + crit, 60.f, 198.f, 11, 680.f, sf::Color(180, 174, 163));
         for (int i = 0; i < 2; ++i) {
             const SkillDef& sk = info().skills[i];
-            const float y = 96.f + i * 54.f;
+            const float y = 92.f + i * 51.f;
             drawText(window, T(sk.name), 60.f, y, 15, sf::Color(255, 215, 140));
             drawText(window, F("({0} {1}, cooldown {2})", sk.cost, T(resName()), sk.cooldown), 62.f + textWidth(T(sk.name), 15) + 8.f,
                      y + 2.f, 11, sf::Color(170, 165, 155));
-            drawTextFit(window, T(sk.desc), 60.f, y + 20.f, 12, 680.f, sf::Color(215, 210, 200));
+            drawWrapped(window, T(sk.desc), 60.f, y + 20.f, 12, 680.f, 13.f, sf::Color(215, 210, 200), 2);
         }
         for (int t = 0; t < PERK_TIERS; ++t) {
             drawText(window, F("Level {0}", PERK_LEVELS[t]), 60.f, perkViewRect(t, 0).top - 14.f, 11, sf::Color(200, 170, 110));

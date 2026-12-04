@@ -3,6 +3,8 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Infinite Escalation", {"Escalada infinita", "Escalada infinita", "Escalade infinie"}},
+    {"{0} kills  +{1}%  {2}x next room", {"{0} bajas  +{1}%  {2}x próxima sala", "{0} abates  +{1}%  {2}x próxima sala", "{0} éliminations  +{1}%  {2}x salle suivante"}},
     {"Elite {0}", {"{0} de élite", "{0} de elite", "{0} d'élite"}},
     {"The Demon Queen rises from her throne!", {"¡La Reina Demonio se levanta de su trono!", "A Rainha Demônio se ergue do trono!", "La Reine Démon se lève de son trône !"}},
     {"The Red Dragon awakens, smoke curling from its jaws!", {"¡El Dragón Rojo despierta, con humo saliendo de sus fauces!", "O Dragão Vermelho desperta, com fumaça saindo das mandíbulas!", "Le Dragon Rouge s'éveille, de la fumée s'échappe de sa gueule !"}},

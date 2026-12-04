@@ -54,44 +54,44 @@ struct ClassStats {
 
 const ClassStats CLASSES[CLASS_COUNT] = {
     {"Swordsman", "Defend blocks 80% of damage", "Attack",
-     {{"Power Strike", "2x damage, 40% chance to stun", 12, 3},
-      {"Rally", "Heal 25% HP and cure poison, burn, weakness", 10, 4}},
+     {{"Power Strike", "2x physical Attack, 40% chance to stun", 12, 3},
+      {"Rally", "Heal 25% max HP, cure ailments and regain up to 12 Stamina", 10, 4}},
      {{{"Shield Bash", "Power Strike stuns 75% of the time"}, {"Second Wind", "Rally heals 40% instead of 25%"}},
-      {{"Cleave", "Power Strike also hits the other foes for 60%"}, {"Riposte", "While defending, strike back at every attacker"}},
+      {{"Cleave", "Power Strike also hits other foes for 0.85x Attack, without crits"}, {"Riposte", "While defending, strike back at every attacker"}},
       {{"Executioner", "+50% damage to foes below 30% HP"}, {"Fortress", "+4 Defense and +4 Magic Res"}}},
      false, 3, false, {5, 3, 1, 6}, 72, 4, 0, 5, 2, 5, 3, sf::Color(70, 130, 220), W_SWORD, true},
     {"Archer", "Attacks scale with DEX, dodges more often", "Attack",
-     {{"Volley", "3 arrows at random foes, each can crit", 14, 3},
-      {"Venom Arrow", "Hit and poison the target for 4 turns", 8, 4}},
+     {{"Volley", "3 arrows: 0.8x Attack on target, two random arrows at 0.6x without crits", 14, 3},
+      {"Venom Arrow", "1x physical Attack. Poison for 3 + Dexterity per turn for 4 turns", 8, 4}},
      {{{"Multishot", "Volley fires 5 arrows"}, {"Deadly Venom", "Venom Arrow poison is 50% stronger and lasts 6 turns"}},
       {{"Pinning Shot", "Attacks have a 20% chance to stun"}, {"Eagle Eye", "+12% crit, crits deal 2x damage"}},
       {{"Hunter's Mark", "Poisoned foes take 25% more damage"}, {"Evasion", "+10% dodge, dodging restores 6 Stamina"}}},
      false, 3, true, {3, 6, 2, 4}, 64, 1, 0, 3, 3, 8, 8, sf::Color(80, 170, 90), W_BOW, false},
     {"Berserker", "Rage: +50% ATK below 40% HP", "Attack",
-     {{"Frenzy", "2.5x damage, costs 10% HP", 8, 2},
+     {{"Frenzy", "2.15x physical Attack, costs 10% max HP", 10, 3},
       {"War Cry", "The target deals 30% less damage for 3 turns", 8, 4}},
-     {{{"Bloodlust", "Frenzy heals you for 30% of its damage"}, {"Thick Skin", "+25 max HP and +2 Defense"}},
-      {{"Whirlwind", "Frenzy hits every foe"}, {"Intimidate", "War Cry weakens every foe for 4 turns"}},
+     {{{"Bloodlust", "Frenzy heals 25% of damage dealt, up to 20% max HP per use"}, {"Thick Skin", "+25 max HP and +2 Defense"}},
+      {{"Whirlwind", "Frenzy hits the target for 1.9x Attack and others for 1.05x without crits"}, {"Intimidate", "War Cry weakens every foe for 4 turns"}},
       {{"Undying", "Once per battle, survive a killing blow with 1 HP"}, {"Blood Rage", "Rage starts below 60% HP and gives +70% ATK"}}},
      false, 3, false, {7, 2, 0, 6}, 95, 2, 0, 4, 2, 6, 3, sf::Color(200, 70, 50), W_AXE, true},
     {"Mage", "Spells hit Magic Res, not DEF. +6 Mana per turn", "Arcane Bolt",
-     {{"Fireball", "2x fire damage, burns, splashes 30% on other foes", 12, 3},
-      {"Frost Lance", "1.3x frost damage, 45% chance to freeze", 10, 4}},
+     {{"Fireball", "1.65x Magic Power (fire), 3-turn burn, 0.5x splash without crits", 14, 3},
+      {"Frost Lance", "1.3x Magic Power (frost), 45% chance to freeze", 10, 4}},
      {{{"Inferno", "Fireball burns twice as hard"}, {"Deep Freeze", "Frost Lance freezes 70% of the time"}},
       {{"Chain Bolt", "Arcane Bolt also hits every other foe for 50%"}, {"Mana Flow", "+4 Mana per turn"}},
       {{"Archmage", "+25% spell damage"}, {"Mana Shield", "30% of damage taken is paid with Mana"}}},
      true, 6, false, {1, 3, 7, 4}, 52, 2, 6, 1, 6, 5, 5, sf::Color(130, 110, 235), W_STAFF, false},
-    {"Rogue", "Attacks steal gold and can poison. First hit always crits", "Stab",
-     {{"Backstab", "2x damage, 3x against stunned, frozen or poisoned foes", 10, 2},
+    {"Rogue", "Attacks steal gold and can poison. An opening Stab always crits", "Stab",
+     {{"Backstab", "1.55x physical Attack, 2.5x against stunned, frozen or poisoned foes", 10, 2},
       {"Smoke Bomb", "Foes miss 70% of their attacks for 2 turns", 10, 5}},
-     {{{"Assassinate", "Backstab deals 4x against weakened foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
-      {{"Pickpocket", "Steal twice as much gold, sometimes a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
-      {{"Fan of Knives", "Backstab also hits the other foes for 50%"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
+     {{{"Assassinate", "Backstab deals 3.1x Attack against stunned, frozen or poisoned foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
+      {{"Pickpocket", "Triple gold on a successful Stab or Smoke Bomb, once per enemy. Stab may steal a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
+      {{"Fan of Knives", "Backstab hits other foes for 0.65x Attack, without crits"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
      false, 3, true, {3, 7, 2, 4}, 60, 2, 0, 2, 3, 12, 10, sf::Color(150, 150, 170), W_DAGGER, false},
     {"Paladin", "Attacks are Holy: strong against undead and demons", "Attack",
-     {{"Holy Smite", "1.5x holy damage plus Magic Power, heals 50% of it", 12, 3},
+     {{"Holy Smite", "Magic (Holy): 1.65x average of Attack and Magic Power, 1.9x with Shield. Heals 35% of damage, capped at 25% max HP", 12, 3},
       {"Divine Shield", "Shield that absorbs 30% max HP for 2 turns, cures ailments", 12, 5}},
-     {{{"Consecrate", "Holy Smite hits every foe"}, {"Blessed", "Holy Smite heals 100% of its damage"}},
+     {{{"Consecrate", "Holy Smite also hits other foes for 0.7x hybrid power, without crits"}, {"Blessed", "Holy Smite heals 60% of damage, capped at 25% max HP"}},
       {{"Aegis", "Divine Shield absorbs 50% max HP"}, {"Judgement", "Holy Smite stuns 35% of the time"}},
       {{"Crusader", "+6 Attack and +6 Magic Power"}, {"Lay on Hands", "Once per battle, heal 50% when below 25% HP"}}},
      true, 4, false, {5, 1, 4, 6}, 74, 3, 2, 5, 4, 4, 2, sf::Color(235, 200, 90), W_MACE, true},
@@ -143,7 +143,7 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
 // Elite monsters are tougher, have one extra trait and drop better loot.
 enum EliteTrait { ELITE_NONE = -1, ELITE_ARMORED, ELITE_REGEN, ELITE_VAMPIRIC, ELITE_BERSERK, ELITE_SWIFT, ELITE_COUNT };
 const char* const ELITE_NAMES[ELITE_COUNT] = {"Armored", "Regenerating", "Vampiric", "Berserk", "Swift"};
-const char* const ELITE_DESCS[ELITE_COUNT] = {"+6 DEF and RES", "Heals 8% HP every turn", "Heals for half the damage it deals",
+const char* const ELITE_DESCS[ELITE_COUNT] = {"+6 DEF and RES", "Heals 5% HP every turn", "Heals one third of damage dealt, up to one eighth of max HP",
                                               "+30% attack", "+20% evasion"};
 
 // ---------- Difficulty and modes ----------
@@ -154,10 +154,15 @@ struct Difficulty {
     float scoreMul;
 };
 
-const Difficulty DIFFICULTIES[] = {
+constexpr int ESCALATION_DIFFICULTY = 3;
+constexpr int DIFFICULTY_COUNT = 4;
+constexpr double escalationMultiplier(int kills) { return 1.0 + kills / 20.0; }
+
+const Difficulty DIFFICULTIES[DIFFICULTY_COUNT] = {
     {"Easy",   0.8f,  0.8f, 1.25f, 4, 0.6f},
     {"Normal", 1.0f,  1.0f, 1.0f,  3, 1.0f},
     {"Hard",   1.2f,  1.15f, 1.0f, 3, 1.6f},
+    {"Infinite Escalation", 1.2f, 1.15f, 1.0f, 3, 2.0f},
 };
 
 const char* const MODE_NAMES[2] = {"Story", "Endless"};
