@@ -1,5 +1,6 @@
 // util.hpp - constants, random numbers, colours, shape and text helpers.
 #pragma once
+#include <limits>
 #include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
 

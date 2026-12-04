@@ -85,6 +85,7 @@ void Game::startBattle(int mobIdx) {
     battleIntro = BATTLE_INTRO_TIME;
     flashWhite = 1.f;
     actQueue.clear();
+    pendingEnemyImpact = -1;
     actTimer = -1.f;
     endTimer = -1.f;
     result = BattleResult::None;
@@ -151,9 +152,16 @@ int Game::heroSpellPower() const {
     return static_cast<int>(a);
 }
 
+float Game::heroCritMultiplier(bool magic) const {
+    if (magic) return 1.5f;
+    if (hero.cls == ClassType::Rogue) return 1.45f;
+    if (hero.cls == ClassType::Archer && hasPerk(1, 1)) return 2.f;
+    return 1.6f;
+}
+
 int Game::heroDef() const { return hero.sunderTurns > 0 ? hero.def / 2 : hero.def; }
 int Game::heroMr() const { return hero.mr; }
-int Game::effDef(const Enemy& e) const { return e.def + (e.shieldTurns > 0 ? 8 : 0); }
+int Game::effDef(const Enemy& e) const { return std::min(e.def, std::numeric_limits<int>::max() - 8) + (e.shieldTurns > 0 ? 8 : 0); }
 int Game::effMr(const Enemy& e) const { return e.mr; }
 
 // Chance that a weapon attack misses (bats are evasive, a flying dragon is hard to reach).
@@ -172,7 +180,7 @@ float Game::elemMul(const Enemy& e, Elem el) const {
 int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool magic, bool canCrit, int flat) {
     if (fi < 0 || fi >= foeCount()) return 0;
     Enemy& e = foes()[fi];
-    if (!e.alive) return 0;
+    if (!e.alive || e.hp <= 0) return 0;
     const sf::Vector2f p = foeBase(fi) + sf::Vector2f(0.f, -16.f * foeScale(fi));
     if (!magic && chance(enemyEvasion(e))) {
         floatText(p, T("MISS"), sf::Color(200, 200, 200), 20, delay);
@@ -186,23 +194,24 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
         hero.firstHit = false;
     }
     float a = (magic ? heroSpellPower() : heroAttackPower()) * mult + flat;
-    if (crit) a *= magic ? 1.5f : (hero.cls == ClassType::Archer && hasPerk(1, 1) ? 2.f : 1.6f);
+    if (crit) a *= heroCritMultiplier(magic);
     if (!magic && e.phaseTurns > 0) a *= 0.4f;     // a phased wraith barely feels weapons
-    if (hero.cls == ClassType::Swordsman && hasPerk(2, 0) && e.hp * 10 < e.maxHp * 3) a *= 1.5f;
+    if (hero.cls == ClassType::Swordsman && hasPerk(2, 0) && e.hp * 10LL < e.maxHp * 3LL) a *= 1.5f;
     if (hero.cls == ClassType::Archer && hasPerk(2, 0) && e.poisonTurns > 0) a *= 1.25f;
     if (hero.cls == ClassType::Mage && hasPerk(2, 0) && magic) a *= 1.25f;
     const float em = elemMul(e, el);
     const int dmg = std::max(1, static_cast<int>(dmgTo(a, magic ? effMr(e) : effDef(e)) * em));
-    e.hp -= dmg;
+    const int dealt = std::min(e.hp, dmg);
+    e.hp -= dealt;
     sf::Color col = el == E_PHYS ? sf::Color::White : ELEM_COLORS[el];
-    std::string s = std::to_string(dmg);
-    if (crit) { s = F("CRIT {0}!", dmg); col = sf::Color(255, 220, 60); }
+    std::string s = std::to_string(dealt);
+    if (crit) { s = F("CRIT {0}!", dealt); col = sf::Color(255, 220, 60); }
     floatText(p, s, col, crit ? 28 : 22, delay, crit);
     if (em > 1.f) floatText(p + sf::Vector2f(0.f, -26.f), T("WEAK!"), ELEM_COLORS[el], 14, delay + 0.05f);
     if (em < 1.f) floatText(p + sf::Vector2f(0.f, -26.f), T("resists"), sf::Color(170, 170, 170), 13, delay + 0.05f);
     if (sound) playLater(crit ? Sfx::Crit : Sfx::Hit, delay + 0.05f);
     hitFx(fi, crit ? 10.f : 4.f, delay, crit || em > 1.f);
-    return dmg;
+    return dealt;
 }
 
 // Schedules the visual part of a hit (flash, knock-back, sparks) for when it lands.
@@ -269,7 +278,8 @@ void Game::basicAttack() {
             const sf::Vector2f at = foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi));
             fx(rogue ? FxKind::Cross : FxKind::Slash, at, el == E_HOLY ? sf::Color(255, 240, 160) : sf::Color(255, 255, 255),
                0.25f, 0.16f, 1.f, randFloat(-20.f, 20.f));
-            const int d = heroHit(fi, 1.f, el, 0.18f);
+            const float mult = hero.cls == ClassType::Paladin ? 1.15f : 1.f;
+            const int d = heroHit(fi, mult, el, 0.18f);
             if (d > 0) addLog(F("You hit {0} for {1}.", name, d));
             else addLog(F("{0} evades your attack!", name));
             if (rogue && d > 0 && e.alive) {
@@ -278,9 +288,9 @@ void Game::basicAttack() {
                     e.poisonDmg = 3 + hero.attr[DEX] / 2;
                     floatText(foeBase(fi) + sf::Vector2f(0, -40.f * foeScale(fi) / 2.f), T("POISONED"), sf::Color(150, 255, 90), 14, 0.35f);
                 }
-                if (!e.stolen && chance(50)) {
+                if (!e.stolen && (hasPerk(1, 0) || chance(50))) {
                     e.stolen = true;
-                    const int g = (3 + depth * 2) * (hasPerk(1, 0) ? 2 : 1);
+                    const int g = (3 + depth * 2) * (hasPerk(1, 0) ? 3 : 1);
                     gainGold(g);
                     floatText(HERO_STAGE_POS + sf::Vector2f(0, -80), F("+{0} gold", g), sf::Color(255, 215, 80), 16, 0.3f);
                     playLater(Sfx::Coin, 0.3f);
@@ -317,7 +327,7 @@ bool Game::useSkill(int idx) {
                     for (int j = 0; j < foeCount(); ++j)
                         if (j != fi && foes()[j].alive) {
                             fx(FxKind::Slash, foeBase(j) + sf::Vector2f(-10.f, -8.f * foeScale(j)), sf::Color(140, 200, 255), 0.3f, 0.3f, 1.2f, 20.f);
-                            heroHit(j, 1.2f, E_PHYS, 0.3f, false, false, false);
+                            heroHit(j, 0.85f, E_PHYS, 0.3f, false, false, false);
                         }
                 addLog(msg);
                 audio.play(Sfx::Swing);
@@ -325,6 +335,8 @@ bool Game::useSkill(int idx) {
                 const int before = hero.hp;
                 hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * (hasPerk(0, 1) ? 40 : 25) / 100);
                 hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                // battleAction deducts the skill cost after it resolves.
+                hero.mp = std::min(hero.maxMp + info().skills[1].cost, hero.mp + 12);
                 setPose(Pose::Cast, 0.6f, true);
                 addLog(F("RALLY! +{0} HP, ailments cured.", hero.hp - before));
                 floatText(HERO_STAGE_POS + sf::Vector2f(0, -70), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120), 22);
@@ -344,7 +356,7 @@ bool Game::useSkill(int idx) {
                     const int j = i == 0 ? fi : alive[randInt(0, static_cast<int>(alive.size()) - 1)];
                     const float delay = 0.1f + 0.11f * i;
                     shoot(ProjKind::Arrow, j, delay, 0.22f);
-                    total += heroHit(j, 0.8f, E_PHYS, delay + 0.22f);
+                    total += heroHit(j, i == 0 ? 0.8f : 0.55f, E_PHYS, delay + 0.22f, true, false, i == 0);
                     playLater(Sfx::Swing, delay);
                 }
                 addLog(F("VOLLEY! {0} arrows deal {1} damage.", arrows, total));
@@ -383,16 +395,16 @@ bool Game::useSkill(int idx) {
                     for (int j = 0; j < foeCount(); ++j)
                         if (foes()[j].alive) {
                             fx(FxKind::Slash, foeBase(j) + sf::Vector2f(-10.f, -8.f * foeScale(j)), sf::Color(255, 90, 60), 0.35f, 0.2f + 0.05f * j, 1.5f, 40.f);
-                            total += heroHit(j, 2.f, E_PHYS, 0.22f + 0.05f * j);
+                            total += heroHit(j, j == fi ? 1.9f : 1.05f, E_PHYS, 0.22f + 0.05f * j, true, false, j == fi);
                         }
                 } else {
                     fx(FxKind::Slash, at, sf::Color(255, 90, 60), 0.35f, 0.2f, 1.7f, 40.f);
-                    total = heroHit(fi, 2.5f, E_PHYS, 0.22f);
+                    total = heroHit(fi, 2.15f, E_PHYS, 0.22f);
                 }
                 burst(foeBase(fi), 30, sf::Color(255, 80, 50), 100.f, 320.f, 2.f, 4.5f, 0.55f, 200.f, true);
                 std::string msg = F("FRENZY! You bleed {0} and deal {1}.", cost, total);
                 if (hasPerk(0, 0) && total > 0) {
-                    const int heal = total * 3 / 10;
+                    const int heal = std::min({total / 4, hero.maxHp / 5, hero.maxHp - hero.hp});
                     hero.hp = std::min(hero.maxHp, hero.hp + heal);
                     floatText(HERO_STAGE_POS + sf::Vector2f(20, -80), "+" + std::to_string(heal), sf::Color(110, 255, 120), 18, 0.4f);
                 }
@@ -419,14 +431,14 @@ bool Game::useSkill(int idx) {
             if (idx == 0) {
                 shoot(ProjKind::Fireball, fi, 0.15f, 0.3f);
                 audio.play(Sfx::Fire);
-                const int d = heroHit(fi, 2.f, E_FIRE, 0.45f, true, true);
+                const int d = heroHit(fi, 1.65f, E_FIRE, 0.45f, true, true);
                 if (e.hp > 0) {
                     e.burnTurns = 3;
                     e.burnDmg = (3 + hero.mag / 5) * (hasPerk(0, 0) ? 2 : 1);
                     floatText(foeBase(fi) + sf::Vector2f(0, -30.f * sc), T("BURNING"), sf::Color(255, 150, 60), 16, 0.5f);
                 }
                 for (int j = 0; j < foeCount(); ++j)
-                    if (j != fi && foes()[j].alive) heroHit(j, 0.6f, E_FIRE, 0.5f, false, true, false);
+                    if (j != fi && foes()[j].alive) heroHit(j, 0.5f, E_FIRE, 0.5f, false, true, false);
                 addShake(8.f);
                 addLog(F("FIREBALL! {0} damage, {1} is burning.", d, name));
             } else {
@@ -444,20 +456,27 @@ bool Game::useSkill(int idx) {
                 heroLunge = 0.4f;
                 setPose(Pose::Stab, 0.4f, true);
                 const bool weak = e.stunned || e.frozen || e.poisonTurns > 0;
-                const float mult = weak ? (hasPerk(0, 0) ? 4.f : 3.f) : 2.f;
+                const float mult = weak ? (hasPerk(0, 0) ? 3.1f : 2.5f) : 1.55f;
                 fx(FxKind::Cross, at, weak ? sf::Color(255, 90, 90) : sf::Color(255, 255, 255), 0.3f, 0.18f, 1.5f);
                 const int d = heroHit(fi, mult, E_PHYS, 0.2f);
                 if (hasPerk(2, 0))
                     for (int j = 0; j < foeCount(); ++j)
                         if (j != fi && foes()[j].alive) {
                             shoot(ProjKind::Dagger, j, 0.1f, 0.18f);
-                            heroHit(j, 1.f, E_PHYS, 0.28f, false, false, false);
+                            heroHit(j, 0.65f, E_PHYS, 0.28f, false, false, false);
                         }
                 addLog(weak ? F("BACKSTAB! A vicious {0} damage.", d) : F("BACKSTAB! {0} damage.", d));
                 audio.play(Sfx::Swing);
             } else {
                 hero.smokeTurns = 2;
                 if (hasPerk(1, 1)) hero.nextCrit = true;
+                if (hasPerk(1, 0) && !e.stolen) {
+                    e.stolen = true;
+                    const int gold = (3 + depth * 2) * 3;
+                    gainGold(gold);
+                    addLog(F("+{0} gold", gold));
+                    playLater(Sfx::Coin, 0.3f);
+                }
                 setPose(Pose::Block, 0.4f, true);
                 for (int k = 0; k < 40; ++k)
                     particles.push_back(Particle{HERO_STAGE_POS + sf::Vector2f(randFloat(-60, 60), randFloat(-50, 50)),
@@ -475,11 +494,14 @@ bool Game::useSkill(int idx) {
                 for (int j = 0; j < foeCount(); ++j) {
                     if (!foes()[j].alive || (!all && j != fi)) continue;
                     fx(FxKind::Beam, foeBase(j) + sf::Vector2f(0.f, 20.f * foeScale(j)), sf::Color(255, 240, 160), 0.6f, 0.15f, foeScale(j) / 3.f);
-                    const int d = heroHit(j, all ? 1.1f : 1.5f, E_HOLY, 0.3f, j == fi, false, true, heroSpellPower());
+                    const float mult = j == fi ? (hero.barrier > 0 ? 1.75f : 1.45f) : 0.7f;
+                    const int hybrid = (heroAttackPower() + heroSpellPower()) / 2;
+                    const int bonus = static_cast<int>(hybrid * mult) - heroSpellPower();
+                    const int d = heroHit(j, 1.f, E_HOLY, 0.3f, j == fi, true, j == fi, bonus);
                     total += d;
                     if (d > 0 && hasPerk(1, 1) && chance(35)) stunEnemy(j, false, 0.4f);
                 }
-                const int heal = total * (hasPerk(0, 1) ? 100 : 50) / 100;
+                const int heal = std::min({total * (hasPerk(0, 1) ? 60 : 35) / 100, hero.maxHp / 4, hero.maxHp - hero.hp});
                 hero.hp = std::min(hero.maxHp, hero.hp + heal);
                 if (heal > 0) floatText(HERO_STAGE_POS + sf::Vector2f(0, -70), "+" + std::to_string(heal), sf::Color(110, 255, 120), 20, 0.4f);
                 addLog(F("HOLY SMITE! {0} damage, you heal {1}.", total, heal));
@@ -497,6 +519,11 @@ bool Game::useSkill(int idx) {
             return true;
     }
     return false;
+}
+
+int Game::bombPower(bool primary) const {
+    const int power = 16 + depth * 3;
+    return primary ? power : power * 3 / 5;
 }
 
 void Game::useConsumable(int c) {
@@ -530,7 +557,7 @@ void Game::useConsumable(int c) {
             for (int j = 0; j < foeCount(); ++j) {
                 Enemy& e = foes()[j];
                 if (!e.alive) continue;
-                const int d = std::max(1, static_cast<int>((22 + depth * 4) * elemMul(e, E_FIRE)));
+                const int d = std::max(1, static_cast<int>(bombPower(j == targetIdx) * elemMul(e, E_FIRE)));
                 e.hp -= d;
                 total += d;
                 floatText(foeBase(j) + sf::Vector2f(0, -16.f * foeScale(j)), std::to_string(d), ELEM_COLORS[E_FIRE], 22, 0.45f);
@@ -671,7 +698,7 @@ void Game::applyHeroDamage(int dmg) {
         audio.play(Sfx::Roar, 70.f);
         return;
     }
-    hero.hp -= dmg;
+    hero.hp = std::max(0, hero.hp - dmg);
     if (hero.cls == ClassType::Paladin && hasPerk(2, 1) && !hero.layUsed && hero.hp > 0 && hero.hp * 4 < hero.maxHp) {
         hero.layUsed = true;
         const int heal = hero.maxHp / 2;
@@ -729,7 +756,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         dmg -= paid;
     }
     applyHeroDamage(dmg);
-    if (fromFoe >= 0 && foes()[fromFoe].alive && foes()[fromFoe].elite == ELITE_VAMPIRIC) healEnemy(fromFoe, dmg / 2, 0.2f);
+    if (fromFoe >= 0 && foes()[fromFoe].alive && foes()[fromFoe].elite == ELITE_VAMPIRIC) healEnemy(fromFoe, std::min(dmg / 3, foes()[fromFoe].maxHp / 8), 0.2f);
     heroFlash = 0.25f;
     if (heroPose == Pose::Idle) setPose(Pose::Hurt, 0.35f);
     addShake(hero.defending ? 3.f : 7.f);
@@ -741,8 +768,9 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
 
 // Damage an enemy attack would do before random spread, dodge and blocking.
 int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
-    const float a = e.atk * mult * (e.weakTurns > 0 ? 0.7f : 1.f);
-    return std::max(1, static_cast<int>(std::max(a * 0.25f, a - (magic ? heroMr() : heroDef()))));
+    const double a = static_cast<double>(e.atk) * mult * (e.weakTurns > 0 ? 0.7 : 1.0);
+    const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
+    return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
 
 int Game::enemyDamage(const Enemy& e, float mult, bool magic) const {
@@ -776,69 +804,120 @@ const char* Game::heavyName(const Enemy& e) const {
 // Picks what the enemy does next turn. The choice is shown to the player so they can react.
 void Game::chooseIntent(int fi) {
     Enemy& e = foes()[fi];
-    const bool lowHp = e.hp < e.maxHp * 6 / 10;
-    auto ready = [&](int i, int pct) { return e.cd[i] == 0 && chance(pct); };
+    const bool easy = difficulty == 0;
+    const bool advanced = difficulty >= 2;
+    const bool physicalHero = hero.cls != ClassType::Mage;
+    const float health = static_cast<float>(e.hp) / e.maxHp;
+    const float playerPower = static_cast<float>(std::max(heroAttackPower(), heroSpellPower()));
+    const float urgency = std::min(1.f, playerPower / std::max(1, e.hp));
+    const float variation = easy ? 10.f : advanced ? 2.f : 5.f;
+    auto damage = [&](float mult, bool magic) {
+        float score = static_cast<float>(enemyRawDamage(e, mult, magic));
+        if (advanced && score >= hero.hp + hero.barrier) score += e.atk * 0.65f;
+        return score;
+    };
+    const float basic = damage(1.f, statsOf(e).magicBasic);
+    float best = basic + randFloat(-variation, variation);
     Intent in = Intent::Attack;
+    int healTarget = fi;
+    auto consider = [&](Intent intent, int cooldown, float score, int target = -1) {
+        if (e.cd[cooldown] != 0) return;
+        score += randFloat(-variation, variation);
+        if (score <= best) return;
+        best = score;
+        in = intent;
+        if (target >= 0) healTarget = target;
+    };
+    auto reserved = [&](Intent intent, int target = -1) {
+        if (easy) return false;
+        // Lower indices act first and have already picked their next action.
+        for (int j = 0; j < fi; ++j) {
+            const Enemy& ally = foes()[j];
+            if (ally.alive && ally.intent == intent && (target < 0 || ally.healTarget == target)) return true;
+        }
+        return false;
+    };
+    auto sunder = [&](float mult) {
+        const float bonus = hero.sunderTurns == 0 && !reserved(Intent::Sunder)
+            ? std::min(e.atk * 0.65f, heroDef() * (advanced ? 1.4f : 0.9f)) : 0.f;
+        consider(Intent::Sunder, 1, damage(mult, false) + bonus);
+    };
+    auto curse = [&] {
+        if (hero.weakTurns == 0 && !reserved(Intent::Curse))
+            consider(Intent::Curse, 1, playerPower * (advanced ? 0.9f : 0.65f));
+    };
+    auto drain = [&](bool physical, float extra = 0.f) {
+        const float hit = damage(physical ? 0.9f : 1.f, !physical);
+        const float recovery = std::min(hit, static_cast<float>(e.maxHp - e.hp));
+        consider(Intent::Drain, 1, hit + recovery * (0.2f + 0.6f * urgency) + extra);
+    };
+    auto heavy = [&](int cooldown) {
+        consider(Intent::Heavy, cooldown, damage(heavyMult(e), heavyMagic(e)) * 0.87f);
+    };
+    auto shield = [&] {
+        if (physicalHero && e.shieldTurns == 0 && health > 0.28f)
+            consider(Intent::Shield, 0, e.atk * (0.35f + urgency * 0.9f));
+    };
+    auto heal = [&](int target, float fraction) {
+        const Enemy& ally = foes()[target];
+        if (!ally.alive || reserved(Intent::Heal, target)) return;
+        const float missing = static_cast<float>(ally.maxHp - ally.hp);
+        const float danger = std::min(1.f, playerPower / std::max(1, ally.hp));
+        const float recovery = std::min(missing, ally.maxHp * fraction);
+        if (recovery > 0.f) consider(Intent::Heal, 0, recovery * (0.65f + danger * 0.8f), target);
+    };
     switch (e.kind) {
         case EnemyKind::Slime:
-            if (lowHp && ready(0, 70))                         in = Intent::Heal;
-            else if (hero.sunderTurns == 0 && ready(1, 40))    in = Intent::Sunder;
+            heal(fi, 0.30f);
+            sunder(0.7f);
             break;
         case EnemyKind::Bat:
-            if (e.hp < e.maxHp * 7 / 10 && ready(1, 60))       in = Intent::Drain;
-            else if (ready(0, 50))                             in = Intent::Flurry;
+            drain(true);
+            consider(Intent::Flurry, 0, damage(1.5f, false) - heroDef() * 1.5f);
             break;
         case EnemyKind::Skeleton:
-            if (e.shieldTurns == 0 && ready(0, 55))            in = Intent::Shield;
-            else if (ready(1, 40))                             in = Intent::Heavy;
+        case EnemyKind::Golem:
+            shield();
+            heavy(1);
             break;
         case EnemyKind::Lizard:
-            if (hero.poisonTurns == 0 && ready(0, 65))         in = Intent::Poison;
-            else if (ready(1, 35))                             in = Intent::Flurry;
+            if (hero.poisonTurns == 0 && !reserved(Intent::Poison))
+                consider(Intent::Poison, 0, damage(0.8f, false) + (3 + std::min(depth, 12)) * 1.6f);
+            consider(Intent::Flurry, 1, damage(1.5f, false) - heroDef() * 1.5f);
             break;
-        case EnemyKind::Shaman: {
-            // heals whichever ally is hurt the most
-            int worst = -1;
-            for (int j = 0; j < foeCount(); ++j) {
-                const Enemy& a = foes()[j];
-                if (a.alive && a.hp < a.maxHp * 6 / 10 && (worst < 0 || a.hp * foes()[worst].maxHp < foes()[worst].hp * a.maxHp)) worst = j;
-            }
-            if (worst >= 0 && ready(0, 75))                    { in = Intent::Heal; e.healTarget = worst; }
-            else if (hero.weakTurns == 0 && ready(1, 60))      in = Intent::Curse;
+        case EnemyKind::Shaman:
+            for (int j = 0; j < foeCount(); ++j) heal(j, 0.25f);
+            curse();
             break;
-        }
         case EnemyKind::Wraith:
-            if (e.phaseTurns == 0 && ready(0, 55))             in = Intent::Phase;
-            else if (ready(1, 55))                             in = Intent::Drain;
+            if (physicalHero && e.phaseTurns == 0 && health > 0.25f)
+                consider(Intent::Phase, 0, playerPower * (0.45f + urgency * 0.55f));
+            drain(false);
             break;
         case EnemyKind::Ogre:
-            if (ready(0, 60))                                  in = Intent::Heavy;
-            break;
-        case EnemyKind::Golem:
-            if (e.shieldTurns == 0 && ready(0, 50))            in = Intent::Shield;
-            else if (ready(1, 55))                             in = Intent::Heavy;
+            heavy(0);
             break;
         case EnemyKind::Dragon:
-            if (!e.phase2 && e.hp <= e.maxHp / 2)              in = Intent::Fly;
-            else if (ready(0, 60))                             in = Intent::Heavy;
-            else if (hero.sunderTurns == 0 && ready(1, 55))    in = Intent::Sunder;
+            heavy(0);
+            sunder(1.2f);
+            if (!e.phase2 && health <= 0.5f) in = Intent::Fly;
             break;
         case EnemyKind::Demon:
-            if (ready(0, 60))                                  in = Intent::Fire;
-            else if (e.hp > e.maxHp / 2 && ready(1, 35))       in = Intent::Pact;
+            consider(Intent::Fire, 0, damage(1.3f, true) + (hero.burnTurns == 0 ? 7.f : 0.f));
+            if (health > 0.65f) consider(Intent::Pact, 1, playerPower < e.hp / 3.f ? basic * 1.22f : 0.f);
             break;
         case EnemyKind::Queen:
-            if (!e.phase2 && e.hp <= e.maxHp / 2)              in = Intent::Fly;
-            else if (ready(0, 55))                             in = Intent::Heavy;
-            else if (!e.phase2 && hero.weakTurns == 0 && ready(1, 50)) in = Intent::Curse;
-            else if (e.phase2 && ready(1, 60))                 in = Intent::Drain;
+            heavy(0);
+            if (e.phase2) drain(false);
+            else if (health <= 0.5f) in = Intent::Fly;
+            else curse();
             break;
         case EnemyKind::Mimic:
-            if (ready(0, 50))                                  in = Intent::Heavy;
-            else if (ready(1, 50))                             in = Intent::Drain;
+            heavy(0);
+            drain(true, hero.gold > 0 ? 5.f : 0.f);
             break;
     }
-    if (in == Intent::Heal && e.kind == EnemyKind::Slime) e.healTarget = fi;
+    e.healTarget = healTarget;
     e.intent = in;
     if (in == Intent::Heavy) {
         switch (e.kind) {
@@ -931,10 +1010,7 @@ void meleeFx(Game& g, EnemyKind k) {
 void Game::enemyBasicAttack(int fi, float mult) {
     Enemy& e = foes()[fi];
     const bool mag = statsOf(e).magicBasic;
-    if (mag) {
-        projectiles.push_back(Projectile{foeBase(fi), HERO_STAGE_POS, 0.f, 0.25f, 0.f,
-                                         e.kind == EnemyKind::Wraith ? ProjKind::Frost : ProjKind::DarkOrb});
-    } else {
+    if (!mag) {
         e.lunge = 0.35f;
         meleeFx(*this, e.kind);
     }
@@ -946,7 +1022,7 @@ void Game::healEnemy(int fi, int amount, float delay) {
     Enemy& e = foes()[fi];
     if (!e.alive || amount <= 0) return;
     const int before = e.hp;
-    e.hp = std::min(e.maxHp, e.hp + amount);
+    e.hp += std::min(e.maxHp - e.hp, amount);
     if (e.hp > before)
         floatText(foeBase(fi) + sf::Vector2f(0.f, -32.f * foeScale(fi)), "+" + std::to_string(e.hp - before), sf::Color(110, 255, 120), 20, delay);
 }
@@ -955,6 +1031,8 @@ void Game::enemyAct(int fi) {
     Enemy& e = foes()[fi];
     const std::string name = foeName(e);
     const sf::Vector2f base = foeBase(fi);
+    e.animatedIntent = e.intent;
+    e.actionMotion = 0.45f;
     const sf::Vector2f overEnemy = base + sf::Vector2f(0.f, -32.f * foeScale(fi));
     const sf::Vector2f overHero = HERO_STAGE_POS + sf::Vector2f(0, -90);
 
@@ -965,22 +1043,16 @@ void Game::enemyAct(int fi) {
         case Intent::Heavy: {
             const bool mag = heavyMagic(e);
             addLog(std::string(heavyName(e)) + "!");
-            if (mag) {
-                projectiles.push_back(Projectile{base, HERO_STAGE_POS, 0.f, 0.3f, 0.f,
-                                                 e.kind == EnemyKind::Dragon ? ProjKind::Fireball : ProjKind::DarkOrb});
-                if (e.kind == EnemyKind::Dragon)
-                    for (int k = 0; k < 40; ++k) {   // a stream of fire from the jaws
-                        const float f = randFloat(0.f, 1.f);
-                        particles.push_back(Particle{base + (HERO_STAGE_POS - base) * f * 0.3f + sf::Vector2f(-40.f, -20.f),
-                                                     {randFloat(-520.f, -380.f), randFloat(-40.f, 60.f)}, 0.6f, 0.6f,
-                                                     randFloat(4.f, 8.f), 0.f, 0.97f, sf::Color(255, randInt(90, 200), 40), true});
-                    }
-                audio.play(Sfx::Fire);
-            } else {
-                e.lunge = 0.35f;
+            if (!mag) {
+                e.lunge = e.kind == EnemyKind::Golem ? 0.f : 0.35f;
                 audio.play(e.kind == EnemyKind::Mimic ? Sfx::Chomp : Sfx::Smash);
                 fx(FxKind::Impact, HERO_STAGE_POS, sf::Color(255, 220, 160), 0.35f, 0.1f, 1.3f);
-                fx(FxKind::Ring, HERO_STAGE_POS + sf::Vector2f(0, 50), sf::Color(200, 170, 130), 0.5f, 0.1f, 1.5f);
+                if (e.kind == EnemyKind::Golem)
+                    fx(FxKind::Ring, HERO_STAGE_POS + sf::Vector2f(0, 50), sf::Color(200, 170, 130), 0.55f, 0.1f, 2.4f);
+                else if (e.kind == EnemyKind::Mimic)
+                    fx(FxKind::Bite, HERO_STAGE_POS, sf::Color(255, 190, 140), 0.35f, 0.1f, 1.6f);
+                else
+                    fx(FxKind::Slash, HERO_STAGE_POS, sf::Color(255, 215, 160), 0.35f, 0.1f, 1.6f, -65.f);
                 burst(HERO_STAGE_POS + sf::Vector2f(0, 50), 30, sf::Color(150, 120, 90), 80.f, 250.f, 2.f, 5.f, 0.7f, 400.f);
             }
             addShake(16.f);
@@ -996,9 +1068,13 @@ void Game::enemyAct(int fi) {
         }
         case Intent::Heal: {
             const int t = std::clamp(e.healTarget, 0, foeCount() - 1);
-            Enemy& target = foes()[t].alive ? foes()[t] : e;
-            const int ti = foes()[t].alive ? t : fi;
-            const int heal = target.maxHp * (e.kind == EnemyKind::Slime ? 30 : 25) / 100;
+            if (!foes()[t].alive || foes()[t].hp >= foes()[t].maxHp) {
+                enemyBasicAttack(fi);
+                break;
+            }
+            Enemy& target = foes()[t];
+            const int ti = t;
+            const int heal = static_cast<int>(target.maxHp * (e.kind == EnemyKind::Slime ? 30LL : 25LL) / 100);
             healEnemy(ti, heal);
             if (e.kind == EnemyKind::Slime) addLog(F("{0} oozes and regenerates!", name));
             else if (ti == fi) addLog(F("{0} chants and mends its wounds!", name));
@@ -1011,6 +1087,7 @@ void Game::enemyAct(int fi) {
         }
         case Intent::Shield:
             e.shieldTurns = 3;
+            fx(FxKind::Bubble, base, sf::Color(230, 225, 200), 0.55f, 0.f, foeScale(fi) / 3.f);
             addLog(e.kind == EnemyKind::Golem ? F("{0}'s stone skin hardens! (+8 DEF)", name) : F("{0} raises a Bone Shield! (+8 DEF)", name));
             floatText(overEnemy, e.kind == EnemyKind::Golem ? T("HARDEN") : T("BONE SHIELD"), sf::Color(230, 225, 200), 18);
             audio.play(Sfx::Shield);
@@ -1031,8 +1108,6 @@ void Game::enemyAct(int fi) {
             break;
         case Intent::Fire:
             addLog(T("Hellfire Bolt!"));
-            projectiles.push_back(Projectile{base, HERO_STAGE_POS, 0.f, 0.3f, 0.f, ProjKind::Fireball});
-            audio.play(Sfx::Fire);
             if (damageHero(enemyDamage(e, 1.3f, true), true, fi, true)) {
                 hero.burnTurns = 2;
                 hero.burnDmg = 6;
@@ -1085,7 +1160,7 @@ void Game::enemyAct(int fi) {
             e.lunge = 0.35f;
             addLog(e.kind == EnemyKind::Bat ? F("{0} attacks in a frenzy!", name) : F("{0} claws three times!", name));
             audio.play(e.kind == EnemyKind::Bat ? Sfx::Flap : Sfx::Swing);
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < 3 && hero.hp > 0 && e.alive; ++i) {
                 fx(FxKind::Claw, HERO_STAGE_POS + sf::Vector2f(randFloat(-10, 20), randFloat(-30, 10)), sf::Color(255, 230, 230), 0.25f, 0.08f * i, 0.8f, randFloat(-30.f, 30.f));
                 damageHero(enemyDamage(e, 0.5f, false), true, fi, false);
             }
@@ -1108,7 +1183,7 @@ void Game::enemyAct(int fi) {
         case Intent::Pact: {
             const int cost = e.maxHp / 10;
             e.hp = std::max(1, e.hp - cost);
-            e.atk += 4;
+            e.atk = std::min(e.atk, std::numeric_limits<int>::max() - 4) + 4;
             addLog(F("{0} makes a Dark Pact: it bleeds, but grows stronger!", name));
             floatText(overEnemy, T("ATK UP"), sf::Color(255, 80, 80), 20);
             burst(base, 40, sf::Color(255, 40, 40), 40.f, 160.f, 2.f, 4.f, 0.9f, -60.f, true);
@@ -1118,7 +1193,7 @@ void Game::enemyAct(int fi) {
         }
         case Intent::Fly:
             e.phase2 = true;
-            e.atk = e.atk * 5 / 4;
+            e.atk += std::min(e.atk / 4, std::numeric_limits<int>::max() - e.atk);
             e.cd[0] = 1;
             if (e.kind == EnemyKind::Dragon) {
                 addLog(T("The Dragon takes to the air! Weapons will often miss."));
@@ -1136,6 +1211,51 @@ void Game::enemyAct(int fi) {
             zoom = 1.f;
             break;
     }
+}
+
+// Travel and turn timing use the same scaled duration. Damage and status
+// effects resolve when the projectile reaches the hero.
+float Game::launchEnemyProjectile(int fi) {
+    Enemy& e = foes()[fi];
+    if (!e.alive || e.stunned || e.frozen) return 0.f;
+    ProjKind projectile;
+    float travel;
+    switch (e.intent) {
+        case Intent::Attack:
+            if (!statsOf(e).magicBasic) return 0.f;
+            projectile = e.kind == EnemyKind::Wraith ? ProjKind::Frost : ProjKind::DarkOrb;
+            travel = 0.25f;
+            break;
+        case Intent::Heavy:
+            if (!heavyMagic(e)) return 0.f;
+            projectile = e.kind == EnemyKind::Dragon ? ProjKind::Fireball : ProjKind::DarkOrb;
+            travel = 0.3f;
+            break;
+        case Intent::Fire:
+            projectile = ProjKind::Fireball;
+            travel = 0.3f;
+            break;
+        default:
+            return 0.f;
+    }
+    travel *= spd();
+    const float scale = foeScale(fi);
+    auto origin = foePos(fi) + sf::Vector2f(-8.f * scale, -13.f * scale);
+    if (e.kind == EnemyKind::Dragon) origin += sf::Vector2f(-12.f * scale, e.phase2 ? -14.f * scale : 0.f);
+    projectiles.push_back(Projectile{origin, HERO_STAGE_POS, 0.f, travel, 0.f, projectile});
+    if (e.kind == EnemyKind::Dragon && e.intent == Intent::Heavy) {
+        const auto velocity = (HERO_STAGE_POS - origin) / travel;
+        for (int k = 0; k < 24; ++k) {
+            const float life = travel * randFloat(0.55f, 1.f);
+            particles.push_back(Particle{origin, velocity * randFloat(0.7f, 1.f) + sf::Vector2f(0.f, randFloat(-95.f, 95.f)),
+                                         life, life, randFloat(4.f, 8.f), 0.f, 0.97f,
+                                         sf::Color(255, randInt(90, 200), 40), true});
+        }
+    }
+    e.animatedIntent = e.intent;
+    e.actionMotion = 0.45f;
+    audio.play(projectile == ProjKind::Fireball ? Sfx::Fire : Sfx::Zap, 70.f);
+    return travel;
 }
 
 void Game::foeTurn(int fi) {
@@ -1169,7 +1289,7 @@ bool Game::tickEnemyStatus(int fi) {
         floatText(p + sf::Vector2f(0, 20), "-" + std::to_string(d), sf::Color(255, 150, 60), 18, 0.5f);
         burst(base, 12, sf::Color(255, 140, 40), 20.f, 70.f, 2.f, 3.5f, 0.7f, -120.f, true);
     }
-    if (e.elite == ELITE_REGEN && e.hp > 0) healEnemy(fi, std::max(1, e.maxHp * 8 / 100), 0.6f);
+    if (e.elite == ELITE_REGEN && e.hp > 0) healEnemy(fi, std::max(1, e.maxHp / 20), 0.6f);
     if (e.weakTurns > 0) --e.weakTurns;
     if (e.shieldTurns > 0) --e.shieldTurns;
     if (e.phaseTurns > 0) --e.phaseTurns;
@@ -1218,12 +1338,12 @@ void Game::endRound() {
         loseBattle();
         return;
     }
-    for (int i = 0; i < foeCount(); ++i) {
-        Enemy& e = foes()[i];
+    for (Enemy& e : foes()) {
         if (!e.alive) continue;
         for (int& c : e.cd) if (c > 0) --c;
-        chooseIntent(i);
     }
+    for (int i = 0; i < foeCount(); ++i)
+        if (foes()[i].alive) chooseIntent(i);
     fixTarget();
 }
 
@@ -1267,6 +1387,7 @@ void Game::winBattle() {
     result = BattleResult::Won;
     endTimer = boss ? 2.2f : 1.3f;
     actQueue.clear();
+    pendingEnemyImpact = -1;
     actTimer = -1.f;
     unlock(ACH_FIRST);
     if (count >= 3 && !battleHurt) unlock(ACH_UNTOUCH);
@@ -1297,8 +1418,9 @@ bool Game::gainXp(int amount) {
 }
 
 int rollRarity(int depth, int bonus) {
-    const int r = randInt(1, 100) + bonus;
-    if (r > 98 - depth / 2) return R_LEGEND;
+    const int roll = randInt(1, 100);
+    if (roll > 100 - std::min(5, 1 + depth / 6 + (bonus > 0 ? 2 : 0))) return R_LEGEND;
+    const int r = roll + bonus;
     if (r > 88 - depth) return R_EPIC;
     if (r > 55 - depth) return R_RARE;
     return R_COMMON;
@@ -1376,7 +1498,7 @@ void Game::finishBattle() {
             } else if (finalBoss) {
                 addLog(T("The Queen falls... but the Abyss goes deeper."));
                 hero.cons[C_POTION] += 2;
-                addItem(genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls), true);
+                addItem(genItem(randInt(0, SLOT_COUNT - 1), chance(20) ? R_LEGEND : R_EPIC, depth, hero.cls), true);
             } else {
                 for (const Enemy& e : mob.squad) rollLoot(e);
             }
@@ -1432,6 +1554,7 @@ void Game::updateBattle(float dt) {
         Enemy& e = foes()[i];
         e.flash = std::max(0.f, e.flash - dt);
         e.lunge = std::max(0.f, e.lunge - dt);
+        e.actionMotion = std::max(0.f, e.actionMotion - dt);
         e.knock = std::max(0.f, e.knock - dt * 90.f);
         if (e.death != 0.f && e.death < 1.f) e.death = std::min(1.f, e.death + dt / 0.9f);
         if (e.death > 0.f && e.death - dt / 0.9f <= 0.f) {   // the death animation just started
@@ -1461,9 +1584,18 @@ void Game::updateBattle(float dt) {
         actTimer -= dt;
         if (actTimer <= 0.f) {
             actTimer = -1.f;
-            if (!actQueue.empty()) {
-                const int fi = actQueue.front();
-                actQueue.erase(actQueue.begin());
+            if (pendingEnemyImpact >= 0 || !actQueue.empty()) {
+                int fi = pendingEnemyImpact;
+                pendingEnemyImpact = -1;
+                if (fi < 0) {
+                    fi = actQueue.front();
+                    actQueue.erase(actQueue.begin());
+                    actTimer = launchEnemyProjectile(fi);
+                    if (actTimer > 0.f) {
+                        pendingEnemyImpact = fi;
+                        return;
+                    }
+                }
                 if (foes()[fi].alive) foeTurn(fi);
                 if (hero.hp <= 0) {
                     loseBattle();

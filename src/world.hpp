@@ -7,7 +7,7 @@
 Game::Game() {
     loadSettings();
     loadProfile();
-    difficulty = std::clamp(profile.difficulty, 0, 2);
+    difficulty = std::clamp(profile.difficulty, 0, DIFFICULTY_COUNT - 1);
     mode = std::clamp(profile.mode, 0, 1);
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
     if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
@@ -275,13 +275,14 @@ void Game::beginNode(NodeType type, int themeIdx) {
     theme = static_cast<Theme>(themeIdx);
     path.resize(depth);
     path.push_back(static_cast<int>(type));
-    saveRun();                               // progress is saved at the start of every room
     loadRoom();
+    saveRun();                               // save the newly generated room and its entry stats
 }
 
 // Builds the current room. Its random content depends only on the run seed and the
 // depth, so loading a saved game recreates exactly the same room.
-void Game::loadRoom() {
+void Game::loadRoom(int savedEntryKills) {
+    roomEntryKills = savedEntryKills >= 0 ? savedEntryKills : hero.kills;
     rng.seed(runSeed * 31u + static_cast<unsigned>(depth) * 104729u + static_cast<unsigned>(nodeType));
     mobs.clear();
     props.clear();
@@ -315,7 +316,7 @@ void Game::loadRoom() {
             treasureMimic = depth >= 3 && chance(22);
             treasureGold = randInt(25, 45) + depth * 6;
             treasureItem = genItem(randInt(0, SLOT_COUNT - 1), chance(30 + depth * 2) ? R_EPIC : R_RARE, depth, hero.cls);
-            if (chance(4 + depth)) treasureItem = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
+            if (chance(std::min(5, 1 + depth / 4))) treasureItem = genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls);
             break;
     }
     buildBackground();
@@ -353,6 +354,16 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     e.atk = std::max(3, static_cast<int>(std::round(st.atk * atkMul)));
     e.def = st.def + (elite == ELITE_ARMORED ? 6 : 0);
     e.mr = st.mr + (elite == ELITE_ARMORED ? 6 : 0);
+    if (difficulty == ESCALATION_DIFFICULTY) {
+        const double multiplier = escalationMultiplier(roomEntryKills);
+        const auto scale = [multiplier](int stat) {
+            return static_cast<int>(std::round(std::min(stat * multiplier, static_cast<double>(std::numeric_limits<int>::max()))));
+        };
+        e.hp = e.maxHp = scale(e.maxHp);
+        e.atk = scale(e.atk);
+        e.def = scale(e.def);
+        e.mr = scale(e.mr);
+    }
     e.dodgeBonus = elite == ELITE_SWIFT ? 20 : 0;
     e.animOffset = randFloat(0.f, 10.f);
     e.shownHp = e.ghostHp = static_cast<float>(e.hp);
@@ -483,8 +494,8 @@ void Game::finishRun(bool won) {
         int n = 0;
         for (int i = 0; i < CLASS_COUNT; ++i) if (profile.classWins & (1u << i)) ++n;
         if (n >= 3) unlock(ACH_MASTER);
-        if (difficulty == 2) unlock(ACH_HARD);
-        if (difficulty == 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
+        if (difficulty >= 2) unlock(ACH_HARD);
+        if (difficulty >= 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
     }
     deleteSave();
     saveProfile();
@@ -649,7 +660,7 @@ void Game::genShop() {
     for (bool& b : shopBought) b = false;
     for (int i = 0; i < 3; ++i) {
         const int roll = randInt(1, 100);
-        const int rarity = roll <= 4 + depth ? R_LEGEND : roll <= 22 + depth * 2 ? R_EPIC : roll <= 65 ? R_RARE : R_COMMON;
+        const int rarity = roll <= std::min(4, depth / 4) ? R_LEGEND : roll <= 22 + depth * 2 ? R_EPIC : roll <= 65 ? R_RARE : R_COMMON;
         shopItems.push_back(genItem(i < SLOT_COUNT ? i : randInt(0, SLOT_COUNT - 1), rarity, depth + 1, hero.cls));
     }
 }

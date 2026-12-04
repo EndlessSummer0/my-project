@@ -157,7 +157,7 @@ void Game::loadProfile() {
     profile.ach = static_cast<unsigned>(getInt(kv, "ach", 0)) & ((1u << ACH_COUNT) - 1);
     profile.eliteKills = std::max(0, getInt(kv, "elites", 0));
     profile.classWins = static_cast<unsigned>(getInt(kv, "wins", 0)) & ((1u << CLASS_COUNT) - 1);
-    profile.difficulty = std::clamp(getInt(kv, "difficulty", 1), 0, 2);
+    profile.difficulty = std::clamp(getInt(kv, "difficulty", 1), 0, DIFFICULTY_COUNT - 1);
     profile.mode = std::clamp(getInt(kv, "mode", 0), 0, 1);
     profile.relic = std::clamp(getInt(kv, "relic", 0), 0, RELIC_COUNT - 1);
     profile.scores.clear();
@@ -167,7 +167,7 @@ void Game::loadProfile() {
         e.score = std::max(0, v[i]);
         e.depth = std::max(0, v[i + 1]);
         e.cls = std::clamp(v[i + 2], 0, CLASS_COUNT - 1);
-        e.diff = std::clamp(v[i + 3], 0, 2);
+        e.diff = std::clamp(v[i + 3], 0, DIFFICULTY_COUNT - 1);
         e.mode = std::clamp(v[i + 4], 0, 1);
         e.level = std::max(1, v[i + 5]);
         e.won = v[i + 6] != 0;
@@ -209,6 +209,7 @@ void Game::saveRun() {
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
+    out << "roomEntryKills " << roomEntryKills << "\n";
     out << "path";
     for (int p : path) out << " " << p;
     out << "\nhero " << h.level << " " << h.xp << " " << h.xpNext << " " << h.statPoints << " " << h.spentPoints << " " << h.hp
@@ -269,7 +270,7 @@ bool Game::loadRun() {
     }
     Hero h;
     h.cls = static_cast<ClassType>(std::clamp(run[0], 0, CLASS_COUNT - 1));
-    difficulty = std::clamp(run[1], 0, 2);
+    difficulty = std::clamp(run[1], 0, DIFFICULTY_COUNT - 1);
     mode = std::clamp(run[2], 0, 1);
     relic = std::clamp(run[3], 0, RELIC_COUNT - 1);
     depth = std::clamp(run[4], 0, 999);
@@ -319,7 +320,7 @@ bool Game::loadRun() {
     log.clear();
     turnCount = 0;
     addLog(T("Welcome back."));
-    loadRoom();
+    loadRoom(std::clamp(getInt(kv, "roomEntryKills", hero.kills), 0, hero.kills));
     restoreRoom(getInts(kv, "room"));
     return true;
 }

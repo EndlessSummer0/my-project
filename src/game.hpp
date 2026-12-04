@@ -48,6 +48,8 @@ struct Enemy {
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
     bool hitHeavy = false;
+    Intent animatedIntent = Intent::Attack;
+    float actionMotion = 0.f;
     float shownHp = 0.f, ghostHp = 0.f;
 };
 
@@ -217,6 +219,7 @@ struct Game {
     bool runActive = false;
     bool runUntouched = true;           // for the "Untouchable" achievement
     int runEliteKills = 0;
+    int roomEntryKills = 0;
 
     // room
     std::vector<Mob> mobs;
@@ -237,6 +240,7 @@ struct Game {
     int targetIdx = 0;
     std::vector<int> actQueue;          // foes still to act this round
     float actTimer = -1.f;
+    int pendingEnemyImpact = -1;
     float battleIntro = 0.f;
     float endTimer = -1.f;
     BattleResult result = BattleResult::None;
@@ -347,7 +351,7 @@ struct Game {
     // ----- rooms, map, exploration (world.hpp) -----
     void newRun(ClassType c);
     void beginNode(NodeType type, int themeIdx);
-    void loadRoom();
+    void loadRoom(int savedEntryKills = -1);
     void buildBackground();
     Enemy makeEnemy(EnemyKind k, bool follower, int elite);
     void spawnMobs();
@@ -396,6 +400,8 @@ struct Game {
     void cycleTarget(int d);
     int heroAttackPower() const;
     int heroSpellPower() const;
+    float heroCritMultiplier(bool magic) const;
+    int bombPower(bool primary) const;
     int heroDef() const;
     int heroMr() const;
     int effDef(const Enemy& e) const;
@@ -428,6 +434,7 @@ struct Game {
     void healEnemy(int fi, int amount, float delay = 0.3f);
     void enemyAct(int fi);
     void foeTurn(int fi);
+    float launchEnemyProjectile(int fi);
     bool tickEnemyStatus(int fi);
     void endRound();
     void beginEnemyPhase();
@@ -533,7 +540,7 @@ struct Game {
                     const bool vsyncWorks = pacingTime / 60.f > 1.f / 260.f;
                     if (!vsyncWorks) {
                         window.setVerticalSyncEnabled(false);
-                        window.setFramerateLimit(120);
+                        window.setFramerateLimit(60);
                     }
                     pacing = vsyncWorks ? Pacing::VSync : Pacing::Limited;
                 }
