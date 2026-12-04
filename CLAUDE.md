@@ -7,13 +7,13 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - A 2D dungeon crawler in **C++17 + SFML 2.6.1**.
 - **Exploring**: you walk around a top-down room. Touching a monster group starts a battle.
 - **Battles**: turn based, side view, up to 3 monsters at a time. Every enemy shows its next move ("intents").
-- **6 classes**: Swordsman, Archer, Berserker, Mage, Rogue, Paladin.
-  - Each has 2 skills.
+- **12 classes**: Swordsman, Archer, Berserker (start unlocked); Mage, Rogue, Paladin (win Story on Normal+); Samurai, Lancer, Spellblade (Hard+); Martial Artist, Necromancer, Runesmith (Infinite Escalation). Unlocks use `profile.bestStoryWin`.
+  - Each has 2 skills. Skills unlock on the third player turn of a fight (`FIRST_SKILL_TURN`).
   - After every level-up the player gets attribute points to spend.
   - Each class has a perk tree.
 - **12 monsters**: Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic. Elite monsters exist too.
 - **Story mode**: 9 themed areas. The Demon Queen waits at depth 12.
-- **Endless mode.**
+- **Endless mode.** Difficulties: Easy, Normal, Hard, Infinite Escalation (enemies scale with kills).
 - **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss).
 - **Extras**: relics, achievements, an Options screen, and saving.
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
@@ -44,6 +44,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 | `src/lang.hpp`, `src/lang_table.hpp` | `T("text")` and `F("text {0}", v)`. New strings need a manual EN→ES/PT/FR entry in `TR_TABLE`. |
 | `src/data.hpp` | Classes, skills, perks, items, monsters (`EnemyKind`), themes (`THEMES[9]`), node types, relics and achievements. |
 | `src/art.hpp` | Loads the embedded pictures into `g_art` and provides `drawPic()` / `drawIcon()`. It has a white-flash shader, plus `itemIcon()` and `relicIcon()`. |
+| `src/motion.hpp` | 12-key-pose motion curves for hero skills and enemy actions. |
 | `src/sprites.hpp` | `drawEnemyArt` / `drawHeroArt` animate the pictures. The old shape drawings are kept as a fallback. |
 | `src/game.hpp` | The `Game` struct and the main loop, including frame pacing (VSync probe, otherwise a 120 fps cap). |
 | `src/world.hpp` | Window, rooms, map, exploration, shop, rest, treasure and character sheet. |
@@ -52,9 +53,11 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 | `src/persist.hpp` | Settings, profile and the run save. |
 | `font_data.hpp` | The embedded font (from `tools/embed_font.cpp`). |
 | `art_data.hpp` | Embedded PNGs, about 7 MB of source. Made by `tools/embed_art.cpp` from `art/game/` and the manifest. |
-| `art/game/*.png` + `manifest.txt` | The 123 cut-out pictures, colour-reduced to 256-colour PNG. Manifest columns: `name anchorX anchorY unitsPerPixel footY`. |
+| `art/game/*.png` + `manifest.txt` | About 460 cut-out pictures (12 heroes with 6 poses, in-betweens and walk steps), colour-reduced to 256-colour PNG. Manifest columns: `name anchorX anchorY unitsPerPixel footY`. |
 | `art/source/` | The original sheets from ChatGPT, plus the cleaned Mage and Paladin sheets. |
 | `art/tools/` | Python (numpy + Pillow) asset scripts: `build.py`, `clean.py`, `contact.py`, `lib.py`. |
+| `tests/game_checks.cpp` | Codex's automated checks (options, saves, loot, classes). Build like the game with `tests/game_checks.cpp` instead of `dungeon_sfml.cpp`, run with a display; prints "Game checks passed". |
+| `tools/inbetween_heroes.py` | Makes the in-between hero frames (`pose_*`, `step_*`). |
 | `tools/screenshot_test.cpp` | Test program that plays the game and saves screenshots (menu, explore, battle, attack, skill, map, shop). |
 | `release/` | The Windows zip and its `README.txt`. |
 
@@ -70,7 +73,8 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 
 - Every picture is drawn the way the old shapes were: around the origin, about 40 game units tall, **facing right**. The caller flips and scales it.
 - Feet are at local y = 17 for heroes and about 18 for monsters (the `footY` column).
-- **Heroes** have 4 battle frames: idle, attack, skill, hurt.
+- **Heroes** have 6 battle frames: idle, attack, skill, hurt, focus, guard, plus 4 in-between frames per pose (`pose_<cls>_<pose>_<n>`) and 6 extra walk steps (`step_`).
+- **Loading**: at startup only what the menu needs is loaded (idle + walk of every class, monsters, icons, etc.). `Art::loadHeroMotion(cls)` loads the playing class's action poses, in-betweens and steps and frees the previous class's (`Art::classOnly()` decides). Called from `newRun` and `loadRun`.
   - `heroPoseSkill` is set by `setPose(..., true)` inside `useSkill`. It picks the skill frame; basic attacks use the attack frame.
   - Walking uses 6 frames picked from `hero.walk`.
   - Idle breathes slightly.
@@ -159,6 +163,9 @@ Wine was broken in the old container, so the exe could not be run there. Test th
 
 ### Checks used before shipping
 
+- **After merging someone else's code, rebuild the Windows zip.** Codex does not rebuild it.
+- The random-input test can only pick unlocked classes: set `profile.bestStoryWin = 3` in the test to cover all 12.
+
 - **Memory errors**: build with `-fsanitize=address,undefined` and run a random-input test. It sends random keys and clicks, calls `update(1/60)` and `draw()`, and uses `startFromMenu`, `startBattle`, `basicAttack` and `useSkill`. It should report no errors.
 - **Steady memory**: memory use must not grow over a long run. A font texture leak happened before: SFML caches glyphs per (character size, bold, outline thickness), so never animate the outline thickness.
 - Test that save and restore work, including an opened Mimic and old saves with no `room` line.
@@ -177,6 +184,7 @@ Wine was broken in the old container, so the exe could not be run there. Test th
 4. Fixed a font memory leak (the animated title outline). Added frame pacing.
 5. Added all the painted art: heroes, walk cycles, monsters, props, icons, effects and battle backgrounds.
 6. Swapped in the new Mage and Paladin battle sheets that match their walk frames.
+7. Codex (another AI the user also uses) added: combat/AI rework, 6 more classes with unlocks, in-between frames, enemy motion poses, Infinite Escalation (PRs 3-6 on GitHub; 3 and 4 merged to main, 5 and 6 open). I merged `codex/escalation-heroes` into this branch, loaded action poses per class (about 10 MB less graphics memory), and rebuilt the Windows zip, which Codex had not rebuilt.
 
 ## Ideas for next time (not started)
 

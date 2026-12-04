@@ -7,7 +7,11 @@ Your settings, achievements and saved run are kept in %APPDATA%\DungeonOfTheDemo
 (the Options screen shows the folder), so the exe can be in any folder.
 
 Menu
-  Pick a class (1 - 6 or click), the difficulty, the mode (Story / Endless) and a relic.
+  Pick a class (click it, or 1 - 9), the difficulty, the mode (Story / Endless) and a relic.
+  You start with Swordsman, Archer and Berserker. Win Story mode to unlock more:
+    Normal or higher -> Mage, Rogue, Paladin
+    Hard or higher -> Samurai, Lancer, Spellblade
+    Infinite Escalation -> Martial Artist, Necromancer, Runesmith
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.
   Continue: go on with your saved run (it is saved when you go back to the menu or quit).
@@ -15,7 +19,7 @@ Menu
 Controls
   Anywhere:  mouse or arrows + Enter, Esc = back / pause, F11 = full screen, M = mute
   Explore:   WASD / ZQSD / arrows or click to move, H = potion, C = character sheet
-  Battle:    1 Attack, 2 / 3 Skills, 4 Defend, 5 Items, 6 Flee
+  Battle:    1 Attack, 2 / 3 Skills (from turn 3), 4 Defend, 5 Items, 6 Flee
              Tab / Q / E or click a monster to change the target
   Character: tabs Attributes / Equipment / Skills. Click a bag item to equip it,
              right-click or Delete to drop it.
