@@ -37,10 +37,13 @@ constexpr int POSE_INBETWEENS = 4;
 enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT };
 
 struct Art {
-    ArtPic hero[6][HERO_FRAMES];
-    ArtPic walk[6][WALK_FRAMES];
-    ArtPic step[6][WALK_FRAMES];
-    ArtPic transition[6][HERO_FRAMES - 1][POSE_INBETWEENS];
+    static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin"};
+    static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
+
+    ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
+    ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
+    ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
+    ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
     ArtPic monster[ENEMY_KINDS];
     ArtPic prop[ART_PROP_COUNT];
     ArtPic icon[ICON_COUNT];
@@ -51,19 +54,26 @@ struct Art {
     bool shaderOk = false;
     bool loaded = false;
     int motionClass = -1;
-    static constexpr const char* HERO_NAMES[CLASS_COUNT] = {
-        "swordsman", "archer", "berserker", "mage", "rogue", "paladin"
-    };
     bool enabled = true;          // "Classic art" option turns it off
 
     bool on() const { return loaded && enabled; }
-    const ArtPic* heroPic(ClassType c, int f) const { const ArtPic& p = hero[static_cast<int>(c)][f]; return on() && p.ok ? &p : nullptr; }
-    const ArtPic* walkPic(ClassType c, int f) const { const ArtPic& p = walk[static_cast<int>(c)][f]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* heroPic(ClassType c, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        const ArtPic& p = hero[static_cast<int>(c)][f];
+        return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* walkPic(ClassType c, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        const ArtPic& p = walk[static_cast<int>(c)][f];
+        return on() && p.ok ? &p : nullptr;
+    }
     const ArtPic* stepPic(ClassType c, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
         const ArtPic& p = step[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
     const ArtPic* transitionPic(ClassType c, int pose, int f) const {
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
         const ArtPic& p = transition[static_cast<int>(c)][pose - 1][f];
         return on() && p.ok ? &p : nullptr;
     }
@@ -86,7 +96,7 @@ struct Art {
         static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss"};
         static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
         static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
-        for (int c = 0; c < 6; ++c) {
+        for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
             for (int f = 0; f < HERO_FRAMES; ++f)
                 if (n == std::string("hero_") + HERO_NAMES[c] + "_" + POSE[f]) return &hero[c][f];
             for (int f = 0; f < WALK_FRAMES; ++f) {
@@ -130,6 +140,8 @@ struct Art {
             for (auto& pose : transition[motionClass])
                 for (auto& pic : pose) pic = ArtPic{};
         }
+        motionClass = -1;
+        if (id >= PAINTED_HERO_COUNT) return;
         motionClass = id;
         const auto suffix = std::string(HERO_NAMES[id]) + "_";
         const auto walkPrefix = "step_" + suffix;
@@ -208,7 +220,11 @@ void drawIcon(sf::RenderTarget& t, const ArtPic& p, sf::Vector2f c, float size, 
 // Icon picture for an item, or -1.
 int itemIcon(const Item& it) {
     if (!it.valid()) return -1;
-    if (it.slot == SLOT_WEAPON) return ICON_SWORD + std::clamp(it.kind, 0, 5);
+    if (it.slot == SLOT_WEAPON) {
+        if (it.kind == W_LANCE) return ICON_STAFF;
+        if (it.kind == W_KATANA || it.kind == W_SPELLSWORD) return ICON_SWORD;
+        return ICON_SWORD + std::clamp(it.kind, 0, static_cast<int>(W_MACE));
+    }
     if (it.slot == SLOT_ARMOR) return it.kind ? ICON_ARMOR_HEAVY : ICON_ARMOR_LIGHT;
     return ICON_RING;
 }

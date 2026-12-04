@@ -143,6 +143,7 @@ struct Profile {
     unsigned ach = 0;
     int eliteKills = 0;
     unsigned classWins = 0;
+    int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int difficulty = 1, mode = 0, relic = 0;
 };
@@ -264,6 +265,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
+    std::string classUnlockNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -460,6 +462,7 @@ struct Game {
     bool focused(int id) const { return focusId == id; }
     void pause();
     void openOptions(State from);
+    bool classUnlocked(int cls) const;
     void startFromMenu(int cls);
     void returnToMenu();
     void pollJoystick(float dt);

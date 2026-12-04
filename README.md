@@ -14,17 +14,21 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 
 ## How to play
 
-- In the menu pick a **class**, a **difficulty** (Easy / Normal / Hard), a **mode** and a starting **relic**:
+- In the menu pick a **class**, a **difficulty** (Easy / Normal / Hard / Infinite Escalation), a **mode** and a starting **relic**:
   - **Story**: 12 depths, the **Red Dragon** at depth 6 and the **Demon Queen** at depth 12.
   - **Endless**: go as deep as you can for a high score. A boss waits every 6 depths and monsters keep getting stronger.
   - **Relics** are small starting bonuses. You unlock them with achievements.
-- Six classes, each with two skills, a passive and **3 skill upgrades** to choose at levels 3, 6 and 9:
+- Start with **Swordsman, Archer, and Berserker**. Defeat the Demon Queen in **Story on Normal or higher** to unlock Mage, Rogue, and Paladin. Win **Story on Hard or higher** to unlock Samurai, Lancer, and Spellblade. Unlocks are saved to your profile.
+- Each class has two skills, a passive and **3 skill upgrades** to choose at levels 3, 6 and 9:
   - **Swordsman**: Power Strike (can stun) and Rally (heal and cure). Defend blocks 80%.
   - **Archer**: Volley (arrows at random foes) and Venom Arrow (poison). Dodges often.
   - **Berserker**: Frenzy (huge hit, costs HP) and War Cry (foes deal less damage). Rages at low HP.
   - **Mage**: Arcane Bolt, Fireball (burns, splashes) and Frost Lance (can freeze). Spells hit Magic Res, not Defense.
   - **Rogue**: Backstab (triple damage on stunned, frozen or poisoned foes) and Smoke Bomb. Attacks steal gold.
   - **Paladin**: Holy Smite (damage and healing) and Divine Shield. Holy attacks hurt undead and demons.
+  - **Samurai**: Iaijutsu and Still Mind. Focus guarantees a critical hit, and physical criticals deal extra damage.
+  - **Lancer**: Skewer and Sweeping Lance. Thrust through armor or sweep a group.
+  - **Spellblade**: Arcane Edge and Runic Ward. Restore Mana with basic attacks and empower Arcane Edge while shielded.
 - **Choose your path**: after each room you pick the next door on the map: Battle, **Elite** battle
   (tougher monsters with a trait, better loot), **Merchant**, **Campfire** (heal or train), **Treasure**
   (watch out for Mimics) or a **Boss**.

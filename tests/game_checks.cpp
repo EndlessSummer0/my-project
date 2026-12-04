@@ -42,6 +42,75 @@ void checkOptions(Game& game, bool fullscreen) {
     assert(game.settings.shake != shake && game.settings.fullscreen != fullscreen);
 }
 
+void checkClassUnlocks(Game& game) {
+    game.profile = Profile{};
+    game.state = State::Menu;
+    for (int cls = 0; cls < CLASS_COUNT; ++cls)
+        assert(game.classUnlocked(cls) == (cls < STARTER_CLASS_COUNT));
+    game.activate(W_CLASS + static_cast<int>(ClassType::Mage));
+    assert(game.state == State::Menu && !game.runActive);
+    game.onKey(sf::Keyboard::Num7);
+    assert(game.state == State::Menu && !game.runActive);
+
+    auto finish = [&](int difficulty, int mode, bool won) {
+        game.difficulty = difficulty;
+        game.mode = mode;
+        game.newRun(ClassType::Swordsman);
+        game.depth = QUEEN_DEPTH;
+        game.finishRun(won);
+        game.profile = Profile{};
+        game.loadProfile();
+    };
+    finish(0, 0, true);
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Mage)));
+    finish(2, 1, false);
+    assert(game.profile.bestStoryWin == 0);
+    finish(1, 0, true);
+    for (int cls = 0; cls < CLASS_COUNT; ++cls)
+        assert(game.classUnlocked(cls) == (cls < NORMAL_CLASS_END));
+    finish(2, 0, false);
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Samurai)));
+    finish(2, 0, true);
+    for (int cls = 0; cls < CLASS_COUNT; ++cls) assert(game.classUnlocked(cls));
+
+    // Prior versions did not record a persistent best Story win field.
+    writeFile(PROFILE_FILE, "scores 2000 12 0 1 0 6 1\n");
+    game.loadProfile();
+    assert(game.profile.bestStoryWin == 1);
+    writeFile(PROFILE_FILE, "ach " + std::to_string(1u << ACH_HARD) + "\n");
+    game.loadProfile();
+    assert(game.profile.bestStoryWin == 2);
+}
+
+void checkNewClassSkills(Game& game) {
+    game.difficulty = 2;
+    game.mode = 0;
+    for (int cls = NORMAL_CLASS_END; cls < CLASS_COUNT; ++cls) {
+        const auto type = static_cast<ClassType>(cls);
+        game.state = State::Menu;
+        game.startFromMenu(cls);
+        assert(game.hero.cls == type && game.state == State::Exploring);
+        assert(game.loadRun() && game.hero.cls == type && game.hero.equip[SLOT_WEAPON].kind == CLASSES[cls].weapon);
+        game.startBattle(0);
+        game.foes().assign(3, game.makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
+        for (auto& foe : game.foes()) foe.hp = foe.maxHp = 300;
+        game.targetIdx = 0;
+        game.hero.crit = 0;
+        assert(game.useSkill(1));
+        if (type == ClassType::Samurai) assert(game.hero.nextCrit && game.hero.barrier > 0);
+        if (type == ClassType::Lancer) assert(game.foes()[1].hp < 300 && game.foes()[2].hp < 300);
+        if (type == ClassType::Spellblade) assert(game.hero.barrier > 0);
+        const int hp = game.foes()[0].hp;
+        assert(game.useSkill(0) && game.foes()[0].hp < hp);
+        if (type == ClassType::Samurai) assert(!game.hero.nextCrit);
+        if (type == ClassType::Spellblade) {
+            game.hero.mp = 0;
+            game.basicAttack();
+            assert(game.hero.mp == 2);
+        }
+    }
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -55,6 +124,8 @@ int main() {
     assert(g_art.monsterPic(EnemyKind::Dragon) != g_art.monsterPic(EnemyKind::Queen));
     checkOptions(game, false);
     checkOptions(game, true);
+    checkClassUnlocks(game);
+    checkNewClassSkills(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {
@@ -103,7 +174,7 @@ int main() {
     }
     assert(game.loadRun() && game.difficulty == 2 && game.hero.cls == ClassType::Paladin);
 
-    for (int cls = 0; cls < CLASS_COUNT; ++cls) {
+    for (int cls = 0; cls < NORMAL_CLASS_END; ++cls) {
         int wipes = 0;
         const auto type = static_cast<ClassType>(cls);
         game.newRun(type);
