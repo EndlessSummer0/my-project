@@ -111,6 +111,36 @@ void checkNewClassSkills(Game& game) {
     }
 }
 
+void checkOpeningSkillLock(Game& game) {
+    game.difficulty = 1;
+    game.mode = 0;
+    game.newRun(ClassType::Mage);
+    for (int skill = 0; skill < 2; ++skill) {
+        game.startBattle(0);
+        game.battleIntro = 0.f;
+        game.foes().assign(1, game.makeEnemy(EnemyKind::Ogre, false, ELITE_NONE));
+        game.foes().front().atk = 1;
+        game.foes().front().cd[0] = 10;
+        for (int turn = 0; turn < 2; ++turn) {
+            assert(game.turnCount == turn && game.skillsLocked());
+            const int mp = game.hero.mp;
+            for (int choice : {2, 3}) game.battleAction(choice);
+            assert(game.turnCount == turn && game.hero.mp == mp && !game.busy());
+            assert(game.hero.skillCd[0] == 0 && game.hero.skillCd[1] == 0);
+            game.battleAction(4);
+            for (int frame = 0; frame < 120 && game.busy(); ++frame)
+                game.update(1.f / 60.f);
+            assert(!game.busy());
+        }
+        assert(game.turnCount == 2 && !game.skillsLocked());
+        const int mp = game.hero.mp;
+        game.battleAction(2 + skill);
+        assert(game.turnCount == 3);
+        assert(game.hero.mp == mp - game.info().skills[skill].cost);
+        assert(game.hero.skillCd[skill] == game.info().skills[skill].cooldown);
+    }
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -126,6 +156,7 @@ int main() {
     checkOptions(game, true);
     checkClassUnlocks(game);
     checkNewClassSkills(game);
+    checkOpeningSkillLock(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

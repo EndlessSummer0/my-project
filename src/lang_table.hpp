@@ -3,6 +3,8 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Class skills unlock on turn {0}.", {"Las habilidades de clase se habilitan en el turno {0}.", "As habilidades de classe são liberadas no turno {0}.", "Les techniques de classe se débloquent au tour {0}."}},
+    {"Turn {0}", {"Turno {0}", "Turno {0}", "Tour {0}"}},
     {"Samurai", {"Samurái", "Samurai", "Samouraï"}},
     {"Lancer", {"Lancero", "Lanceiro", "Lancier"}},
     {"Spellblade", {"Espadachín arcano", "Espadachim arcano", "Lame arcanique"}},

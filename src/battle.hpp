@@ -82,6 +82,7 @@ void Game::startBattle(int mobIdx) {
     state = State::Battle;
     hasTarget = false;
     clearEffects();
+    turnCount = 0;
     battleIntro = BATTLE_INTRO_TIME;
     flashWhite = 1.f;
     actQueue.clear();
@@ -671,6 +672,11 @@ void Game::battleAction(int choice) {
                 break;
             case 2:
             case 3: {
+                if (skillsLocked()) {
+                    addLog(F("Class skills unlock on turn {0}.", FIRST_SKILL_TURN));
+                    audio.play(Sfx::Error);
+                    return;
+                }
                 const int idx = choice - 2;
                 const SkillDef& sk = info().skills[idx];
                 if (hero.skillCd[idx] > 0) {

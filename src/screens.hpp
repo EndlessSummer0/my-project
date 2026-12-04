@@ -1302,6 +1302,7 @@ void Game::drawBattleButtons(float y0) {
             const SkillDef& sk = info().skills[i];
             tip = std::string(T(sk.name)) + ": " + T(sk.desc) + "  " + F("({0} {1}, cooldown {2})", sk.cost, T(resName()), sk.cooldown);
         }
+    if (skillsLocked()) tip = F("Class skills unlock on turn {0}.", FIRST_SKILL_TURN);
     if (itemMenu) tip = T("Using an item takes your turn. Esc: back");
     if (focused(W_ITEM + C_POTION)) tip = F("Potion: heal {0} HP.", potionHeal());
     if (focused(W_ITEM + C_ETHER)) tip = F("Ether: restore 30 {0}.", T(resName()));
@@ -1325,10 +1326,11 @@ void Game::drawBattleButtons(float y0) {
     bool boss = false;
     for (const Enemy& e : foes()) boss = boss || (e.alive && statsOf(e).boss);
     auto skillSub = [&](int i) {
+        if (skillsLocked()) return F("Turn {0}", FIRST_SKILL_TURN);
         if (hero.skillCd[i] > 0) return F("wait {0}", hero.skillCd[i]);
         return std::to_string(info().skills[i].cost) + " " + T(resName());
     };
-    auto skillOk = [&](int i) { return hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost; };
+    auto skillOk = [&](int i) { return !skillsLocked() && hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost; };
     int items = 0;
     for (int c : hero.cons) items += c;
     const std::string labels[BATTLE_BUTTONS] = {

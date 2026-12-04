@@ -254,7 +254,7 @@ struct Game {
     float heroPoseT = 0.f, heroPoseDur = 1.f;
     float shownHeroHp = 0.f, ghostHeroHp = 0.f;
     float hitStop = 0.f;
-    int turnCount = 0;
+    int turnCount = 0;                  // player turns completed in the current fight
 
     // character screen
     int charTab = 0;
@@ -390,6 +390,8 @@ struct Game {
     void respec();
 
     // ----- battle (battle.hpp) -----
+    static constexpr int FIRST_SKILL_TURN = 3;
+    bool skillsLocked() const { return turnCount < FIRST_SKILL_TURN - 1; }
     void startBattle(int mobIdx);
     bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }
     sf::Vector2f foeBase(int i) const;

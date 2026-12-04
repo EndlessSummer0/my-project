@@ -32,6 +32,7 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 - **Choose your path**: after each room you pick the next door on the map: Battle, **Elite** battle
   (tougher monsters with a trait, better loot), **Merchant**, **Campfire** (heal or train), **Treasure**
   (watch out for Mimics) or a **Boss**.
+- **Class skills** become available on your third turn of each fight.
 - **Group fights**: monsters often come in groups of 2 or 3. Click a monster or press **Tab / Q / E** to change target.
 - **Every enemy shows its next move.** Defend against heavy attacks, kill healers first, freeze or stun a monster
   to cancel its attack.
