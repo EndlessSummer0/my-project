@@ -1664,7 +1664,7 @@ void Game::drawMenu() {
         else if (difficulty == CURSE_DIFFICULTY)
             tip += std::string("  ") + T("Win Story on Hard to unlock Curse levels.");
     }
-    if (focusId == W_MODE) tip = mode == 0 ? T("Story: 12 depths, the Red Dragon and the Demon Queen.")
+    if (focusId == W_MODE) tip = mode == 0 ? T("Story: 16 depths, the Red Dragon and the Demon Queen.")
                                            : T("Endless: how deep can you go? Bosses every 6 depths.");
     if (daily()) {
         if (focusId == W_MODE || focusId < 0) {
@@ -1986,10 +1986,10 @@ void Game::drawCharacter() {
             : F("Attack {0}  /  Magic {1}", heroAttackPower(), heroSpellPower());
         const std::string crit = F("{0}% crit chance  /  {1}% physical, 150% magic crit damage",
                                    hero.crit, static_cast<int>(std::round(physCrit * 100.f)));
-        drawTextFit(window, power + "    " + crit, 60.f, 198.f, 11, 680.f, sf::Color(180, 174, 163));
+        drawTextFit(window, power + "    " + crit, 60.f, 186.f, 11, 680.f, sf::Color(180, 174, 163));   // above the "Level 3" label
         for (int i = 0; i < 2; ++i) {
             const SkillDef& sk = info().skills[i];
-            const float y = 92.f + i * 51.f;
+            const float y = 89.f + i * 48.f;
             drawText(window, T(sk.name), 60.f, y, 15, sf::Color(255, 215, 140));
             drawText(window, F("({0} {1}, cooldown {2})", sk.cost, T(resName()), sk.cooldown), 62.f + textWidth(T(sk.name), 15) + 8.f,
                      y + 2.f, 11, sf::Color(170, 165, 155));
@@ -2010,7 +2010,8 @@ void Game::drawCharacter() {
                             chosen || locked ? sf::Color(200, 195, 185) : sf::Color(110, 105, 100), 3);
             }
         }
-        drawText(window, std::string(T("Passive")) + ": " + T(info().passive), 60.f, 458.f, 11, sf::Color(170, 165, 155));
+        drawWrapped(window, std::string(T("Passive")) + ": " + T(info().passive), 60.f, 456.f, 11, CHAR_CLOSE.left - 72.f, 13.f,
+                    sf::Color(170, 165, 155), 3);   // long passives wrap instead of running under Close
         drawButton(window, CHAR_CLOSE, T("Close"), focused(W_CH_OK), true, "", 14);
     }
 }

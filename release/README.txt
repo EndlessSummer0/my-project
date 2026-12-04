@@ -16,7 +16,7 @@ Menu
     Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
-  Story has a boss every 3 depths: a mini-boss on depths 3 and 9, the Red Dragon on 6 and the Demon Queen on 12.
+  Story has a boss every 4 depths: a mini-boss on depths 4 and 12, the Red Dragon on 8 and the Demon Queen on 16.
   "?" rooms hold a short story with a choice. At a campfire you can rest, train or use the Blacksmith to upgrade an item.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.

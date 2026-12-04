@@ -12,7 +12,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
   - After every level-up the player gets attribute points to spend.
   - Each class has a perk tree.
 - **12 monsters**: Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic. Elite monsters exist too.
-- **Story mode**: 9 themed areas. The Demon Queen waits at depth 12.
+- **Story mode**: 17 depths (0-16), 9 themed areas. A boss every 4 depths: mini-boss 4, Red Dragon 8, mini-boss 12, Demon Queen 16, so there are always 3 normal rooms between bosses (the user asked for at least 3). Monster strength uses `STRENGTH_QUEEN_DEPTH` 12, so the longer Story is not harder than the old 12-depth one. Endless keeps a boss every `BOSS_SPACING` 4 depths after the Queen.
 - **Endless mode.** Difficulties: Easy, Normal, Hard, Infinite Escalation (enemies scale with kills).
 - **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss, cursed altar, cursed elites).
   - **Cursed Elites** (`NodeType::Cursed`, depth 4+, rare): every monster is elite and +30% HP / +15% ATK (`curseEnemy`). Clearing the room gives a Legendary item and opens a Cursed Altar (`openCursedAltar`, also rebuilt on reload).
@@ -20,8 +20,8 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
 - **Daily challenge** (`MODE_DAILY` = mode 2): Story rules on Normal, no relic, no curse. The seed (`dailySeed`) and hero (`dailyClass`, any of the 12, even locked) come from the local date, so everyone gets the same run that day. `profile.dailyDay/dailyBest/dailyTries` (profile line `daily`), run save line `daily`. `returnToMenu` puts back the player's own difficulty and relic. No server: players compare end-screen scores.
 - **Codex tasks** (`docs/CODEX_TASKS.md`), done by Codex:
-  - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): areas are only one depth long, so Story/Daily has one on depth 3 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 9 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`.
-  - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 8 always offers one in Story.
+  - **Mini-bosses** (`EnemyKind` after Mimic, `miniBoss()`): Story/Daily has one on depth 4 (Slime King, Bone Lord, Swamp Matriarch or Lich) and depth 12 (Ogre Chief, Forge Titan or Pit Lord), picked by `areaGuardian(depth, runSeed)`. Each pool is tuned to the same strength.
+  - **Mystery rooms** (`NodeType::Mystery`, `State::Mystery`, `MYSTERIES`); depth 11 always offers one in Story.
   - **Blacksmith** at the campfire (`State::Blacksmith`, `smithUpgrade`).
 - **Run summary** on the Game Over / Victory screen: `hero.stats` (`RunStats`: time, damage dealt/taken, biggest hit, gold, potions, rooms, best item). Saved in the `stats` and `bestItem` lines.
 - **Extras**: relics, achievements, an Options screen, and saving.

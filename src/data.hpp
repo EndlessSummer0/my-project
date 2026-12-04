@@ -192,13 +192,13 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
      bit(E_HOLY), bit(E_DARK), 12},
     {"Mimic",        95, 25,  6,  4, 36, 70,  0, false, false, false, "Chomp, gnaws gold", {200, 150, 80},
      bit(E_FIRE), bit(E_POISON), 3},
-    {"Slime King", 64, 13, 1, 2, 24, 24, 0, false, true, false, "Regenerates, acid corrodes armor", {230, 190, 90}, bit(E_FIRE), bit(E_POISON), 0},
-    {"Bone Lord", 85, 18, 4, 2, 34, 30, 0, false, true, false, "Bone Shield, heavy blow", {200, 160, 255}, bit(E_HOLY), bit(E_POISON), 1},
-    {"Swamp Matriarch", 106, 22, 5, 3, 39, 38, 5, false, true, false, "Venom Bite, claw flurry", {200, 220, 100}, bit(E_FROST), bit(E_POISON), 2},
-    {"Lich", 126, 24, 3, 9, 44, 44, 8, true, true, false, "Phases out (resists weapons), drains life", {175, 115, 255}, bit(E_HOLY), bit(E_DARK), 3},
-    {"Ogre Chief", 147, 28, 6, 3, 51, 49, 0, false, true, false, "Heavy blow", {255, 135, 95}, bit(E_FROST), 0, 4},
-    {"Forge Titan", 218, 34, 11, 7, 70, 66, 0, false, true, false, "Quake", {255, 150, 85}, bit(E_ARCANE), bit(E_PHYS), 8},
-    {"Pit Lord", 255, 37, 8, 12, 88, 78, 0, true, true, false, "Dark Hellfire", {255, 85, 145}, bit(E_HOLY), bit(E_FIRE), 10},
+    {"Slime King", 96, 17, 1, 2, 34, 34, 0, false, true, false, "Regenerates, acid corrodes armor", {230, 190, 90}, bit(E_FIRE), bit(E_POISON), 3},
+    {"Bone Lord", 104, 19, 4, 2, 36, 36, 0, false, true, false, "Bone Shield, heavy blow", {200, 160, 255}, bit(E_HOLY), bit(E_POISON), 3},
+    {"Swamp Matriarch", 110, 21, 5, 3, 39, 38, 5, false, true, false, "Venom Bite, claw flurry", {200, 220, 100}, bit(E_FROST), bit(E_POISON), 3},
+    {"Lich", 114, 22, 3, 9, 44, 44, 8, true, true, false, "Phases out (resists weapons), drains life", {175, 115, 255}, bit(E_HOLY), bit(E_DARK), 3},
+    {"Ogre Chief", 230, 32, 6, 3, 70, 66, 0, false, true, false, "Heavy blow", {255, 135, 95}, bit(E_FROST), 0, 9},
+    {"Forge Titan", 232, 33, 11, 7, 70, 66, 0, false, true, false, "Quake", {255, 150, 85}, bit(E_ARCANE), bit(E_PHYS), 9},
+    {"Pit Lord", 225, 35, 8, 12, 70, 66, 0, true, true, false, "Dark Hellfire", {255, 85, 145}, bit(E_HOLY), bit(E_FIRE), 9},
 };
 
 // Elite monsters are tougher, have one extra trait and drop better loot.
@@ -385,9 +385,14 @@ constexpr int VOTIVE_RING_BY[4] = {1, 2, 2, 3};
 constexpr int VOTIVE_PRICE_PERCENT_BY[4] = {60, 100, 75, 150};
 constexpr int votiveRing(int r) { return VOTIVE_RING_BY[altarR(r)]; }
 
-constexpr int STORY_DEPTHS = 13;          // depth 0 .. 12, the Queen waits at depth 12
-constexpr int DRAGON_DEPTH = 6;
-constexpr int QUEEN_DEPTH = 12;
+constexpr int STORY_DEPTHS = 17;          // depth 0 .. 16, the Queen waits at depth 16
+constexpr int DRAGON_DEPTH = 8;
+constexpr int QUEEN_DEPTH = 16;
+// A boss every 4 depths (mini-boss 4, Dragon 8, mini-boss 12, Queen 16), so 3 normal rooms sit between them.
+constexpr int MINI_BOSS_EARLY_DEPTH = 4, MINI_BOSS_LATE_DEPTH = 12;
+constexpr int BOSS_SPACING = 4;           // Endless keeps the same rhythm after the Queen
+// Monster strength grows as it did when Story was 12 depths long, so the longer run is not harder.
+constexpr int STRENGTH_QUEEN_DEPTH = 12;
 
 using EK = EnemyKind;
 struct DepthDef {
@@ -402,11 +407,15 @@ const DepthDef DEPTHS[STORY_DEPTHS] = {
     {Theme::Bones,  {EK::Skeleton, EK::Bat, EK::Slime}, 3},
     {Theme::Swamp,  {EK::Lizard, EK::Shaman, EK::Slime}, 3},
     {Theme::Crypt,  {EK::Wraith, EK::Skeleton, EK::Bat}, 3},
+    {Theme::Crypt,  {EK::Wraith, EK::Skeleton, EK::Shaman}, 3},          // mini-boss
     {Theme::Hall,   {EK::Ogre, EK::Shaman, EK::Lizard}, 3},
     {Theme::Forge,  {EK::Golem, EK::Lizard, EK::Wraith}, 3},
+    {Theme::Forge,  {EK::Golem, EK::Ogre, EK::Lizard}, 3},
     {Theme::Lair,   {EK::Dragon}, 1},
     {Theme::Crypt,  {EK::Wraith, EK::Golem, EK::Shaman, EK::Skeleton}, 4},
+    {Theme::Swamp,  {EK::Lizard, EK::Wraith, EK::Ogre, EK::Shaman}, 4},
     {Theme::Forge,  {EK::Golem, EK::Ogre, EK::Demon}, 3},
+    {Theme::Hell,   {EK::Demon, EK::Wraith, EK::Shaman}, 3},             // mini-boss
     {Theme::Hell,   {EK::Demon, EK::Wraith, EK::Shaman}, 3},
     {Theme::Hell,   {EK::Demon, EK::Ogre, EK::Golem, EK::Shaman}, 4},
     {Theme::Hall,   {EK::Ogre, EK::Demon}, 2},
@@ -538,7 +547,7 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Treasure Hoarder", "Carry 300 gold at once"},
     {"Legendary", "Find a Legendary item"},
     {"Not a Chest", "Defeat a Mimic"},
-    {"Into the Abyss", "Reach depth 18 in Endless mode"},
+    {"Into the Abyss", "Reach depth 24 in Endless mode"},
     {"Untouchable", "Beat a group of 3 without losing HP"},
     {"Master of Arms", "Win with 3 different classes"},
     {"Bloodbath", "Beat the game on Hard with the Berserker"},

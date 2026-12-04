@@ -274,7 +274,7 @@ int Game::today() const {
 // ---------- Runs, rooms and the map ----------
 Theme Game::themeForDepth(int d) const {
     if (d < STORY_DEPTHS && !(endless() && d > QUEEN_DEPTH)) return DEPTHS[std::max(0, d)].theme;
-    if (d % 6 == 0) return (d / 6) % 2 ? Theme::Lair : Theme::Throne;
+    if ((d - QUEEN_DEPTH) % BOSS_SPACING == 0) return ((d - QUEEN_DEPTH) / BOSS_SPACING) % 2 ? Theme::Lair : Theme::Throne;
     const Theme pool[] = {Theme::Moss, Theme::Bones, Theme::Swamp, Theme::Crypt, Theme::Hall, Theme::Forge, Theme::Hell};
     return pool[(runSeed / 7 + static_cast<unsigned>(d) * 2654435761u) % 7];
 }
@@ -415,7 +415,10 @@ void Game::loadRoom(int savedEntryKills) {
 
 Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     const EnemyStats& st = ENEMIES[static_cast<int>(k)];
-    const int over = std::max(0, depth - st.nativeDepth);
+    // Story depths are squeezed back onto the old 12-depth strength curve; Endless carries on from there.
+    const int strength = depth <= QUEEN_DEPTH ? depth * STRENGTH_QUEEN_DEPTH / QUEEN_DEPTH
+                                              : depth - (QUEEN_DEPTH - STRENGTH_QUEEN_DEPTH);
+    const int over = std::max(0, strength - st.nativeDepth);
     float hpMul = diff().hpMul * (1.f + 0.05f * over) * (follower ? 0.7f : 1.f);
     float atkMul = diff().atkMul * (1.f + 0.035f * over) * (follower ? 0.8f : 1.f);
     if (endless() && depth > QUEEN_DEPTH) {
@@ -460,9 +463,8 @@ Enemy Game::makeGuardianAdd(EnemyKind boss) {
     return add;
 }
 
-// Story has a boss every 3 depths: a mini-boss on 3 and 9, the Red Dragon on 6, the Queen on 12.
+// Story has a boss every 4 depths: a mini-boss on 4 and 12, the Red Dragon on 8, the Queen on 16.
 // Each run picks which mini-boss guards those depths from its seed. Queen means "no mini-boss here".
-const int MINI_BOSS_EARLY_DEPTH = 3, MINI_BOSS_LATE_DEPTH = 9;
 EnemyKind areaGuardian(int depth, unsigned seed) {
     static const EnemyKind early[] = {EnemyKind::SlimeKing, EnemyKind::BoneLord, EnemyKind::Matriarch, EnemyKind::Lich};
     static const EnemyKind late[] = {EnemyKind::OgreChief, EnemyKind::ForgeTitan, EnemyKind::PitLord};
@@ -475,7 +477,7 @@ EnemyKind areaGuardian(int depth, unsigned seed) {
 EnemyKind Game::bossAtDepth(int d) const {
     if (!endless() && miniBoss(areaGuardian(d, runSeed))) return areaGuardian(d, runSeed);
     if (!endless() || d <= QUEEN_DEPTH) return d == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
-    return (d / 6) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
+    return ((d - QUEEN_DEPTH) / BOSS_SPACING) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
 }
 
 void Game::spawnMobs() {
@@ -571,7 +573,7 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
     const int th = static_cast<int>(themeForDepth(next));
     auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
     const bool storyPart = next <= QUEEN_DEPTH;
-    if ((!endless() && miniBoss(areaGuardian(next, runSeed))) || (storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
+    if ((!endless() && miniBoss(areaGuardian(next, runSeed))) || (storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && (next - QUEEN_DEPTH) % BOSS_SPACING == 0)) {
         add(NodeType::Boss);
     } else if (next == DRAGON_DEPTH - 1) {
         add((rollInt(1, 100) <= 25) ? NodeType::Elite : NodeType::Fight);

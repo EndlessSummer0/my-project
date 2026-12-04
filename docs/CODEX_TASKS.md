@@ -117,7 +117,7 @@ Read `CLAUDE.md` first. It explains the files, how to build, and the rules below
 
 ## Already done (don't redo)
 
-- **Tasks 1-3 above.** Note: each area is one depth long, so mini-bosses sit only on depths 3 and 9 (`areaGuardian`).
+- **Tasks 1-3 above.** Story is now 17 depths: mini-boss 4, Dragon 8, mini-boss 12, Queen 16 (`areaGuardian`). Keep at least 3 normal rooms between any two boss fights.
 
 - **Curse levels** (`CURSE_DESCS`, `cursed()`, `profile.curseUnlocked`).
 - **Bestiary** (`profile.bestiary`, `drawBestiary()`).

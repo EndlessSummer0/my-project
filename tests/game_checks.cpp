@@ -985,10 +985,10 @@ void checkAreaUpdate(Game& game) {
     game.difficulty = 1;
     game.newRun(ClassType::Swordsman);
     assert(game.nodeType == NodeType::Fight);          // the run never opens on a boss
-    // only depths 3 and 9 hold a mini-boss; the others keep their normal doors
+    // only depths 4 and 12 hold a mini-boss; the others keep their normal doors
     for (int depth = 1; depth <= QUEEN_DEPTH; ++depth) {
         const auto doors = game.planOptionsAt(depth);
-        const bool boss = depth == 3 || depth == 6 || depth == 9 || depth == 12;
+        const bool boss = depth % BOSS_SPACING == 0;   // 4, 8, 12 and 16: three normal rooms between bosses
         assert(boss == (doors.size() == 1 && doors[0].type == NodeType::Boss));
     }
     // every mini-boss turns up for some run seed, on its own depth
@@ -996,7 +996,7 @@ void checkAreaUpdate(Game& game) {
     {
         std::vector<EnemyKind> seen;
         for (unsigned seed = 1; seed < 4000 && seen.size() < 7; seed += 2)
-            for (int depth : {3, 9}) {
+            for (int depth : {MINI_BOSS_EARLY_DEPTH, MINI_BOSS_LATE_DEPTH}) {
                 const EnemyKind k = areaGuardian(depth, seed);
                 assert(miniBoss(k));
                 if (std::find(seen.begin(), seen.end(), k) == seen.end()) { seen.push_back(k); guardians.push_back({depth, seed}); }

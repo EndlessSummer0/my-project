@@ -1480,7 +1480,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             break;
         }
         case Intent::Phase:
-            e.phaseTurns = 3;
+            e.phaseTurns = e.kind == EnemyKind::Lich ? 2 : 3;   // the Lich phases every other turn, so it must also fade back
             addLog(F("{0} fades out of this world! (weapons -60%)", name));
             floatText(overEnemy, T("PHASED"), sf::Color(150, 210, 255), 18);
             burst(base, 30, sf::Color(150, 210, 255), 30.f, 120.f, 2.f, 4.f, 0.8f, -40.f, true);
@@ -1990,7 +1990,7 @@ void Game::finishBattle() {
         case BattleResult::None:
             break;
     }
-    if (endless() && depth >= 18) unlock(ACH_ABYSS);
+    if (endless() && depth >= 24) unlock(ACH_ABYSS);
     if (leveled && perkPending()) openPerkChoice();
     else if (leveled && hero.statPoints > 0) openCharacter(true);
 }
