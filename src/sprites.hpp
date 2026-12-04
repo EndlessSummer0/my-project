@@ -602,11 +602,17 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
     t.draw(poly({{-2.5f, 6.f}, {2.5f, 6.f}, {0.f, -4.f}}, sf::Color(255, 245, 180)), rs);
 }
 
-// The blacksmith at his anvil (campfire card and Blacksmith screen). Without the
-// painting, a plain anvil with a glowing blade. Every strike he leans in a little,
-// the blade flashes and sparks fly. With the optional "hammer down" painting
-// (prop_blacksmith_hit) that frame shows for a moment at each strike.
+// The blacksmith at his anvil (campfire card and Blacksmith screen). With the
+// painted animation (smith_0..21, 24 steps from the sheet, a few held twice) he
+// swings the hammer. Otherwise the still painting strikes in code (squash, blade
+// flash, sparks), and without any painting a plain anvil with a glowing blade.
 void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
+    static const int STEP[24] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
+    const float STEP_TIME = 1.f / 15.f;
+    if (const ArtPic* f = g_art.smithPic(STEP[static_cast<int>(time / STEP_TIME) % 24])) {
+        drawPic(t, *f, rs);
+        return;
+    }
     const float PERIOD = 1.25f;
     const float ts = std::fmod(time, PERIOD);                     // seconds since the last strike
     const unsigned strike = static_cast<unsigned>(time / PERIOD);
@@ -616,9 +622,7 @@ void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
         // wind up (taller) before the strike, a small squash right after it
         const float up = ts > PERIOD - 0.45f ? (ts - (PERIOD - 0.45f)) / 0.45f : 0.f;
         const float squash = ts < 0.18f ? 1.f - ts / 0.18f : 0.f;
-        const float sy = 1.f + 0.012f * up * up - 0.018f * squash;
-        const ArtPic* down = g_art.propPic(ART_BLACKSMITH_HIT);
-        drawPic(t, down && ts < 0.16f ? *down : *p, rs, {0.f, 0.f}, 1.f + 0.008f * squash, sy);
+        drawPic(t, *p, rs, {0.f, 0.f}, 1.f + 0.008f * squash, 1.f + 0.012f * up * up - 0.018f * squash);
     } else {
         const float f = 0.5f + 0.5f * std::sin(time * 9.f) * std::sin(time * 5.f + 2.f);
         t.draw(poly({{-20.f, 4.f}, {8.f, 4.f}, {4.f, 9.f}, {-14.f, 9.f}}, sf::Color(95, 95, 105), sf::Color(40, 40, 48), 1.f), rs);

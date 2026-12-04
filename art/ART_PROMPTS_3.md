@@ -66,24 +66,6 @@ The boss: [BOSS]
 
 ---
 
-## 4. Optional: Blacksmith "hammer down" (`prop_blacksmith_hit.png`)
-
-The game already makes him strike in code (sparks and a little bounce). This extra picture makes the hammer really come down.
-**Attach the `prop_blacksmith.png` you got before**, then paste:
-
-```
-Make the exact same dwarf blacksmith as the attached picture, same pose, same size, same position,
-same colours and pixel-art style, with one change: the hammer is now DOWN, hitting the glowing sword
-on the anvil, with a bright burst of sparks where it hits.
-Keep the dwarf, the anvil, the sword and the water bucket exactly where they are in the attached picture,
-and keep the picture the same width. Only his hammer arm moves.
-Transparent background, no ground, no shadow, no text, no frame.
-```
-
-Send it as `prop_blacksmith_hit.png`. Without it, the game simply keeps using the one picture.
-
----
-
 ## Checklist (all received and in the game)
 
 - [x] `prop_blacksmith.png`
@@ -95,6 +77,6 @@ Send it as `prop_blacksmith_hit.png`. Without it, the game simply keeps using th
 - [x] `mon_ogre_chief.png`
 - [x] `mon_forge_titan.png`
 - [x] `mon_pit_lord.png`
-- [ ] `prop_blacksmith_hit.png` (optional)
+- [x] Blacksmith hammer animation (24 frames, `blacksmith_anim_sheet.webp`)
 
 You don't have to send them all at once. Each one I get goes into the game right away; the rest keep using the old look until then.
