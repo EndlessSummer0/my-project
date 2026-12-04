@@ -209,6 +209,7 @@ bool Game::heroRaging() const {
 }
 
 void Game::unlock(Ach a) {
+    if (kingActive) return;
     if (profile.ach & (1u << a)) return;
     profile.ach |= 1u << a;
     std::string text = T(ACHIEVEMENTS[a].name);
@@ -1466,6 +1467,11 @@ void Game::update(float dt) {
         sdt = dt * 0.15f;
     }
     if (state == State::Exploring) updateExploring(sdt);
+    if (kingActive) {
+        if ((state == State::Battle && inBattle()) || state == State::KingTravel) updateKing(sdt);
+        updateEffects(sdt);
+        return;
+    }
     if (state == State::Battle && inBattle()) updateBattle(sdt);
     if (state == State::GameOver || state == State::Victory) endScreenTime += dt;
     else if (runActive && state != State::Menu && state != State::Records && !(state == State::Options && optionsFrom == State::Menu))

@@ -816,11 +816,12 @@ void checkRunStats(Game& game) {
     game.winBattle();
     game.finishBattle();
     assert(game.hero.stats.dealt >= 7 && game.hero.stats.taken == 5);
+    const int bestRarity = game.hero.stats.bestItem.rarity; // combat can award better gear
     game.hero.stats.dealt = 3000000000LL;  // bigger than an int
     game.saveRun();
     assert(game.loadRun());
     assert(game.hero.stats.dealt == 3000000000LL && game.hero.stats.goldEarned >= 50 && game.hero.stats.potions == 1 &&
-           game.hero.stats.bestItem.rarity == R_RARE && game.hero.stats.seconds >= 1.f);
+           game.hero.stats.bestItem.rarity == bestRarity && game.hero.stats.seconds >= 1.f);
     // the summary screen draws in every language
     game.endText = "test";
     game.state = State::GameOver;
@@ -1074,6 +1075,65 @@ void checkAreaUpdate(Game& game) {
     }
 }
 
+void checkDemonKing(Game& game) {
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+    game.saveRun();
+    const auto adventure = readKeyValues(SAVE_FILE);
+    const auto bestiary = game.profile.bestiary;
+    game.mode = MODE_DEMON_KING;
+    game.openKing();
+    assert(game.kingActive && game.state == State::KingDungeon && game.king.dp == KING_START_DP);
+    assert(!game.kingRecruit(10) && game.king.roster.empty());
+    game.kingActivate(W_KING_SHOP);
+    game.kingActivate(W_KING_RECRUIT_ITEM + 2);
+    game.kingActivate(W_KING_RECRUIT_ITEM + 2);
+    assert(game.king.roster.empty());
+    game.kingActivate(W_KING_BUY);
+    game.kingActivate(W_KING_BUY);
+    assert(game.king.roster.size() == 1 && game.king.roster.front().id == 1 && game.king.dp == KING_START_DP - 25);
+    game.kingActivate(W_KING_BACK);
+    assert(game.loadKing() && game.king.roster.front().hp == ENEMIES[static_cast<int>(EnemyKind::Skeleton)].hp);
+    game.kingActivate(W_KING_ROOM + 1);
+    game.kingActivate(W_KING_SET_ROOM + static_cast<int>(KingRoom::Trap));
+    game.kingActivate(W_KING_TRAP);
+    assert(game.king.slots[1].upgraded);
+
+    for (int wins : {0, 2, 5}) {
+        game.newKing();
+        game.king.wins = wins;
+        game.kingFast = true;
+        game.startInvasion();
+        const int expected = wins == 0 ? 1 : wins == 2 ? 2 : 3;
+        assert(game.king.party == expected && game.king.phase == KingPhase::Invasion);
+        assert(game.loadKing() && game.king.phase == KingPhase::Invasion);
+        game.advanceKing();
+        for (int frame = 0; frame < 30000 && game.king.phase == KingPhase::Invasion; ++frame)
+            game.update(.12f);
+        assert(game.state == State::KingResults && game.king.phase == KingPhase::Results);
+        const int dp = game.king.dp;
+        const auto result = game.king.earned;
+        game.finishInvasion(true);
+        assert(game.king.dp == dp && dp == KING_START_DP + result);
+        assert(game.loadKing() && game.king.phase == KingPhase::Results && game.king.dp == dp);
+        assert(game.profile.bestiary == bestiary);
+    }
+    game.newKing();
+    game.king.wins = 5;
+    game.king.dp = 400;
+    assert(game.kingRecruit(7) && game.kingRecruit(7) && game.kingRecruit(7));
+    game.startInvasion();
+    for (int frame = 0; frame < 30000 && game.king.phase == KingPhase::Invasion; ++frame)
+        game.update(.12f);
+    assert(game.state == State::KingResults && !game.king.lost && game.king.invader == 3 && game.king.wins == 6);
+    int totalKills = 0;
+    for (int kills : game.king.kills) totalKills += kills;
+    assert(totalKills == 3 && game.king.earned == totalKills * 30 + 55 + 3 * 15);
+    game.kingActivate(W_KING_BACK);
+    assert(readKeyValues(SAVE_FILE) == adventure && game.loadRun() && game.mode == 0);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -1103,6 +1163,7 @@ int main() {
     checkCurseLevels(game);
     checkBestiary(game);
     checkDailyChallenge(game);
+    checkDemonKing(game);
     checkAreaUpdate(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;

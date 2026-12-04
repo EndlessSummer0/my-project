@@ -12,6 +12,7 @@ namespace fs = std::filesystem;
 
 #ifdef _WIN32
 extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void* module, wchar_t* name, unsigned long size);
+extern "C" __declspec(dllimport) int __stdcall MoveFileExW(const wchar_t*, const wchar_t*, unsigned long);
 #endif
 
 namespace {
@@ -82,6 +83,15 @@ bool writeFile(const char* name, const std::string& text) {
         if (!out) return false;
     }
     std::error_code ec;
+    if (std::string_view(name) == KING_FILE) {
+#ifdef _WIN32
+        constexpr unsigned long replaceAndFlush = 0x1 | 0x8;
+        return MoveFileExW(tmp.c_str(), target.c_str(), replaceAndFlush) != 0;
+#else
+        fs::rename(tmp, target, ec);
+        return !ec;
+#endif
+    }
     fs::rename(tmp, target, ec);
     if (ec) {                                 // some systems refuse to rename over a file
         fs::remove(target, ec);
@@ -163,6 +173,7 @@ void Game::loadProfile() {
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
     if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
+    profile.demonKingBest = std::max(0, getInt(kv, "demonKingBest", 0));
     profile.scores.clear();
     const std::vector<int> v = getInts(kv, "scores");
     for (std::size_t i = 0; i + 7 <= v.size() && profile.scores.size() < 8; i += 7) {
@@ -203,6 +214,7 @@ void Game::saveProfile() const {
     out << "\ncurse " << profile.curseUnlocked << " " << profile.curse << "\nbestiary";
     for (int k : profile.bestiary) out << " " << k;
     out << "\ndaily " << profile.dailyDay << " " << profile.dailyBest << " " << profile.dailyTries << "\n";
+    out << "demonKingBest " << profile.demonKingBest << "\n";
     writeFile(PROFILE_FILE, out.str());
 }
 
@@ -223,7 +235,7 @@ void Game::deleteSave() const {
 // Saved at the start of every room and when the player leaves. The room is rebuilt from
 // the seed, then the "room" line puts back what already happened in it.
 void Game::saveRun() {
-    if (!runActive || hero.hp <= 0) return;   // never save a hero who is already dead
+    if (kingActive || !runActive || hero.hp <= 0) return;   // never save a hero who is already dead
     std::ostringstream out;
     const Hero& h = hero;
     out << "version 1\n";
@@ -311,7 +323,7 @@ bool Game::loadRun() {
     Hero h;
     h.cls = static_cast<ClassType>(std::clamp(run[0], 0, CLASS_COUNT - 1));
     difficulty = std::clamp(run[1], 0, DIFFICULTY_COUNT - 1);
-    mode = std::clamp(run[2], 0, MODE_COUNT - 1);
+    mode = std::clamp(run[2], 0, MODE_DAILY);
     relic = std::clamp(run[3], 0, RELIC_COUNT - 1);
     depth = std::clamp(run[4], 0, 999);
     runSeed = seed | 1u;
@@ -490,3 +502,5 @@ void Game::restoreRoom(const std::vector<int>& r) {
                         nodeType == NodeType::Cursed))
         audio.playTrack(Track::Calm, themeDef().musicPitch);
 }
+
+#include "demonking.hpp"

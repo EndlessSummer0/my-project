@@ -441,7 +441,7 @@ void drawEnemyStride(sf::RenderTarget& target, const ArtPic& pic, RS rs, EnemyKi
 // Idle motion for the pictures: breathing, hovering, squishing. alt = the
 // monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
-                  float walkPhase, float walkWeight) {
+                  float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White) {
     // A mini-boss with its own painting is drawn as painted (facing left, real size).
     // Without one it borrows its base monster's picture, bigger and tinted.
     const bool ownPic = miniBoss(k) && g_art.ownMonsterPic(k);
@@ -501,14 +501,15 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
         walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
         walkWeight = 0.75f;
     }
+    col *= tintColor;
     if (walkWeight > 0.f) drawEnemyStride(t, *p, rs, k, walkPhase, walkWeight, sx, sy, y, col, alt);
     else drawPic(t, *p, rs, {0.f, y}, sx, sy, col);
     return true;
 }
 
 void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool rage = false,
-                     float walkPhase = 0.f, float walkWeight = 0.f) {
-    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight)) return;
+                     float walkPhase = 0.f, float walkWeight = 0.f, sf::Color tintColor = sf::Color::White) {
+    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight, tintColor)) return;
     if (walkWeight > 0.f) {
         const auto step = enemyStrideAt(walkPhase);
         rs.transform.translate(0.f, -1.6f * (1.f - step.bob) * walkWeight)

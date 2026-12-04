@@ -4,6 +4,7 @@
 #pragma once
 #include "audio.hpp"
 #include "sprites.hpp"
+#include "king_data.hpp"
 
 // ---------- Run-time structures ----------
 // Numbers for the end-of-run summary screen. Saved with the run.
@@ -51,6 +52,7 @@ struct Hero {
 // What an enemy will do on its next turn. It is shown to the player in advance.
 
 struct Enemy {
+    bool demonKing = false;
     EnemyKind kind{};
     int elite = ELITE_NONE;
     int hp = 1, maxHp = 1, atk = 0, def = 0, mr = 0, dodgeBonus = 0;
@@ -167,6 +169,7 @@ struct Profile {
     unsigned classWins = 0;
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
+    int demonKingBest = 0;
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
     std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
@@ -174,7 +177,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -340,12 +343,12 @@ struct Game {
 
     // ----- small lookups -----
     const ThemeDef& themeDef() const { return THEMES[static_cast<int>(theme)]; }
-    const EnemyStats& statsOf(const Enemy& e) const { return ENEMIES[static_cast<int>(e.kind)]; }
+    const EnemyStats& statsOf(const Enemy& e) const { return e.demonKing ? DEMON_KING_STATS : ENEMIES[static_cast<int>(e.kind)]; }
     const ClassStats& info() const { return CLASSES[static_cast<int>(hero.cls)]; }
     const char* resName() const { return info().usesMana ? "MP" : "SP"; }
     const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
     // true when this run's curse includes the given rule
-    bool cursed(int rule) const { return difficulty == CURSE_DIFFICULTY && curse >= rule; }
+    bool cursed(int rule) const { return !kingActive && difficulty == CURSE_DIFFICULTY && curse >= rule; }
     int restHeal() const { return hero.maxHp * (cursed(CU_REST) ? 3 : 4) / 10; }
     int shopPrice(int i) const;
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
@@ -564,6 +567,31 @@ struct Game {
     void openOptions(State from);
     bool classUnlocked(int cls) const;
     void startFromMenu(int cls);
+    KingCampaign king;
+    bool kingActive = false, kingFast = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
+    float kingTravel = 0.f;
+    int kingSelected = 0, kingPreviousDifficulty = 1, kingSelectedRecruit = -1;
+    void setupInvader();
+    std::array<int, 3> kingBattleIds{};
+    bool saveKing();
+    bool loadKing();
+    void openKing();
+    void newKing();
+    bool kingCommit(KingCampaign before);
+    bool kingRecruit(int recruit);
+    int kingRoomCount(int room) const;
+    int kingRoomCapacity(int room) const;
+    void kingActivate(int id);
+    void kingWidgets();
+    void drawKing();
+    void startInvasion();
+    void advanceKing();
+    void enterKingRoom();
+    void finishKingBattle();
+    void finishInvasion(bool won);
+    void updateKing(float dt);
+    int kingDefenderMax(const KingDefender& unit) const;
+    int kingReward() const;
     void returnToMenu();
     void pollJoystick(float dt);
 

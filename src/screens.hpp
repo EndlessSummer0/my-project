@@ -49,8 +49,17 @@ const sf::FloatRect END_BUTTON(290.f, 440.f, 220.f, 38.f);
 // ---------- Widgets ----------
 void Game::layoutWidgets() {
     widgets.clear();
+    if (kingActive) { kingWidgets(); return; }
     switch (state) {
         case State::Menu:
+            if (mode == MODE_DEMON_KING) {
+                addWidget(MENU_SEL[1], W_MODE);
+                addWidget(menuButton(0), W_KING_NEW);
+                addWidget(menuButton(1), W_OPTIONS);
+                addWidget(menuButton(2), W_RECORDS);
+                addWidget(menuButton(3), W_QUIT);
+                break;
+            }
             for (int i = 0; i < CLASS_COUNT; ++i) addWidget(menuCard(i), W_CLASS + i);
             for (int i = 0; i < 3; ++i) addWidget(MENU_SEL[i], W_DIFF + i);
             if (hasSave()) addWidget(menuButton(0), W_CONTINUE);
@@ -245,6 +254,7 @@ const char* classUnlockHint(int cls) {
 }
 
 void Game::startFromMenu(int cls) {
+    if (mode == MODE_DEMON_KING) { openKing(); return; }
     if (!classPlayable(cls)) {
         focusId = W_CLASS + (daily() ? dailyClass(today()) : cls);
         audio.play(Sfx::Error);
@@ -301,6 +311,8 @@ void Game::adjust(int id, int d) {
 }
 
 void Game::activate(int id) {
+    if (kingActive) { kingActivate(id); return; }
+    if (state == State::Menu && mode == MODE_DEMON_KING && id == W_KING_NEW) { openKing(); return; }
     if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
     if (id >= W_SMITH && id < W_SMITH + SLOT_COUNT + BAG_SIZE) { smithUpgrade(id - W_SMITH); return; }
     if (id >= W_EVENT && id < W_EVENT + 3) { chooseMystery(id - W_EVENT); return; }
@@ -385,6 +397,7 @@ void Game::activate(int id) {
 
 // Escape / controller B.
 void Game::onBack() {
+    if (kingActive) { kingActivate(W_KING_BACK); return; }
     switch (state) {
         case State::Menu: break;
         case State::Options: activate(W_OPT_BACK); break;
@@ -549,7 +562,8 @@ void Game::handleEvent(const sf::Event& ev) {
                 if (state == State::Exploring) openCharacter(false);
                 else if (state == State::Character) closeCharacter(true);
             } else if (b == 7) {
-                if (state == State::Exploring || state == State::Battle) pause();
+                if (kingActive) onBack();
+                else if (state == State::Exploring || state == State::Battle) pause();
                 else onBack();
             }
             break;
@@ -1212,7 +1226,8 @@ void Game::drawBattleStage() {
             g_heroSkillPose = false;
         } else {
             drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
-                            lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f);
+                            lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f,
+                            e.demonKing ? sf::Color(110, 195, 255) : sf::Color::White);
         }
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
@@ -1605,6 +1620,19 @@ static std::string diffLabel(int d, int curse) {
 }
 
 void Game::drawMenu() {
+    if (mode == MODE_DEMON_KING) {
+        drawBackdrop();
+        drawTitle(T("Demon King"), 84.f, 41, sf::Color(190, 164, 245));
+        RS regent;
+        regent.transform.translate(400.f, 236.f).scale(2.f, 2.f);
+        drawEnemySprite(window, regent, EnemyKind::Queen, time, false, 0.f, 0.f, sf::Color(110, 195, 255));
+        drawText(window, F("Best defense streak: {0}", profile.demonKingBest), 400.f, 270.f, 15, sf::Color::White, true);
+        drawButton(window, MENU_SEL[1], T("Demon King"), focused(W_MODE));
+        const char* buttons[] = {"Open campaign", "Options", "Records", "Quit"};
+        const int ids[] = {W_KING_NEW, W_OPTIONS, W_RECORDS, W_QUIT};
+        for (int i = 0; i < 4; ++i) drawButton(window, menuButton(i), T(buttons[i]), focused(ids[i]));
+        return;
+    }
     drawBackdrop();
     drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 22.f, 38, sf::Color(235, 190, 90));
     drawText(window, T("Choose your hero"), WIN_W / 2.f, 78.f, 17, sf::Color(200, 195, 190), true);
@@ -2571,6 +2599,7 @@ void Game::drawOverlays() {
 }
 
 void Game::drawScene(State s) {
+    if (kingActive) { drawKing(); return; }
     switch (s) {
         case State::Menu:       drawMenu(); break;
         case State::Options:    drawOptions(); break;

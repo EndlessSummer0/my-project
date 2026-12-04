@@ -76,6 +76,7 @@ void Game::fixTarget() {
 }
 
 void Game::cycleTarget(int d) {
+    if (kingActive) return;
     const int n = foeCount();
     for (int k = 1; k <= n; ++k) {
         const int i = ((targetIdx + d * k) % n + n) % n;
@@ -151,7 +152,9 @@ void Game::startBattle(int mobIdx) {
     shownHeroHp = ghostHeroHp = static_cast<float>(hero.hp);
     audio.playTrack(boss ? Track::Boss : Track::Battle);
     const Enemy& lead = foes()[targetIdx];
-    if (lead.kind == EnemyKind::Queen) {
+    if (lead.demonKing) {
+        addLog(T("The Demon King rises."));
+    } else if (lead.kind == EnemyKind::Queen) {
         addLog(T("The Demon Queen rises from her throne!"));
         audio.play(Sfx::Roar);
         addShake(10.f);
@@ -760,6 +763,7 @@ void Game::useConsumable(int c) {
 }
 
 void Game::battleAction(int choice) {
+    if (kingActive && !kingAI) return;
     if (state != State::Battle || busy() || result != BattleResult::None) return;
     fixTarget();
     bool acted = false;
@@ -1734,6 +1738,7 @@ void Game::onFoeDeath(int fi, float delay) {
     e.alive = false;
     e.hp = 0;
     e.death = -delay;
+    if (kingActive) return;
     battleXp += static_cast<int>(st.xp * diff().xpMul * (e.elite >= 0 ? 2.f : 1.f) * (e.follower ? 0.7f : 1.f));
     battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f) *
                                    (cursed(CU_GOLD) ? 0.75f : 1.f));
@@ -1826,7 +1831,7 @@ void Game::winBattle() {
     actTimer = -1.f;
     unlock(ACH_FIRST);
     if (count >= 3 && !battleHurt) unlock(ACH_UNTOUCH);
-    if (boss) {
+    if (boss && !kingActive) {
         hero.bossBlessing = BossBlessing::None;
         settleBloodOath();
         addShake(20.f);
@@ -1889,6 +1894,7 @@ void Game::rollLoot(const Enemy& e) {
 }
 
 void Game::finishBattle() {
+    if (kingActive) { finishKingBattle(); return; }
     battleBlessing = BossBlessing::None;
     shrineCurse = false;
     Mob& mob = mobs[battleMob];

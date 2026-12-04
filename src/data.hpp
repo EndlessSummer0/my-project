@@ -226,8 +226,8 @@ const Difficulty DIFFICULTIES[DIFFICULTY_COUNT] = {
     {"Infinite Escalation", 1.2f, 1.15f, 1.0f, 3, 2.0f},
 };
 
-const int MODE_COUNT = 3, MODE_DAILY = 2;          // Daily: Story rules, same seed and hero for everyone that day
-const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily"};
+const int MODE_COUNT = 4, MODE_DAILY = 2, MODE_DEMON_KING = 3;          // Daily: Story rules, same seed and hero for everyone that day
+const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily", "Demon King"};
 
 // Curse levels: unlocked one by one by winning Story on Hard. Each level adds
 // its own rule on top of every lower level, and raises the score.
