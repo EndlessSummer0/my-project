@@ -3,6 +3,27 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    // Cursed Elite rooms
+    {"Cursed Elites", {"Élites malditos", "Elites amaldiçoados", "Élites maudits"}},
+    {"Very dangerous. Win for a Legendary item and a Cursed Altar.", {"Muy peligroso. Gana y obtén un objeto legendario y un altar maldito.", "Muito perigoso. Vença para ganhar um item lendário e um altar amaldiçoado.", "Très dangereux. Gagnez un objet légendaire et un autel maudit."}},
+    {"Cursed elites stalk this room. Defeat them all for a Legendary prize.", {"Élites malditos acechan esta sala. Derrótalos a todos para ganar un premio legendario.", "Elites amaldiçoados rondam esta sala. Derrote todos por um prêmio lendário.", "Des élites maudits rôdent ici. Battez-les tous pour un trésor légendaire."}},
+    {"The curse breaks! A Legendary prize, and a Cursed Altar rises from the floor.", {"¡La maldición se rompe! Un premio legendario, y un altar maldito surge del suelo.", "A maldição se quebra! Um prêmio lendário, e um altar amaldiçoado surge do chão.", "La malédiction est brisée ! Un trésor légendaire, et un autel maudit surgit du sol."}},
+    {"CURSED", {"MALDITO", "AMALDIÇOADO", "MAUDIT"}},
+    // Run summary
+    {"Run summary", {"Resumen de la partida", "Resumo da jornada", "Résumé de la partie"}},
+    {"Time played", {"Tiempo jugado", "Tempo jogado", "Temps de jeu"}},
+    {"Depth reached", {"Profundidad alcanzada", "Profundidade alcançada", "Profondeur atteinte"}},
+    {"Rooms cleared", {"Salas despejadas", "Salas limpas", "Salles nettoyées"}},
+    {"Monsters slain", {"Monstruos abatidos", "Monstros abatidos", "Monstres tués"}},
+    {"Elites slain", {"Élites abatidos", "Elites abatidos", "Élites tués"}},
+    {"Damage dealt", {"Daño causado", "Dano causado", "Dégâts infligés"}},
+    {"Damage taken", {"Daño recibido", "Dano recebido", "Dégâts subis"}},
+    {"Biggest hit", {"Golpe más fuerte", "Maior golpe", "Plus gros coup"}},
+    {"Gold earned", {"Oro ganado", "Ouro ganho", "Or gagné"}},
+    {"Potions drunk", {"Pociones bebidas", "Poções bebidas", "Potions bues"}},
+    {"Best item found", {"Mejor objeto encontrado", "Melhor item encontrado", "Meilleur objet trouvé"}},
+    {"None", {"Ninguno", "Nenhum", "Aucun"}},
+    {"Score {0}", {"Puntos {0}", "Pontos {0}", "Score {0}"}},
     // Character screen: drink a potion
     {"Drink Potion ({0})", {"Beber poción ({0})", "Beber poção ({0})", "Boire une potion ({0})"}},
     {"HP {0}/{1}", {"PV {0}/{1}", "PV {0}/{1}", "PV {0}/{1}"}},

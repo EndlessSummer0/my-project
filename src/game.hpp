@@ -6,6 +6,14 @@
 #include "sprites.hpp"
 
 // ---------- Run-time structures ----------
+// Numbers for the end-of-run summary screen. Saved with the run.
+struct RunStats {
+    float seconds = 0.f;         // time spent playing (menus and pause don't count)
+    long long dealt = 0, taken = 0;
+    int bestHit = 0, goldEarned = 0, potions = 0, rooms = 0;
+    Item bestItem;               // rarest (then most valuable) item found
+};
+
 struct Hero {
     ClassType cls{};
     int level = 1, xp = 0, xpNext = 20, statPoints = 0, spentPoints = 0;
@@ -33,6 +41,7 @@ struct Hero {
     AltarTrial altarTrial = AltarTrial::None;
     int trialMob = -1;
     Item altarReward;
+    RunStats stats;           // shown on the end-of-run summary
 };
 
 // What an enemy will do on its next turn. It is shown to the player in advance.
@@ -48,7 +57,7 @@ struct Enemy {
     int healTarget = 0;                      // ally a healer will heal
     int shieldTurns = 0, phaseTurns = 0;
     int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0;
-    bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false;
+    bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     // battle animation
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
@@ -256,6 +265,7 @@ struct Game {
     BattleResult result = BattleResult::None;
     bool itemMenu = false;
     int battleXp = 0, battleGold = 0;
+    std::vector<int> battleStartHp;     // enemy HP when the fight began, for the damage total
     bool battleHurt = false;
     float heroLunge = 0.f, heroFlash = 0.f;
     Pose heroPose = Pose::Idle;
@@ -372,6 +382,8 @@ struct Game {
     void buildBackground();
     Enemy makeEnemy(EnemyKind k, bool follower, int elite);
     void spawnMobs();
+    void curseEnemy(Enemy& e);
+    void openCursedAltar(bool used = false);
     void openMap();
     void genOptions();
     void chooseNode(int i);

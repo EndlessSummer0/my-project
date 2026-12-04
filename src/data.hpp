@@ -238,14 +238,18 @@ const ThemeDef THEMES[THEME_COUNT] = {
 };
 
 // ---------- Map ----------
-enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar };
-constexpr int NODE_TYPES = 7;
-const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar"};
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Cursed };
+constexpr int NODE_TYPES = 8;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Cursed Elites"};
 const char* const NODE_DESCS[NODE_TYPES] = {
     "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
     "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
     "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
-    "Make one bargain or walk away."};
+    "Make one bargain or walk away.",
+    "Very dangerous. Win for a Legendary item and a Cursed Altar."};
+// Cursed Elite rooms: every monster is elite and this much stronger (percent).
+constexpr int CURSED_HP_BOOST = 30, CURSED_ATK_BOOST = 15;
+constexpr int CURSED_MIN_DEPTH = 4;
 
 enum AltarBargain { BLOOD_OATH, CRIMSON_TRADE, ASHEN_TITHE, DRAGON_COVENANT, TRIAL_OF_MIGHT, SILVER_VOTIVE, ALTAR_BARGAINS };
 enum class AltarTrial { None, Dragons, Might };

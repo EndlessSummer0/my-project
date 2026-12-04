@@ -815,7 +815,8 @@ void Game::renderLights(bool battle) {
         for (const Mob& m : mobs) {
             if (!m.alive()) continue;
             const Enemy& e = m.leader();
-            if (e.elite >= 0) addLight(lightTex, m.pos, 70.f, sf::Color(130, 100, 30));
+            if (e.cursed) addLight(lightTex, m.pos, 80.f, sf::Color(120, 50, 170));
+            else if (e.elite >= 0) addLight(lightTex, m.pos, 70.f, sf::Color(130, 100, 30));
             switch (e.kind) {
                 case EnemyKind::Queen:  addLight(lightTex, m.pos, 130.f, sf::Color(120, 40, 160)); break;
                 case EnemyKind::Dragon: addLight(lightTex, m.pos, 140.f, sf::Color(140, 60, 20)); break;
@@ -926,7 +927,8 @@ void Game::drawWorld() {
             drawShadow(m.pos + sf::Vector2f(0, 15.f * scale), 13.f * scale, 4.5f * scale);
             if (lead.elite >= 0) {
                 const float p = 0.5f + 0.5f * std::sin(time * 5.f);
-                window.draw(circ(20.f * scale + p * 3.f, sf::Color(255, 200, 60, u8(40 + 40 * p)), m.pos), sf::BlendAdd);
+                const sf::Color glow = lead.cursed ? sf::Color(180, 80, 255) : sf::Color(255, 200, 60);
+                window.draw(circ(20.f * scale + p * 3.f, alpha(glow, (40 + 40 * p) / 255.f), m.pos), sf::BlendAdd);
             }
             RS rs;
             rs.transform.translate(m.pos).scale(m.facing * scale, scale);
@@ -1096,7 +1098,8 @@ void Game::drawBattleStage() {
         rs.transform.translate(ep + sf::Vector2f(0.f, deathF * 10.f * s / 3.f)).rotate(deathF * 25.f).scale(-s * (1.f + deathF * 0.15f), s * (1.f - deathF * 0.35f));
         if (e.elite >= 0 && deathF <= 0.f) {
             const float p = 0.5f + 0.5f * std::sin(time * 5.f);
-            window.draw(circ(24.f + p * 2.f, sf::Color(255, 200, 60, u8(35 + 35 * p)), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+            const sf::Color glow = e.cursed ? sf::Color(180, 80, 255) : sf::Color(255, 200, 60);
+            window.draw(circ(24.f + p * 2.f, alpha(glow, (35 + 35 * p) / 255.f), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
         }
         if (e.shieldTurns > 0)
             window.draw(circ(26.f, sf::Color(230, 225, 200, 40), {0.f, 0.f}, sf::Color(230, 225, 200, 150), 1.f), rs);
@@ -1229,6 +1232,7 @@ void Game::drawFoePlate(const Enemy& e) {
     }
     float ix = plate.left + 12.f;
     const float iy = plate.top + 64.f;
+    if (e.cursed) drawStatusIcon(ix, iy, T("CURSED"), 0, sf::Color(200, 130, 255));
     if (e.elite >= 0) drawStatusIcon(ix, iy, T(ELITE_NAMES[e.elite]), 0, sf::Color(255, 210, 90));
     if (e.graveMarked) drawStatusIcon(ix, iy, T("MARKED"), 0, sf::Color(175, 150, 205));
     if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? T("AIRBORNE") : T("ENRAGED"), 0, sf::Color(255, 80, 70));
@@ -1864,6 +1868,14 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
     rs.transform.translate(c).scale(s, s);
     const sf::Color glow = lit ? sf::Color(255, 210, 120, 60) : sf::Color(255, 210, 120, 20);
     window.draw(circ(22.f, glow, {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+    if (t == NodeType::Cursed) {
+        // the elite icon, bathed in purple curse light
+        window.draw(circ(26.f, sf::Color(170, 70, 255, lit ? 90 : 40), {0.f, 0.f}), RS(sf::BlendAdd).transform * rs.transform);
+        if (const ArtPic* p = g_art.nodePic(NodeType::Elite)) {
+            drawIcon(window, *p, c, 46.f * s, lit ? sf::Color(225, 160, 255) : sf::Color(175, 130, 205));
+            return;
+        }
+    }
     if (const ArtPic* p = g_art.nodePic(t)) {
         drawIcon(window, *p, c, 46.f * s, lit ? sf::Color::White : sf::Color(200, 195, 190));
         return;
@@ -1875,7 +1887,8 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
             window.draw(seg({-14.f, 6.f}, {-6.f, 14.f}, 3.f, sf::Color(150, 100, 50)), rs);
             window.draw(seg({14.f, 6.f}, {6.f, 14.f}, 3.f, sf::Color(150, 100, 50)), rs);
             break;
-        case NodeType::Elite: {
+        case NodeType::Elite:
+        case NodeType::Cursed: {
             RS r2 = rs;
             r2.transform.scale(0.8f, 0.8f);
             drawEnemySprite(window, r2, EnemyKind::Skeleton, time, false);
@@ -1935,8 +1948,10 @@ void Game::drawMap() {
         const sf::Vector2f top(r.left + r.width / 2.f, r.top);
         window.draw(seg({WIN_W / 2.f, 178.f}, top, foc ? 3.f : 2.f, foc ? sf::Color(255, 215, 120) : sf::Color(110, 85, 55)));
         const NodeType t = options[i].type;
-        drawCard(window, r, foc, true, t == NodeType::Boss ? sf::Color(200, 70, 60) : t == NodeType::Elite ? sf::Color(220, 170, 60)
-                                                                                                          : sf::Color(150, 115, 65));
+        drawCard(window, r, foc, true, t == NodeType::Boss     ? sf::Color(200, 70, 60)
+                                       : t == NodeType::Elite  ? sf::Color(220, 170, 60)
+                                       : t == NodeType::Cursed ? sf::Color(175, 90, 235)
+                                                               : sf::Color(150, 115, 65));
         drawNodeIcon(t, {r.left + r.width / 2.f, r.top + 48.f}, foc ? 1.25f + 0.05f * std::sin(time * 6.f) : 1.1f, foc);
         const bool dragonTrial = t == NodeType::Boss && hero.altarTrial == AltarTrial::Dragons &&
                                  bossAtDepth(depth + 1) == EnemyKind::Dragon;
@@ -2146,6 +2161,26 @@ void Game::drawPause() {
     drawText(window, T("Controller: A confirm, B back, Y character"), WIN_W / 2.f, 408.f, 11, sf::Color(170, 165, 160), true);
 }
 
+// Big numbers with thousands separators: 12,345 in English, 12.345 in the other languages.
+static std::string groupDigits(long long v) {
+    std::string d = std::to_string(v < 0 ? -v : v), out;
+    const char sep = g_lang == 0 ? ',' : '.';
+    for (std::size_t i = 0; i < d.size(); ++i) {
+        if (i > 0 && (d.size() - i) % 3 == 0) out += sep;
+        out += d[i];
+    }
+    return v < 0 ? "-" + out : out;
+}
+
+static std::string playTime(float seconds) {
+    const long long s = static_cast<long long>(seconds);
+    char buf[32];
+    if (s >= 3600) std::snprintf(buf, sizeof buf, "%lldh %02lldm", s / 3600, s / 60 % 60);
+    else std::snprintf(buf, sizeof buf, "%lldm %02llds", s / 60, s % 60);
+    return buf;
+}
+
+// End of a run: the hero on the left, a summary of the whole run on the right.
 void Game::drawEnd() {
     drawBackdrop();
     const bool won = state == State::Victory;
@@ -2153,24 +2188,66 @@ void Game::drawEnd() {
         burst({randFloat(100.f, 700.f), randFloat(80.f, 260.f)}, 30, sf::Color(255, randInt(150, 230), randInt(40, 120)), 40.f, 200.f,
               1.5f, 3.f, 1.2f, 80.f, true);
     drawParticles(particles, true);
-    drawTitle(won ? T("VICTORY!") : T("GAME OVER"), 90.f, 56, won ? sf::Color(255, 210, 90) : sf::Color(230, 70, 60));
-    drawTextFit(window, endText, WIN_W / 2.f, 180.f, 17, 740.f, sf::Color::White, true);
+    drawTitle(won ? T("VICTORY!") : T("GAME OVER"), 46.f, 48, won ? sf::Color(255, 210, 90) : sf::Color(230, 70, 60));
+    drawTextFit(window, endText, WIN_W / 2.f, 106.f, 16, 740.f, sf::Color::White, true);
+
+    // the hero
     RS rs;
-    rs.transform.translate(WIN_W / 2.f, 270.f).scale(2.f, 2.f);
+    rs.transform.translate(150.f, 250.f).scale(2.f, 2.f);
     if (!won) rs.transform.rotate(90.f);
     g_alpha = won ? 1.f : 0.6f;
     g_heroSkillPose = won;
     drawHeroSprite(window, rs, hero.cls, 0.f, false, time, false, won ? Pose::Cast : Pose::Idle, won ? std::fmod(time, 1.f) : 0.f);
     g_heroSkillPose = false;
     g_alpha = 1.f;
-    drawText(window, std::string(T(info().name)) + "  -  " + F("Lv {0}", hero.level) + "  -  " + F("{0} monsters slain", hero.kills) +
-                         "  -  " + T(diff().name),
-             WIN_W / 2.f, 330.f, 15, sf::Color(220, 210, 190), true);
-    drawText(window, F("Depth {0}   Score {1}", depth, runScore(won)), WIN_W / 2.f, 356.f, 18, sf::Color(255, 215, 90), true);
+    drawTextFit(window, std::string(T(info().name)) + "  " + F("Lv {0}", hero.level), 150.f, 312.f, 17, 230.f,
+                sf::Color(235, 220, 190), true);
+    drawTextFit(window, T(diff().name), 150.f, 336.f, 13, 230.f, sf::Color(190, 175, 150), true);
+
+    // the summary
+    const sf::FloatRect panel(280.f, 140.f, 490.f, 206.f);
+    drawPanel(window, panel, sf::Color(28, 22, 26, 225), sf::Color(150, 115, 65));
+    drawText(window, T("Run summary"), panel.left + panel.width / 2.f, panel.top + 8.f, 15, sf::Color(235, 190, 90), true);
+    const RunStats& st = hero.stats;
+    const std::pair<std::string, std::string> rows[10] = {
+        {T("Time played"), playTime(st.seconds)},
+        {T("Depth reached"), std::to_string(depth)},
+        {T("Rooms cleared"), groupDigits(st.rooms)},
+        {T("Monsters slain"), groupDigits(hero.kills)},
+        {T("Elites slain"), groupDigits(runEliteKills)},
+        {T("Damage dealt"), groupDigits(st.dealt)},
+        {T("Damage taken"), groupDigits(st.taken)},
+        {T("Biggest hit"), groupDigits(st.bestHit)},
+        {T("Gold earned"), groupDigits(st.goldEarned)},
+        {T("Potions drunk"), groupDigits(st.potions)},
+    };
+    const float colW = (panel.width - 28.f - 30.f) / 2.f;
+    for (int i = 0; i < 10; ++i) {
+        const float x = panel.left + 14.f + (i / 5) * (colW + 30.f);
+        const float y = panel.top + 34.f + (i % 5) * 24.f;
+        const float valW = textWidth(rows[i].second, 14);
+        drawTextFit(window, rows[i].first, x, y + 1.f, 13, colW - valW - 10.f, sf::Color(190, 180, 165));
+        drawTextRight(window, rows[i].second, x + colW, y, 14, sf::Color(245, 235, 215));
+    }
+    const float bestY = panel.top + 34.f + 5 * 24.f + 8.f;
+    window.draw(seg({panel.left + 14.f, bestY - 4.f}, {panel.left + panel.width - 14.f, bestY - 4.f}, 1.f, sf::Color(110, 85, 55)));
+    if (st.bestItem.valid()) {
+        const Item& it = st.bestItem;
+        const sf::Vector2f ic(panel.left + 30.f, bestY + 19.f);
+        if (const ArtPic* p = g_art.iconPic(itemIcon(it))) drawIcon(window, *p, ic, 30.f);
+        drawText(window, T("Best item found"), panel.left + 52.f, bestY + 3.f, 11, sf::Color(190, 180, 165));
+        drawTextFit(window, std::string(T(itemName(it))) + "  (" + T(RARITY_NAMES[it.rarity]) + ")", panel.left + 52.f, bestY + 17.f,
+                    15, panel.width - 66.f, RARITY_COLORS[it.rarity]);
+    } else {
+        drawText(window, T("Best item found"), panel.left + 14.f, bestY + 3.f, 11, sf::Color(190, 180, 165));
+        drawText(window, T("None"), panel.left + 14.f, bestY + 17.f, 15, sf::Color(170, 165, 160));
+    }
+
+    drawText(window, F("Score {0}", groupDigits(runScore(won))), WIN_W / 2.f, 362.f, 20, sf::Color(255, 215, 90), true);
     if (won && !classUnlockNotice.empty())
-        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 391.f, 16, 700.f, sf::Color(142, 235, 165), true);
-    if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
-        drawText(window, T("New high score!"), WIN_W / 2.f, 384.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
+        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(142, 235, 165), true);
+    else if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
+        drawText(window, T("New high score!"), WIN_W / 2.f, 392.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
                  true);
     if (endScreenTime > 1.f) drawButton(window, END_BUTTON, T("Back to menu"), focused(W_END));
 }

@@ -216,6 +216,9 @@ void Game::saveRun() {
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
     if (h.altarReward.valid()) out << "altarReward " << itemToStr(h.altarReward) << "\n";
+    out << "stats " << static_cast<long long>(h.stats.seconds) << " " << h.stats.dealt << " " << h.stats.taken << " "
+        << h.stats.bestHit << " " << h.stats.goldEarned << " " << h.stats.potions << " " << h.stats.rooms << "\n";
+    if (h.stats.bestItem.valid()) out << "bestItem " << itemToStr(h.stats.bestItem) << "\n";
     out << "path";
     for (int p : path) out << " " << p;
     out << "\nhero " << h.level << " " << h.xp << " " << h.xpNext << " " << h.statPoints << " " << h.spentPoints << " " << h.hp
@@ -303,6 +306,23 @@ bool Game::loadRun() {
     const auto reward = getInts(kv, "altarReward");
     std::size_t rewardPos = 0;
     h.altarReward = itemFromInts(reward, rewardPos);
+    // run summary numbers (older saves have none and start from zero)
+    if (kv.count("stats")) {
+        std::istringstream ss(kv.at("stats"));
+        long long v[7] = {};
+        for (long long& x : v) if (!(ss >> x)) x = 0;
+        const auto toInt = [](long long x) { return static_cast<int>(std::clamp(x, 0LL, 2000000000LL)); };
+        h.stats.seconds = static_cast<float>(std::clamp(v[0], 0LL, 100000000LL));
+        h.stats.dealt = std::max(0LL, v[1]);
+        h.stats.taken = std::max(0LL, v[2]);
+        h.stats.bestHit = toInt(v[3]);
+        h.stats.goldEarned = toInt(v[4]);
+        h.stats.potions = toInt(v[5]);
+        h.stats.rooms = toInt(v[6]);
+    }
+    const auto best = getInts(kv, "bestItem");
+    std::size_t bestPos = 0;
+    h.stats.bestItem = itemFromInts(best, bestPos);
     for (int i = 0; i < ATTR_COUNT; ++i) h.attr[i] = std::clamp(attr[i], 0, 999);
     const std::vector<int> perk = getInts(kv, "perk");
     for (int t = 0; t < PERK_TIERS && t < static_cast<int>(perk.size()); ++t) h.perk[t] = std::clamp(perk[t], -1, 1);
@@ -391,6 +411,8 @@ void Game::restoreRoom(const std::vector<int>& r) {
         i += n;
     }
     if (hero.trialMob >= static_cast<int>(mobs.size())) hero.trialMob = -1;
-    if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss))
+    openCursedAltar(serviceUsed);   // a cleared Cursed Elite room keeps its altar
+    if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss ||
+                        nodeType == NodeType::Cursed))
         audio.playTrack(Track::Calm, themeDef().musicPitch);
 }
