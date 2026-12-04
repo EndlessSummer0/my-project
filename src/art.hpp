@@ -57,6 +57,8 @@ struct Art {
     bool shaderOk = false;
     bool loaded = false;
     int motionClass = -1;
+    int bgLoaded = -1;   // only the current area's background is kept in memory
+    static constexpr const char* BG_NAMES[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
     bool enabled = true;          // "Classic art" option turns it off
 
     bool on() const { return loaded && enabled; }
@@ -91,7 +93,21 @@ struct Art {
     const ArtPic* iconPic(int i) const { return on() && i >= 0 && i < ICON_COUNT && icon[i].ok ? &icon[i] : nullptr; }
     const ArtPic* nodePic(NodeType t) const { const ArtPic& p = node[static_cast<int>(t)]; return on() && p.ok ? &p : nullptr; }
     const ArtPic* fxPic(int i) const { return on() && fx[i].ok ? &fx[i] : nullptr; }
-    const ArtPic* bgPic(int theme) const { return on() && theme >= 0 && theme < THEME_COUNT && bg[theme].ok ? &bg[theme] : nullptr; }
+    // Backgrounds are big (1536x1024), so each is loaded the first time its area is
+    // drawn and the previous area's one is freed.
+    const ArtPic* bgPic(int theme) {
+        if (!on() || theme < 0 || theme >= THEME_COUNT) return nullptr;
+#ifdef DUNGEON_EMBED_ART
+        if (bgLoaded != theme) {
+            if (bgLoaded >= 0) bg[bgLoaded] = ArtPic{};
+            bgLoaded = theme;
+            const std::string want = std::string("bg_") + BG_NAMES[theme];
+            for (const auto& blob : ART_BLOBS)
+                if (want == blob.name) { loadPic(blob); break; }
+        }
+#endif
+        return bg[theme].ok ? &bg[theme] : nullptr;
+    }
 
     // Finds where a picture with this name belongs.
     ArtPic* slot(const std::string& n) {
@@ -106,7 +122,6 @@ struct Art {
                                                      "heart", "charm", "warpaint", "tooth", "scroll"};
         static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage", "mystery"};
         static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
-        static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
         for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
             for (int f = 0; f < HERO_FRAMES; ++f)
                 if (n == std::string("hero_") + HERO_NAMES[c] + "_" + POSE[f]) return &hero[c][f];
@@ -126,7 +141,7 @@ struct Art {
         for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
         for (int i = 0; i < NODE_TYPES; ++i) if (n == std::string("map_") + NODE[i]) return &node[i];
         for (int i = 0; i < FXA_COUNT; ++i) if (n == std::string("fx_") + FX[i]) return &fx[i];
-        for (int i = 0; i < THEME_COUNT; ++i) if (n == std::string("bg_") + BG[i]) return &bg[i];
+        for (int i = 0; i < THEME_COUNT; ++i) if (n == std::string("bg_") + BG_NAMES[i]) return &bg[i];
         return nullptr;
     }
 
@@ -182,7 +197,7 @@ struct Art {
 #ifdef DUNGEON_EMBED_ART
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (!classOnly(name)) count += loadPic(blob);
+            if (!classOnly(name) && name.rfind("bg_", 0) != 0) count += loadPic(blob);
         }
 #endif
         loaded = count > 0;
