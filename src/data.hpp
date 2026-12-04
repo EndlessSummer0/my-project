@@ -3,10 +3,14 @@
 #include "lang.hpp"
 
 // ---------- Classes ----------
-enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, Count };
+enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, MartialArtist, Necromancer, Runesmith, Count };
 constexpr int CLASS_COUNT = static_cast<int>(ClassType::Count);
 constexpr int STARTER_CLASS_COUNT = static_cast<int>(ClassType::Mage);
 constexpr int NORMAL_CLASS_END = static_cast<int>(ClassType::Samurai);
+constexpr int HARD_CLASS_END = static_cast<int>(ClassType::MartialArtist);
+constexpr int classUnlockDifficulty(int cls) {
+    return cls < STARTER_CLASS_COUNT ? -1 : cls < NORMAL_CLASS_END ? 1 : cls < HARD_CLASS_END ? 2 : 3;
+}
 
 // The four primary attributes. Everything else (HP, damage, defence...) is derived from them.
 enum Attr { STR, DEX, INT, CON, ATTR_COUNT };
@@ -21,7 +25,7 @@ const sf::Color ELEM_COLORS[ELEM_COUNT] = {
     {220, 220, 220}, {255, 150, 60}, {150, 220, 255}, {150, 255, 90}, {180, 150, 255}, {255, 235, 140}, {200, 90, 255}};
 constexpr int bit(Elem e) { return 1 << e; }
 
-enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE, W_KATANA, W_LANCE, W_SPELLSWORD, WEAPON_COUNT };
+enum WeaponKind { W_SWORD, W_BOW, W_AXE, W_STAFF, W_DAGGER, W_MACE, W_KATANA, W_LANCE, W_SPELLSWORD, W_FISTS, W_BONE_WAND, W_RUNE_HAMMER, WEAPON_COUNT };
 
 struct SkillDef {
     const char* name;
@@ -118,6 +122,27 @@ const ClassStats CLASSES[CLASS_COUNT] = {
       {{"Conduit", "Runic Cut restores 4 Mana on a hit"}, {"Dispel", "Runic Ward cures poison, burn, weakness and sunder"}},
       {{"Runesmith", "Gain 5 Attack and 5 Magic Power"}, {"Spellguard", "Gain 6 Magic Res and 12 max Mana"}}},
      true, 4, false, {5, 2, 5, 5}, 64, 2, 4, 3, 4, 5, 4, sf::Color(131, 157, 246), W_SPELLSWORD, false},
+    {"Martial Artist", "Attack enters Tiger stance. Defend enters Crane stance", "Fist Strike",
+     {{"Palm Strike", "Physical. Tiger: 1.85x Attack. Crane: 1.35x and weakens for 2 rounds", 10, 3},
+      {"Flowing Counter", "Block part of the next physical hit this round and strike back. Crane blocks more. Tiger hits harder", 9, 3}},
+     {{{"Tiger Palm", "Tiger Palm Strike deals 2.1x Attack"}, {"Crane Nerve", "Crane Palm Strike weakens for 3 rounds"}},
+      {{"Iron Form", "Crane counter blocks 80% instead of 65%"}, {"Pouncing Tiger", "Tiger counter deals 1.45x Attack instead of 1.1x"}},
+      {{"Quick Breath", "Gain 2 extra Stamina each round"}, {"Temple Discipline", "Gain 15 max HP and 4 Defense"}}},
+     false, 4, true, {5, 5, 1, 6}, 70, 3, 0, 4, 3, 7, 7, sf::Color(223, 159, 98), W_FISTS, false},
+    {"Necromancer", "Grave Touch marks foes. Their deaths grant Bone charges. Start with 1", "Grave Touch",
+     {{"Raise Skeleton", "Spend 1 Bone charge to summon a skeleton that strikes for 3 turns", 11, 4},
+      {"Bone Ward", "Spend 1 Bone charge for a 20% HP barrier. Sacrifice an active skeleton for a 35% barrier instead", 8, 4}},
+     {{{"Grave Legion", "Skeleton strikes deal 0.85x Magic Power instead of 0.65x"}, {"Unquiet Bones", "Skeletons last 4 turns"}},
+      {{"Ivory Armor", "Bone Ward absorbs 10% more max HP"}, {"Soul Siphon", "Gain 4 Mana when a marked enemy dies"}},
+      {{"Bone Keeper", "Start each battle with 2 Bone charges"}, {"Death Scholar", "Gain 5 Magic Power and 4 Magic Res"}}},
+     true, 5, false, {2, 3, 6, 5}, 56, 1, 6, 2, 5, 6, 4, sf::Color(175, 150, 205), W_BONE_WAND, false},
+    {"Runesmith", "Basic attacks build Strike runes. Defend builds Guard runes. Max 2 of each", "Forge Hammer",
+     {{"Rune Break", "Spend Strike runes. 1.15x physical Attack plus 0.30x and 25% Defense piercing per rune", 10, 3},
+      {"Mirror Sigil", "Spend Guard runes. Barrier absorbs 10% max HP plus 10% per rune. Reflect part of the first absorbed hit", 10, 4}},
+     {{{"Deep Etching", "Rune Break ignores 35% Defense per rune"}, {"Tempered Edge", "Rune Break deals an extra 0.15x Attack per rune"}},
+      {{"Bright Mirror", "Reflect 75% of first absorbed hit instead of 50%"}, {"Steel Seal", "Mirror Sigil adds 10% max HP to its barrier"}},
+      {{"Quick Forging", "Start each battle with one Strike and one Guard rune"}, {"Forge Plate", "Gain 5 Defense and 5 Magic Res"}}},
+     false, 4, false, {6, 2, 2, 6}, 76, 3, 0, 5, 3, 4, 3, sf::Color(199, 166, 102), W_RUNE_HAMMER, true},
 };
 
 // ---------- Monsters ----------
@@ -271,6 +296,9 @@ const char* const WEAPON_ITEM_NAMES[WEAPON_COUNT][4] = {
     {"Iron Katana", "Steel Katana", "Moon Katana", "Storm Katana"},
     {"Iron Lance", "War Lance", "Silver Pike", "Dragonlance"},
     {"Rune Sword", "Glyph Blade", "Spellsteel", "Starforged Blade"},
+    {"Training Wraps", "Reinforced Wraps", "Temple Gauntlets", "Dragon Fists"},
+    {"Bone Wand", "Grave Rod", "Ivory Scepter", "Ossuary Scepter"},
+    {"Smith's Hammer", "Runic Hammer", "Glyph Maul", "Worldforge Maul"},
 };
 const char* const ARMOR_ITEM_NAMES[2][4] = {
     {"Cloth Robe", "Studded Vest", "Silk Cloak", "Starweave Robe"},
@@ -318,7 +346,7 @@ Item genItem(int slot, int rarity, int depth, ClassType cls) {
     std::vector<int> secondary;
     switch (slot) {
         case SLOT_WEAPON:
-            primary = c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK;
+            primary = (cls == ClassType::Mage || cls == ClassType::Necromancer) ? ST_MAG : ST_ATK;
             secondary = {ST_CRIT, (cls == ClassType::Paladin || cls == ClassType::Spellblade) ? ST_MAG : ST_HP, ST_MP, ST_DODGE, ST_RES};
             break;
         case SLOT_ARMOR:
@@ -328,7 +356,7 @@ Item genItem(int slot, int rarity, int depth, ClassType cls) {
         default: {
             const int pick[] = {ST_RES, ST_CRIT, ST_HP, ST_MP, ST_DODGE};
             primary = pick[randInt(0, 4)];
-            secondary = {c.usesMana && cls == ClassType::Mage ? ST_MAG : ST_ATK, ST_DEF, ST_RES, ST_HP, ST_CRIT, ST_DODGE, ST_MP};
+            secondary = {(cls == ClassType::Mage || cls == ClassType::Necromancer) ? ST_MAG : ST_ATK, ST_DEF, ST_RES, ST_HP, ST_CRIT, ST_DODGE, ST_MP};
             break;
         }
     }

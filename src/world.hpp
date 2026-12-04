@@ -155,6 +155,15 @@ void Game::deriveStats(Hero& h) {
     }
     auto perk = [&](int tier, int choice) { return h.perk[tier] == choice; };
     switch (h.cls) {
+        case ClassType::MartialArtist:
+            if (perk(2, 1)) { g[ST_HP] += 15; g[ST_DEF] += 4; }
+            break;
+        case ClassType::Necromancer:
+            if (perk(2, 1)) { g[ST_MAG] += 5; g[ST_RES] += 4; }
+            break;
+        case ClassType::Runesmith:
+            if (perk(2, 1)) { g[ST_DEF] += 5; g[ST_RES] += 5; }
+            break;
         case ClassType::Samurai:
             if (perk(1, 0)) g[ST_CRIT] += 8;
             if (perk(2, 1)) { g[ST_DEF] += 4; g[ST_RES] += 4; }
@@ -250,7 +259,7 @@ void Game::newRun(ClassType c) {
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;
     w.kind = s.weapon;
-    w.stat[c == ClassType::Mage ? ST_MAG : ST_ATK] = 2;
+    w.stat[(c == ClassType::Mage || c == ClassType::Necromancer) ? ST_MAG : ST_ATK] = 2;
     hero.equip[SLOT_WEAPON] = w;
     hero.cons[C_POTION] = diff().potions;
     hero.cons[C_ETHER] = 1;
@@ -506,7 +515,10 @@ void Game::finishRun(bool won) {
         if (mode == 0) {
             const int previous = profile.bestStoryWin;
             profile.bestStoryWin = std::max(previous, difficulty);
-            if (previous < 1 && profile.bestStoryWin >= 2)
+            if (previous < ESCALATION_DIFFICULTY && profile.bestStoryWin >= ESCALATION_DIFFICULTY)
+                classUnlockNotice = previous >= 2 ? T("Unlocked: Martial Artist, Necromancer and Runesmith")
+                                                   : T("Infinite Escalation cleared! New classes unlocked.");
+            else if (previous < 1 && profile.bestStoryWin >= 2)
                 classUnlockNotice = T("Six new classes unlocked!");
             else if (previous < 2 && profile.bestStoryWin >= 2)
                 classUnlockNotice = T("Unlocked: Samurai, Lancer and Spellblade");
@@ -651,6 +663,9 @@ void Game::updateMobs(float dt) {
         if (std::fabs(m.dir.x) > 0.1f) m.facing = m.dir.x > 0.f ? 1.f : -1.f;
         const sf::Vector2f before = m.pos;
         moveWithSlide(m.pos, m.dir * (speed * dt), ENEMY_R);
+        const float distance = length(m.pos - before);
+        if (distance > 0.f) m.walkPhase = std::fmod(m.walkPhase + distance * (2.f * PI / 22.f), 2.f * PI);
+        m.walkWeight = clamp01(m.walkWeight + (distance > 0.f ? dt * 9.f : -dt * 7.f));
         if (m.pos == before && length(m.dir) > 0.f) m.timer = 0.f;
     }
 }

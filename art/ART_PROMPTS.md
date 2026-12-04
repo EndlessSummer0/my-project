@@ -148,3 +148,7 @@ File: `effects.png`
 ---
 
 **Leave out the game title and any other text.** Image generators often misspell words, so the game draws all text itself.
+
+## Playable hero art
+
+Use the original painted hero sheets as the visual reference for every new class. Match their compact proportions, three-quarter side view, dark outlines, and painted material shading. Keep the costume and weapon consistent across all poses, align the feet in the walk cycle, and check the sprite at its actual size in combat and on the class menu. Use six walk drawings and six intermediate frames, plus distinct battle poses for the class’s skills. Keep the source sheet and the prepared game sprites.

@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 
-CLASSES = ("swordsman", "archer", "berserker", "mage", "rogue", "paladin")
+CLASSES = ("swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade", "martial_artist", "necromancer", "runesmith")
 ART = Path("art/game")
 PIXELS_PER_UNIT = 4
 ANCHOR = (128, 265)
@@ -89,8 +89,11 @@ def main():
             b = walk[(i + 1) % len(walk)]
             generated.append(save(f"step_{cls}_{i}", inbetween(a, b, *motion(a, b), 0.5)))
         idle = read_pose(f"hero_{cls}_idle", manifest)
-        for pose in ("attack", "skill", "hurt"):
-            action = read_pose(f"hero_{cls}_{pose}", manifest)
+        for pose in ("attack", "skill", "hurt", "focus", "guard"):
+            name = f"hero_{cls}_{pose}"
+            if name not in manifest:
+                continue
+            action = read_pose(name, manifest)
             forward, backward = motion(idle, action)
             for i, progress in enumerate((0.2, 0.4, 0.65, 0.85)):
                 generated.append(save(f"pose_{cls}_{pose}_{i}",
