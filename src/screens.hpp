@@ -2049,7 +2049,7 @@ void Game::drawAltarMenu() {
         F("Next enemy squad: +{0}% HP, Attack, Defense and Magic Res.", ALTAR_TRIAL_BOOST),
         F("Pay {0} gold.", altarVotiveGold())};
     const std::string rewards[ALTAR_BARGAINS] = {
-        T("Next boss: restore max HP and gain an Epic weapon."),
+        T("Defeat the next boss to restore max HP and gain an Epic weapon."),
         F("Receive {0} gold immediately.", altarTradeGold()),
         F("Gain {0} attribute points immediately.", ASHEN_TITHE_POINTS),
         T("Defeat all 3 for guaranteed Legendary gear."),
