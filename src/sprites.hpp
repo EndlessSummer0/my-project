@@ -535,33 +535,50 @@ bool g_heroSkillPose = false;   // the running pose belongs to a skill (picks th
 bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, bool moving, float time, Pose pose, float pp) {
     if (!g_art.heroPic(cls, HF_IDLE)) return false;
     if (moving) {
-        const int f = static_cast<int>(std::floor(walk * WALK_FRAMES / (2.f * PI))) % WALK_FRAMES;
-        if (const ArtPic* w = g_art.walkPic(cls, (f + WALK_FRAMES) % WALK_FRAMES)) {
+        const int sample = static_cast<int>(std::floor(walk * (2 * WALK_FRAMES) / (2.f * PI)));
+        const int cycle = (sample % (2 * WALK_FRAMES) + 2 * WALK_FRAMES) % (2 * WALK_FRAMES);
+        const int f = cycle / 2;
+        const ArtPic* w = cycle % 2 ? g_art.stepPic(cls, f) : nullptr;
+        if (!w) w = g_art.walkPic(cls, f);
+        if (w) {
             drawPic(t, *w, rs);
             return true;
         }
     }
     int frame = HF_IDLE;
     float push = 0.f;
-    const bool active = pp > 0.08f && pp < 0.88f;
+    float phase = 0.f;
     switch (pose) {
         case Pose::Idle: break;
-        case Pose::Hurt: frame = pp < 0.9f ? HF_HURT : HF_IDLE; break;
+        case Pose::Hurt:
+            frame = HF_HURT;
+            phase = pp < 0.16f ? pp / 0.16f : (1.f - pp) / 0.84f;
+            break;
         case Pose::Block:
             frame = g_heroSkillPose ? HF_SKILL : HF_IDLE;
-            push = std::sin(std::min(1.f, pp * 2.f) * PI * 0.5f) * 3.f;
+            phase = std::min({1.f, pp / 0.27f, (1.f - pp) / 0.32f});
+            push = phase * 3.f;
             break;
-        case Pose::Heavy:
-        case Pose::Cast:
-            if (active) frame = g_heroSkillPose || pose == Pose::Heavy ? HF_SKILL : HF_ATTACK;
+        default: {
+            frame = g_heroSkillPose || pose == Pose::Heavy ? HF_SKILL : HF_ATTACK;
+            // Time the painted contact pose around the strike, then unwind
+            // through recovery with the continuous body motion below.
+            const float contact = pose == Pose::Stab ? 0.44f : pose == Pose::Cast ? 0.59f : 0.48f;
+            phase = clamp01(std::min(pp / contact, (1.f - pp) / (0.91f - contact)));
+            phase *= phase;
             break;
-        default:   // Swing, Shoot, Stab
-            if (active) frame = g_heroSkillPose ? HF_SKILL : HF_ATTACK;
-            break;
+        }
     }
-    const ArtPic* p = g_art.heroPic(cls, frame);
-    if (!p) p = g_art.heroPic(cls, HF_IDLE);
-    // breathing when standing still; a small pop when a new pose starts
+    const ArtPic* p = g_art.heroPic(cls, HF_IDLE);
+    if (frame != HF_IDLE) {
+        const int sample = static_cast<int>(std::round(clamp01(phase) * (POSE_INBETWEENS + 1)));
+        const ArtPic* action = nullptr;
+        if (sample == POSE_INBETWEENS + 1) action = g_art.heroPic(cls, frame);
+        else if (sample > 0) action = g_art.transitionPic(cls, frame, sample - 1);
+        if (!action && phase >= 0.5f) action = g_art.heroPic(cls, frame);
+        if (action) p = action;
+    }
+    // Subtle breathing and continuous motion between the painted frames.
     float sy = 1.f + std::sin(time * 2.5f) * 0.012f;
     float sx = 1.f;
     if (pose == Pose::Heavy || pose == Pose::Swing || pose == Pose::Stab) {

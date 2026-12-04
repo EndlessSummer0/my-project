@@ -307,6 +307,7 @@ bool Game::loadRun() {
         if (it.valid()) h.bag.push_back(it);
     }
     hero = h;
+    g_art.loadHeroMotion(hero.cls);
     deriveStats(hero);
     hero.hp = std::clamp(hv[5], 1, hero.maxHp);
     hero.mp = std::clamp(hv[6], 0, hero.maxMp);
