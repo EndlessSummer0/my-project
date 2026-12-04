@@ -442,10 +442,14 @@ void drawEnemyStride(sf::RenderTarget& target, const ArtPic& pic, RS rs, EnemyKi
 // monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
                   float walkPhase, float walkWeight) {
+    const bool mini = miniBoss(k);
+    const sf::Color miniColor = mini ? ENEMIES[static_cast<int>(k)].deathColor : sf::Color::White;
+    if (mini) rs.transform.scale(1.42f, 1.42f);
+    k = baseEnemy(k);
     const ArtPic* p = g_art.monsterPic(k);
     if (!p) return false;
     float sx = 1.f, sy = 1.f, y = 0.f;
-    sf::Color col = sf::Color::White;
+    sf::Color col = mini ? miniColor : sf::Color::White;
     switch (k) {
         case EnemyKind::Slime: {
             const float q = std::sin(time * 4.f) * 0.07f;

@@ -294,6 +294,8 @@ void Game::applyRelicStats(int id, int dir) {
 void Game::newRun(ClassType c) {
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
+    fountainLoss = 0;
+    shrineCurse = false;
     hero.cls = c;
     g_art.loadHeroMotion(c);
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
@@ -325,7 +327,7 @@ void Game::newRun(ClassType c) {
     turnCount = 0;
     addLog(F("You are a {0}. Good luck.", T(s.name)));
     audio.play(Sfx::Click);
-    beginNode(NodeType::Fight, static_cast<int>(themeForDepth(0)));
+    beginNode(mode == 0 ? NodeType::Boss : NodeType::Fight, static_cast<int>(themeForDepth(0)));
 }
 
 void Game::beginNode(NodeType type, int themeIdx) {
@@ -340,6 +342,7 @@ void Game::beginNode(NodeType type, int themeIdx) {
 // Builds the current room. Its random content depends only on the run seed and the
 // depth, so loading a saved game recreates exactly the same room.
 void Game::loadRoom(int savedEntryKills) {
+    mysteryFight = -1;
     battleBlessing = BossBlessing::None;
     roomEntryKills = savedEntryKills >= 0 ? savedEntryKills : hero.kills;
     rng.seed(runSeed * 31u + static_cast<unsigned>(depth) * 104729u + static_cast<unsigned>(nodeType));
@@ -375,6 +378,10 @@ void Game::loadRoom(int savedEntryKills) {
         case NodeType::Altar:
             props.push_back(Prop{PROP_ALTAR, centre});
             rollAltarOffers();
+            break;
+        case NodeType::Mystery:
+            mysteryEvent = static_cast<int>(rng() % std::size(MYSTERIES));
+            props.push_back(Prop{PROP_MYSTERY, centre});
             break;
         case NodeType::Passage:
             break;
@@ -446,7 +453,28 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     return e;
 }
 
+Enemy Game::makeGuardianAdd(EnemyKind boss) {
+    Enemy add = makeEnemy(baseEnemy(boss), true, ELITE_NONE);
+    add.hp = add.maxHp = std::max(1, add.maxHp / 2);
+    add.shownHp = add.ghostHp = static_cast<float>(add.hp);
+    return add;
+}
+
+EnemyKind areaGuardian(int depth) {
+    switch (depth) {
+        case 0: return EnemyKind::SlimeKing;
+        case 1: return EnemyKind::BoneLord;
+        case 2: return EnemyKind::Matriarch;
+        case 3: case 7: return EnemyKind::Lich;
+        case 4: return EnemyKind::OgreChief;
+        case 8: return EnemyKind::ForgeTitan;
+        case 10: return EnemyKind::PitLord;
+        default: return EnemyKind::Queen;
+    }
+}
+
 EnemyKind Game::bossAtDepth(int d) const {
+    if (mode == 0 && miniBoss(areaGuardian(d))) return areaGuardian(d);
     if (!endless() || d <= QUEEN_DEPTH) return d == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
     return (d / 6) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
 }
@@ -544,7 +572,7 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
     const int th = static_cast<int>(themeForDepth(next));
     auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
     const bool storyPart = next <= QUEEN_DEPTH;
-    if ((storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
+    if ((mode == 0 && miniBoss(areaGuardian(next))) || (storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && next % 6 == 0)) {
         add(NodeType::Boss);
     } else if (next == DRAGON_DEPTH - 1) {
         add((rollInt(1, 100) <= 25) ? NodeType::Elite : NodeType::Fight);
@@ -554,10 +582,15 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
         add(NodeType::Rest);
         add(NodeType::Shop);
         add(NodeType::Altar);
+    } else if (mode == 0 && next == 9) {
+        add(NodeType::Fight);
+        add(NodeType::Mystery);
+        constexpr NodeType sideDoors[] = {NodeType::Shop, NodeType::Rest, NodeType::Altar, NodeType::Treasure, NodeType::Cursed};
+        add(sideDoors[rollInt(0, static_cast<int>(std::size(sideDoors)) - 1)]);
     } else {
         const int n = next >= 2 && (rollInt(1, 100) <= 35) ? 3 : 2;
         const int weights[NODE_TYPES] = {40, next >= 2 ? 16 : 0, next >= 2 ? 14 : 0, next >= 3 ? 12 : 0, 14, 0, next >= 2 ? 10 : 0,
-                                         next >= CURSED_MIN_DEPTH ? 6 : 0, 0};
+                                         next >= CURSED_MIN_DEPTH ? 6 : 0, 0, next >= 2 && !daily() ? 12 : 0};
         while (static_cast<int>(options.size()) < n) {
             int total = 0;
             for (int w : weights) total += w;
@@ -589,6 +622,11 @@ void Game::chooseNode(int i) {
     }
     options.clear();
     ++depth;
+    if (fountainLoss && static_cast<int>(theme) != n.theme) {
+        hero.bonus[ST_HP] += fountainLoss;
+        fountainLoss = 0;
+        recalcStats();
+    }
     addLog(T("You step through the door..."));
     audio.play(Sfx::Door, 60.f);
     beginNode(n.type, n.theme);
@@ -809,6 +847,10 @@ void Game::touchProp(Prop& p) {
             state = State::Rest;
             audio.play(Sfx::Fire, 40.f);
             break;
+        case PROP_MYSTERY:
+            state = State::Mystery;
+            audio.play(Sfx::Charge);
+            break;
         case PROP_ALTAR:
             state = State::Altar;
             audio.play(Sfx::Charge);
@@ -882,6 +924,132 @@ void Game::shopSell(int i) {
 }
 
 // ---------- Campfire ----------
+Item* Game::smithItem(int row) {
+    if (row < 0) return nullptr;
+    if (row < SLOT_COUNT) return &hero.equip[row];
+    const auto index = static_cast<std::size_t>(row - SLOT_COUNT);
+    return index < hero.bag.size() ? &hero.bag[index] : nullptr;
+}
+
+int Game::smithPrice(const Item& item) const { return cursedPrice((itemValue(item) * 3 + 1) / 2); }
+
+void improveItem(Item& item) {
+    ++item.rarity;
+    for (int& stat : item.stat)
+        if (stat > 0) stat += std::max(1, stat / 4);
+}
+
+void Game::smithUpgrade(int row) {
+    if (state != State::Blacksmith) return;
+    auto fire = std::find_if(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_FIRE && !p.used; });
+    Item* item = smithItem(row);
+    if (fire == props.end() || !item || !item->valid() || item->rarity >= R_EPIC || hero.gold < smithPrice(*item)) {
+        audio.play(Sfx::Error);
+        return;
+    }
+    hero.gold -= smithPrice(*item);
+    improveItem(*item);
+    recalcStats();
+    fire->used = true;
+    addLog(T("The blacksmith upgraded your gear."));
+    state = State::Exploring;
+    focusId = -1;
+    saveRun();
+}
+
+// ---------- Mystery rooms ----------
+void Game::buildMysteryFight() {
+    Mob mob;
+    mob.pos = props.front().pos;
+    mob.squad.push_back(makeEnemy(mysteryFight == 1 ? EnemyKind::Mimic : EnemyKind::Skeleton, false, ELITE_NONE));
+    mobs.push_back(std::move(mob));
+}
+
+void Game::chooseMystery(int option) {
+    if (state != State::Mystery || nodeType != NodeType::Mystery || props.empty() || props.front().used ||
+        option < 0 || option >= 3 || !MYSTERIES[mysteryEvent].choices[option]) return;
+    if (mysteryEvent == 2 && ((option == 0 && hero.gold < 30) || (option == 1 && hero.gold == 0))) {
+        audio.play(Sfx::Error);
+        return;
+    }
+    std::mt19937 eventRng(runSeed ^ (static_cast<unsigned>(depth) * 223u + 92821u));
+    props.front().used = true;
+    mysteryResult = T("You leave the room as you found it.");
+    switch (mysteryEvent) {
+        case 0:
+            if (option == 0) {
+                mysteryFight = 0;
+                mysteryResult = T("A skeleton steps out from behind the barricade.");
+            }
+            break;
+        case 1:
+            if (option == 0 && eventRng() % 100 < 60) {
+                hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp / 2);
+                mysteryResult = T("The fountain restores your health.");
+            } else if (option == 0) {
+                const int loss = std::max(1, hero.maxHp * 15 / 100);
+                fountainLoss += loss;
+                hero.bonus[ST_HP] -= loss;
+                recalcStats();
+                mysteryResult = T("You lose 15% max HP until you leave this area.");
+            }
+            break;
+        case 2:
+            if (option < 2) {
+                const int stake = option == 0 ? 30 : hero.gold;
+                hero.gold -= stake;
+                const int payout = eventRng() % 2 == 0
+                    ? static_cast<int>(std::min<long long>(option == 0 ? 80 : 2LL * stake, std::numeric_limits<int>::max() - hero.gold))
+                    : 0;
+                gainGold(payout);
+                mysteryResult = payout ? F("The goblin pays you {0} gold.", payout) : T("The goblin takes your wager.");
+            }
+            break;
+        case 3:
+            if (option == 0) {
+                ++hero.attr[eventRng() % ATTR_COUNT];
+                recalcStats();
+                mysteryResult = T("The shrine grants +1 to an attribute.");
+            } else if (option == 1) {
+                gainGold(60);
+                shrineCurse = true;
+                mysteryResult = T("You find 60 gold. Your next fight starts with -10% Attack.");
+            }
+            break;
+        case 4:
+            if (option == 0) {
+                auto item = std::min_element(hero.bag.begin(), hero.bag.end(), [](const Item& a, const Item& b) {
+                    return itemValue(a) < itemValue(b);
+                });
+                if (item == hero.bag.end() || item->rarity == R_LEGEND) {
+                    mysteryResult = T("The merchant finds no item to trade.");
+                } else {
+                    *item = genItem(item->slot, item->rarity + 1, depth, hero.cls);
+                    mysteryResult = T("The merchant hands you a rarer item.");
+                }
+            }
+            break;
+        case 5: {
+            const int chest = (option + eventRng() % 3) % 3;
+            if (chest == 0) {
+                mysteryFight = 1;
+                mysteryResult = T("The chest opens its jaws.");
+            } else if (chest == 1) {
+                gainGold(50);
+                mysteryResult = T("The chest contains 50 gold.");
+            } else {
+                ++hero.cons[C_POTION];
+                mysteryResult = T("The chest contains a Potion.");
+            }
+            break;
+        }
+    }
+    if (mysteryFight >= 0) buildMysteryFight();
+    state = State::MysteryResult;
+    focusId = -1;
+    saveRun();
+}
+
 void Game::restChoice(bool train) {
     for (Prop& p : props) if (p.kind == PROP_FIRE) p.used = true;
     if (train) {

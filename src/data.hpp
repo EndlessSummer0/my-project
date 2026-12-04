@@ -146,8 +146,14 @@ const ClassStats CLASSES[CLASS_COUNT] = {
 };
 
 // ---------- Monsters ----------
-enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic };
-constexpr int ENEMY_KINDS = 12;
+enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic, SlimeKing, BoneLord, Matriarch, Lich, OgreChief, ForgeTitan, PitLord };
+constexpr int BASE_ENEMY_KINDS = 12, ENEMY_KINDS = 19;
+bool miniBoss(EnemyKind k) { return static_cast<int>(k) >= BASE_ENEMY_KINDS; }
+EnemyKind baseEnemy(EnemyKind k) {
+    constexpr EnemyKind bases[] = {EnemyKind::Slime, EnemyKind::Skeleton, EnemyKind::Lizard, EnemyKind::Wraith,
+                                   EnemyKind::Ogre, EnemyKind::Golem, EnemyKind::Demon};
+    return miniBoss(k) ? bases[static_cast<int>(k) - BASE_ENEMY_KINDS] : k;
+}
 
 struct EnemyStats {
     const char* name;
@@ -186,6 +192,13 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
      bit(E_HOLY), bit(E_DARK), 12},
     {"Mimic",        95, 25,  6,  4, 36, 70,  0, false, false, false, "Chomp, gnaws gold", {200, 150, 80},
      bit(E_FIRE), bit(E_POISON), 3},
+    {"Slime King", 64, 13, 1, 2, 24, 24, 0, false, true, false, "Regenerates, acid corrodes armor", {230, 190, 90}, bit(E_FIRE), bit(E_POISON), 0},
+    {"Bone Lord", 85, 18, 4, 2, 34, 30, 0, false, true, false, "Bone Shield, heavy blow", {200, 160, 255}, bit(E_HOLY), bit(E_POISON), 1},
+    {"Swamp Matriarch", 106, 22, 5, 3, 39, 38, 5, false, true, false, "Venom Bite, claw flurry", {200, 220, 100}, bit(E_FROST), bit(E_POISON), 2},
+    {"Lich", 126, 24, 3, 9, 44, 44, 8, true, true, false, "Phases out (resists weapons), drains life", {175, 115, 255}, bit(E_HOLY), bit(E_DARK), 3},
+    {"Ogre Chief", 147, 28, 6, 3, 51, 49, 0, false, true, false, "Heavy blow", {255, 135, 95}, bit(E_FROST), 0, 4},
+    {"Forge Titan", 218, 34, 11, 7, 70, 66, 0, false, true, false, "Quake", {255, 150, 85}, bit(E_ARCANE), bit(E_PHYS), 8},
+    {"Pit Lord", 255, 37, 8, 12, 88, 78, 0, true, true, false, "Dark Hellfire", {255, 85, 145}, bit(E_HOLY), bit(E_FIRE), 10},
 };
 
 // Elite monsters are tougher, have one extra trait and drop better loot.
@@ -237,7 +250,7 @@ const char* const CURSE_DESCS[MAX_CURSE + 1] = {
 };
 
 // Bestiary: a short funny note for every monster (same order as EnemyKind).
-const char* const BESTIARY_NOTES[12] = {
+const char* const BESTIARY_NOTES[ENEMY_KINDS] = {
     "Mostly water. The rest is regret.",
     "Hangs upside down to save on chairs.",
     "Has a bone to pick with everyone.",
@@ -250,6 +263,9 @@ const char* const BESTIARY_NOTES[12] = {
     "Reads the small print on every contract.",
     "Rules the dungeon. Never says please.",
     "Not a chest. Please stop opening it.",
+    "The crown is probably edible.", "Never misses a skeleton crew meeting.",
+    "Treats venom as a family recipe.", "Dead for centuries. Still paying rent.",
+    "Settles disputes with a club.", "Forged to last. Hates warranties.", "Runs a very warm office.",
 };
 
 // ---------- Rooms ----------
@@ -275,16 +291,25 @@ const ThemeDef THEMES[THEME_COUNT] = {
 };
 
 // ---------- Map ----------
-enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Cursed, Passage };
-constexpr int NODE_TYPES = 9;
-const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Cursed Elites", "Hidden Passage"};
+enum class NodeType { Fight, Elite, Shop, Rest, Treasure, Boss, Altar, Cursed, Passage, Mystery };
+constexpr int NODE_TYPES = 10;
+const char* const NODE_NAMES[NODE_TYPES] = {"Battle", "Elite Battle", "Merchant", "Campfire", "Treasure", "Boss", "Cursed Altar", "Cursed Elites", "Hidden Passage", "Mystery"};
 const char* const NODE_DESCS[NODE_TYPES] = {
     "Monsters guard this room.", "Elite monsters: dangerous, but they drop rare gear.",
     "Buy potions, bombs and gear. Sell what you don't need.", "Rest to heal, or train to gain attribute points.",
     "A treasure chest... hopefully just a chest.", "A powerful foe awaits.",
     "Make one bargain or walk away.",
     "Very dangerous. Win for a Legendary item and a Cursed Altar.",
-    "Bypass this battle without combat rewards."};
+    "Bypass this battle without combat rewards.", "Something strange awaits."};
+struct MysteryDef { const char* title; const char* story; const char* choices[3]; };
+constexpr MysteryDef MYSTERIES[] = {
+    {"Trapped Adventurer", "Someone calls for help from behind a barricade.", {"Help", "Leave"}},
+    {"Strange Fountain", "Water shimmers in an ancient stone basin.", {"Drink", "Leave"}},
+    {"Gambling Goblin", "A goblin rolls worn dice and offers you a wager.", {"Bet 30 gold", "Bet everything", "Leave"}},
+    {"Old Shrine", "An old shrine hums as you approach.", {"Pray", "Smash it", "Leave"}},
+    {"Lost Merchant", "A lost merchant offers to improve the cheapest item in your bag.", {"Trade", "Leave"}},
+    {"Mimic Nest", "Three identical chests sit in the dark. One is breathing.", {"Left chest", "Middle chest", "Right chest"}},
+};
 // Cursed Elite rooms: every monster is elite and this much stronger (percent).
 constexpr int CURSED_HP_BOOST = 30, CURSED_ATK_BOOST = 15;
 constexpr int CURSED_MIN_DEPTH = 4;

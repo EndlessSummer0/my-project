@@ -90,7 +90,7 @@ struct Mob {
     }
 };
 
-enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST, PROP_ALTAR };
+enum PropKind { PROP_MERCHANT, PROP_FIRE, PROP_CHEST, PROP_ALTAR, PROP_MYSTERY };
 struct Prop {
     PropKind kind;
     sf::Vector2f pos;
@@ -174,7 +174,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -211,6 +211,7 @@ enum WidgetId {
     W_REST = 900, W_TRAIN, W_REST_LEAVE,
     W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_OFFERS,
     W_ALCHOICE = 930, W_ALCHOICE_BACK = 940,
+    W_SMITH = 950, W_SMITH_BACK = 965, W_SMITH_OPEN, W_EVENT = 970, W_EVENT_CONTINUE = 974,
     W_OPEN = 1000, W_TREASURE_LEAVE,
     W_ACT = 1100, W_FOE = 1110, W_ITEM = 1120, W_ITEM_BACK = 1123,
     W_END = 1200,
@@ -427,6 +428,18 @@ struct Game {
     void shopBuy(int i);
     void shopSell(int i);
     void restChoice(bool train);
+    Item* smithItem(int row);
+    int smithPrice(const Item& item) const;
+    void smithUpgrade(int row);
+    int mysteryEvent = 0, mysteryFight = -1, fountainLoss = 0;
+    bool shrineCurse = false;
+    std::string mysteryResult;
+    void chooseMystery(int option);
+    void buildMysteryFight();
+    Enemy makeGuardianAdd(EnemyKind boss);
+    void guardianRound();
+    void drawMystery();
+    void drawBlacksmith();
     int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }
     std::array<AltarOffer, ALTAR_OFFERS> altarOffers{};
     int altarRarity(int bargain) const {

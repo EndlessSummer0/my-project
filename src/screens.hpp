@@ -34,7 +34,10 @@ sf::FloatRect nodeCard(int i, int n) {
 sf::FloatRect shopGood(int i) { return {60.f, 92.f + i * 48.f, 340.f, 44.f}; }
 sf::FloatRect shopBag(int i) { return {420.f, 92.f + i * 44.f, 320.f, 40.f}; }
 const sf::FloatRect SHOP_LEAVE(580.f, 458.f, 160.f, 36.f);
-sf::FloatRect restCard(int i) { return {150.f + i * 260.f, 170.f, 240.f, 180.f}; }
+sf::FloatRect mysteryButton(int i) { return {230.f, 225.f + i * 52.f, 340.f, 42.f}; }
+const sf::FloatRect SMITH_BACK(320.f, 440.f, 160.f, 34.f);
+sf::FloatRect smithCard(int i) { return {48.f + (i % 2) * 358.f, 79.f + (i / 2) * 57.f, 346.f, 53.f}; }
+sf::FloatRect restCard(int i) { return {48.f + i * 238.f, 170.f, 226.f, 180.f}; }
 const sf::FloatRect REST_LEAVE(320.f, 372.f, 160.f, 34.f);
 sf::FloatRect altarCard(int i) { return {54.f + i * 234.f, 104.f, 224.f, 272.f}; }
 sf::FloatRect altarChoiceRect(int i) { return {80.f + (i % 2) * 326.f, 108.f + (i / 2) * 64.f, 314.f, 57.f}; }
@@ -101,7 +104,20 @@ void Game::layoutWidgets() {
         case State::Rest:
             addWidget(restCard(0), W_REST);
             addWidget(restCard(1), W_TRAIN);
+            addWidget(restCard(2), W_SMITH_OPEN);
             addWidget(REST_LEAVE, W_REST_LEAVE);
+            break;
+        case State::Blacksmith:
+            for (int row = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row)
+                if (smithItem(row)->valid()) addWidget(smithCard(row), W_SMITH + row);
+            addWidget(SMITH_BACK, W_SMITH_BACK);
+            break;
+        case State::Mystery:
+            for (int i = 0; i < 3; ++i)
+                if (MYSTERIES[mysteryEvent].choices[i]) addWidget(mysteryButton(i), W_EVENT + i);
+            break;
+        case State::MysteryResult:
+            addWidget(mysteryButton(0), W_EVENT_CONTINUE);
             break;
         case State::Altar:
             for (int i = 0; i < ALTAR_OFFERS; ++i)
@@ -286,6 +302,8 @@ void Game::adjust(int id, int d) {
 
 void Game::activate(int id) {
     if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
+    if (id >= W_SMITH && id < W_SMITH + SLOT_COUNT + BAG_SIZE) { smithUpgrade(id - W_SMITH); return; }
+    if (id >= W_EVENT && id < W_EVENT + 3) { chooseMystery(id - W_EVENT); return; }
     if (id >= W_ALCHOICE && id < W_ALCHOICE + BAG_SIZE) { chooseAltarOption(id - W_ALCHOICE); return; }
     if (id >= W_CLASS && id < W_CLASS + CLASS_COUNT) { startFromMenu(id - W_CLASS); return; }
     if (id >= W_MINUS && id < W_MINUS + ATTR_COUNT) { addPoint(id - W_MINUS, -1); return; }
@@ -330,7 +348,7 @@ void Game::activate(int id) {
         case W_QUIT:      window.close(); break;
         case W_OPT_BACK:  state = optionsFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_REC_BACK:  state = State::Menu; recPage = 0; focusId = -1; audio.play(Sfx::Click); break;
-        case W_REC_PAGE:  recPage = 1 - recPage; audio.play(Sfx::Click); break;
+        case W_REC_PAGE:  recPage = (recPage + 1) % 3; audio.play(Sfx::Click); break;
         case W_P_RESUME:  state = pausedFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_P_OPTIONS: openOptions(State::Paused); break;
         case W_P_MENU:    audio.play(Sfx::Click); returnToMenu(); break;
@@ -339,6 +357,14 @@ void Game::activate(int id) {
         case W_CH_RESET:  for (int& q : pending) q = 0; audio.play(Sfx::Click); break;
         case W_CH_POTION: usePotionExploring(); break;
         case W_SHOP_LEAVE: state = State::Exploring; audio.play(Sfx::Click); break;
+        case W_SMITH_OPEN: state = State::Blacksmith; focusId = -1; break;
+        case W_SMITH_BACK: state = State::Rest; focusId = -1; break;
+        case W_EVENT_CONTINUE:
+            if (state == State::MysteryResult && mysteryFight >= 0 && !mobs.empty() && mobs.front().alive())
+                startBattle(0);
+            else state = State::Exploring;
+            focusId = -1;
+            break;
         case W_REST:      restChoice(false); break;
         case W_TRAIN:     restChoice(true); break;
         case W_REST_LEAVE: case W_ALTAR_LEAVE: state = State::Exploring; focusId = -1; audio.play(Sfx::Click); break;
@@ -369,6 +395,8 @@ void Game::onBack() {
             state = State::Exploring;
             audio.play(Sfx::Click);
             break;
+        case State::Blacksmith: activate(W_SMITH_BACK); break;
+        case State::Mystery: case State::MysteryResult: activate(W_EVENT_CONTINUE); break;
         case State::AltarChoice: activate(W_ALCHOICE_BACK); break;
         case State::Battle:
             if (itemMenu) activate(W_ITEM_BACK);
@@ -443,6 +471,7 @@ void Game::onKey(sf::Keyboard::Key k) {
         case State::Rest:
             if (digit == 1) restChoice(false);
             else if (digit == 2) restChoice(true);
+            else if (digit == 3) activate(W_SMITH_OPEN);
             break;
         case State::Paused:
             if (k == K::P) activate(W_P_RESUME);
@@ -1004,6 +1033,10 @@ void Game::drawWorld() {
                     if (randInt(0, 3) == 0)
                         particles.push_back(Particle{p.pos + sf::Vector2f(randFloat(-6, 6), -8.f), {randFloat(-8, 8), randFloat(-60, -30)},
                                                      1.f, 1.f, 1.5f, 0.f, 1.f, sf::Color(255, 170, 60), true});
+                    break;
+                case PROP_MYSTERY:
+                    drawCursedAltar(window, rs, time, p.used);
+                    if (!p.used) drawText(window, "?", p.pos.x, p.pos.y - 38.f, 25, sf::Color(209, 165, 255), true);
                     break;
                 case PROP_ALTAR:
                     drawCursedAltar(window, rs, time, p.used);
@@ -1715,10 +1748,10 @@ void Game::drawBestiary() {
             if (mask & bit(static_cast<Elem>(e))) out += (out.empty() ? "" : ", ") + std::string(T(ELEM_NAMES[e]));
         return out.empty() ? std::string("-") : out;
     };
-    for (int i = 0; i < ENEMY_KINDS; ++i) {
+    for (int i = (recPage - 1) * BASE_ENEMY_KINDS; i < std::min(recPage * BASE_ENEMY_KINDS, ENEMY_KINDS); ++i) {
         const EnemyStats& st = ENEMIES[i];
         const int kills = profile.bestiary[i];
-        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + (i / 3) * 95.f, 234.f, 89.f);
+        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + ((i % BASE_ENEMY_KINDS) / 3) * 95.f, 234.f, 89.f);
         drawCard(window, r, false, kills > 0, kills > 0 ? st.deathColor : sf::Color(80, 70, 60));
         if (kills == 0) {
             drawText(window, "?", r.left + 38.f, r.top + 22.f, 34, sf::Color(110, 100, 90), true);
@@ -1743,8 +1776,8 @@ void Game::drawBestiary() {
 void Game::drawRecords() {
     drawBackdrop();
     drawPanel(window, {30.f, 14.f, 740.f, 498.f});
-    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : T("Records"), focused(W_REC_PAGE));
-    if (recPage == 1) {
+    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : recPage == 1 ? T("Area bosses") : T("Records"), focused(W_REC_PAGE));
+    if (recPage > 0) {
         drawBestiary();
         drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
         return;
@@ -2058,6 +2091,9 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
         case NodeType::Altar:
             drawCursedAltar(window, rs, time, false);
             break;
+        case NodeType::Mystery:
+            drawText(window, "?", c.x, c.y - 18.f * s, static_cast<unsigned>(29.f * s), sf::Color(209, 165, 255), true);
+            break;
         case NodeType::Passage:
             window.draw(poly({{-13.f, 14.f}, {-13.f, -4.f}, {-6.f, -15.f}, {6.f, -15.f}, {13.f, -4.f}, {13.f, 14.f}},
                              sf::Color(71, 45, 87), sf::Color(179, 130, 207), 2.f), rs);
@@ -2213,7 +2249,47 @@ void Game::drawRest() {
                  foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         drawTextFit(window, descs[i], r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
     }
+    drawButton(window, restCard(2), T("Blacksmith"), focused(W_SMITH_OPEN), true, "", 18);
     drawButton(window, REST_LEAVE, T("Leave"), focused(W_REST_LEAVE), true, "", 14);
+}
+
+void Game::drawBlacksmith() {
+    drawExploration();
+    drawHUD();
+    dimScreen(180);
+    drawTitle(T("Blacksmith"), 20.f, 28, sf::Color(240, 192, 112));
+    drawText(window, T("Upgrade one item at this campfire."), WIN_W / 2.f, 53.f, 13, sf::Color(225, 205, 180), true);
+    for (int row = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row) {
+        const Item& item = *smithItem(row);
+        if (!item.valid()) continue;
+        const auto r = smithCard(row);
+        const bool upgradeable = item.rarity < R_EPIC;
+        const std::string price = upgradeable ? F("{0} g", smithPrice(item)) : T("Maximum rarity");
+        drawCard(window, r, focused(W_SMITH + row), upgradeable && hero.gold >= smithPrice(item), RARITY_COLORS[item.rarity]);
+        drawTextFit(window, T(itemName(item)), r.left + 9.f, r.top + 7.f, 14, r.width - 100.f, RARITY_COLORS[item.rarity]);
+        drawTextRight(window, price, r.left + r.width - 9.f, r.top + 7.f, 12, sf::Color(230, 191, 115));
+        drawText(window, T(row < SLOT_COUNT ? "Equipped" : "Bag"), r.left + 9.f, r.top + 28.f, 12, sf::Color(215, 200, 180));
+        drawTextRight(window, T(RARITY_NAMES[upgradeable ? item.rarity + 1 : item.rarity]),
+                      r.left + r.width - 9.f, r.top + 28.f, 12, RARITY_COLORS[upgradeable ? item.rarity + 1 : item.rarity]);
+    }
+    drawButton(window, SMITH_BACK, T("Back"), focused(W_SMITH_BACK));
+}
+
+void Game::drawMystery() {
+    drawExploration();
+    drawHUD();
+    dimScreen(180);
+    const auto& event = MYSTERIES[mysteryEvent];
+    drawTitle(T(event.title), 50.f, 28, sf::Color(210, 172, 248));
+    drawPanel(window, {155.f, 113.f, 490.f, 92.f});
+    const bool resolved = state == State::MysteryResult;
+    drawWrapped(window, resolved ? mysteryResult : T(event.story), 174.f, 139.f, 17, 452.f, 21.f, sf::Color(230, 215, 202));
+    if (resolved) {
+        drawButton(window, mysteryButton(0), T("Continue"), focused(W_EVENT_CONTINUE));
+    } else {
+        for (int i = 0; i < 3; ++i)
+            if (event.choices[i]) drawButton(window, mysteryButton(i), T(event.choices[i]), focused(W_EVENT + i));
+    }
 }
 
 void Game::drawAltarMenu() {
@@ -2495,6 +2571,8 @@ void Game::drawScene(State s) {
         case State::Map:        drawMap(); break;
         case State::Shop:       drawShop(); break;
         case State::Rest:       drawRest(); break;
+        case State::Blacksmith: drawBlacksmith(); break;
+        case State::Mystery: case State::MysteryResult: drawMystery(); break;
         case State::Altar:      drawAltarMenu(); break;
         case State::AltarChoice: drawAltarChoice(); break;
         case State::Treasure:   drawTreasure(); break;

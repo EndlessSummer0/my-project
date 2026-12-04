@@ -233,6 +233,12 @@ void Game::saveRun() {
     if (daily()) out << "daily " << dailyDay << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
+    if (nodeType == NodeType::Boss && !mobs.empty() && miniBoss(mobs.front().squad.front().kind)) {
+        const auto& squad = mobs.front().squad;
+        out << "guardian " << squad.size() << " " << squad.front().turn << "\n";
+    }
+    out << "mystery " << mysteryFight << " " << (!props.empty() && nodeType == NodeType::Mystery && props.front().used)
+        << " " << fountainLoss << " " << shrineCurse << "\n";
     out << "altarState " << h.altarPrizeDepth << " " << h.oracleUntil << " " << h.passage << " "
         << static_cast<int>(h.bossBlessing) << " " << h.trialWinsLeft << " " << h.altarPrizeSlots << "\n";
     if (std::any_of(props.begin(), props.end(), [](const Prop& p) { return p.kind == PROP_ALTAR; })) {
@@ -397,6 +403,27 @@ bool Game::loadRun() {
     turnCount = 0;
     addLog(T("Welcome back."));
     loadRoom(std::clamp(getInt(kv, "roomEntryKills", hero.kills), 0, hero.kills));
+    const auto mystery = getInts(kv, "mystery");
+    fountainLoss = 0;
+    shrineCurse = false;
+    if (mystery.size() == 4) {
+        fountainLoss = std::clamp(mystery[2], 0, 9999);
+        shrineCurse = mystery[3] != 0;
+        if (nodeType == NodeType::Mystery) {
+            props.front().used = mystery[1] != 0;
+            mysteryFight = std::clamp(mystery[0], -1, 1);
+            if (mysteryFight >= 0) buildMysteryFight();
+        }
+    }
+    const auto guardian = getInts(kv, "guardian");
+    if (guardian.size() == 2 && nodeType == NodeType::Boss && !mobs.empty() && miniBoss(mobs.front().squad.front().kind)) {
+        auto& squad = mobs.front().squad;
+        const EnemyKind kind = squad.front().kind;
+        const int limit = kind == EnemyKind::SlimeKing ? 3 : kind == EnemyKind::PitLord || kind == EnemyKind::BoneLord ? 2 : 1;
+        squad.front().turn = std::clamp(guardian[1], 0, 99999);
+        while (static_cast<int>(squad.size()) < std::clamp(guardian[0], 1, limit))
+            squad.push_back(makeGuardianAdd(kind));
+    }
     restoreRoom(getInts(kv, "room"));
     const auto offers = getInts(kv, "altarOffers");
     if (offers.size() == ALTAR_OFFERS * 2 &&

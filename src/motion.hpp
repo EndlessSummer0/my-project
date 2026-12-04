@@ -92,10 +92,10 @@ const MotionCycle& enemySkillMotion(EnemyKind kind, Intent intent) {
     };
     static_assert(std::size(styles) == static_cast<std::size_t>(Intent::Fly) + 1);
     static const float weight[] = {0.85f, 1.1f, 0.85f, 1.15f, 0.8f, 0.85f, 1.15f, 1.35f, 1.f, 1.05f, 0.8f, 1.2f};
-    static_assert(std::size(weight) == ENEMY_KINDS);
+    static_assert(std::size(weight) == BASE_ENEMY_KINDS);
     static const auto cycles = [] {
-        std::array<std::array<MotionCycle, std::size(styles)>, ENEMY_KINDS> clips{};
-        for (int i = 0; i < ENEMY_KINDS; ++i) {
+        std::array<std::array<MotionCycle, std::size(styles)>, BASE_ENEMY_KINDS> clips{};
+        for (int i = 0; i < BASE_ENEMY_KINDS; ++i) {
             const auto k = static_cast<EnemyKind>(i);
             for (std::size_t j = 0; j < std::size(styles); ++j) {
                 auto style = styles[j];
@@ -115,5 +115,5 @@ const MotionCycle& enemySkillMotion(EnemyKind kind, Intent intent) {
         }
         return clips;
     }();
-    return cycles[static_cast<int>(kind)][static_cast<int>(intent)];
+    return cycles[static_cast<int>(baseEnemy(kind))][static_cast<int>(intent)];
 }

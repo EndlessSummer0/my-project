@@ -47,7 +47,7 @@ sf::Vector2f Game::heroStagePos() const {
 
 // Visual "alternate form": phased wraith, hardened golem, flying dragon, enraged queen.
 bool Game::altForm(const Enemy& e) const {
-    switch (e.kind) {
+    switch (baseEnemy(e.kind)) {
         case EnemyKind::Wraith: return e.phaseTurns > 0;
         case EnemyKind::Golem:  return e.shieldTurns > 0;
         default:                return e.phase2;
@@ -171,7 +171,7 @@ void Game::startBattle(int mobIdx) {
 
 // ---------- Numbers ----------
 int Game::heroAttackPower() const {
-    float a = static_cast<float>(hero.atk) * (battleBlessing == BossBlessing::Might ? 1.2f : 1.f);
+    float a = static_cast<float>(hero.atk) * (shrineCurse ? 0.9f : 1.f) * (battleBlessing == BossBlessing::Might ? 1.2f : 1.f);
     if (heroRaging()) a *= hasPerk(2, 1) ? 1.7f : 1.5f;
     if (hero.weakTurns > 0) a *= 0.7f;
     return static_cast<int>(a);
@@ -1002,7 +1002,8 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
 
 // Damage an enemy attack would do before random spread, dodge and blocking.
 int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
-    const double surge = e.lastStand && 2LL * e.hp < e.maxHp ? 1.35 : 1.0;
+    const bool belowHalf = 2LL * e.hp < e.maxHp;
+    const double surge = belowHalf && e.kind == EnemyKind::OgreChief ? 1.30 : belowHalf && e.lastStand ? 1.35 : 1.0;
     const double a = static_cast<double>(e.atk) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
     const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
@@ -1013,7 +1014,7 @@ int Game::enemyDamage(const Enemy& e, float mult, bool magic) const {
 }
 
 float Game::heavyMult(const Enemy& e) const {
-    switch (e.kind) {
+    switch (baseEnemy(e.kind)) {
         case EnemyKind::Skeleton: return 1.9f;
         case EnemyKind::Ogre:     return 2.5f;
         case EnemyKind::Golem:    return 2.3f;
@@ -1025,7 +1026,7 @@ float Game::heavyMult(const Enemy& e) const {
 bool Game::heavyMagic(const Enemy& e) const { return e.kind == EnemyKind::Dragon || e.kind == EnemyKind::Queen; }
 
 const char* Game::heavyName(const Enemy& e) const {
-    switch (e.kind) {
+    switch (baseEnemy(e.kind)) {
         case EnemyKind::Skeleton: return T("Bone Crusher");
         case EnemyKind::Ogre:     return T("Club Smash");
         case EnemyKind::Golem:    return T("Quake");
@@ -1046,6 +1047,18 @@ void Game::chooseIntent(int fi) {
             else if (!e.cd[1]) e.intent = Intent::Shield;
             else if (!e.cd[0]) e.intent = Intent::Heavy;
         }
+        return;
+    }
+    if (e.kind == EnemyKind::Lich) {
+        e.intent = e.turn % 2 == 0 ? Intent::Phase : Intent::Drain;
+        return;
+    }
+    if (e.kind == EnemyKind::Matriarch) {
+        e.intent = e.turn % 3 == 2 ? Intent::Heavy : Intent::Attack;
+        return;
+    }
+    if (e.kind == EnemyKind::ForgeTitan) {
+        e.intent = e.turn % 2 == 0 ? Intent::Shield : Intent::Heavy;
         return;
     }
     const bool easy = difficulty == 0;
@@ -1110,7 +1123,7 @@ void Game::chooseIntent(int fi) {
         const float recovery = std::min(missing, ally.maxHp * fraction);
         if (recovery > 0.f) consider(Intent::Heal, 0, recovery * (0.65f + danger * 0.8f), target);
     };
-    switch (e.kind) {
+    switch (baseEnemy(e.kind)) {
         case EnemyKind::Slime:
             heal(fi, 0.30f);
             sunder(0.7f);
@@ -1164,7 +1177,7 @@ void Game::chooseIntent(int fi) {
     e.healTarget = healTarget;
     e.intent = in;
     if (in == Intent::Heavy) {
-        switch (e.kind) {
+        switch (baseEnemy(e.kind)) {
             case EnemyKind::Ogre:     addLog(T("The Ogre raises its club high... (Defend!)")); break;
             case EnemyKind::Golem:    addLog(T("The Golem lifts both fists... (Defend!)")); break;
             case EnemyKind::Skeleton: addLog(T("The Skeleton winds up a heavy blow...")); break;
@@ -1585,7 +1598,16 @@ void Game::foeTurn(int fi, bool projectileImpact) {
         e.stunned = e.frozen = false;
         return;
     }
+    const EnemyKind kind = e.kind;
+    const Intent intent = e.intent;
+    const int oldHp = hero.hp;
     enemyAct(fi, projectileImpact);
+    if (kind == EnemyKind::Matriarch && hero.hp < oldHp) {
+        hero.poisonTurns = std::max(hero.poisonTurns, 2);
+        hero.poisonDmg = std::max(hero.poisonDmg, 4);
+    }
+    if (kind == EnemyKind::Lich && intent == Intent::Drain) hero.mp = std::max(0, hero.mp - 5);
+    if (kind == EnemyKind::ForgeTitan && intent == Intent::Heavy) e.shieldTurns = 0;
 }
 
 // Damage over time and timers on one enemy. Returns true if it died.
@@ -1612,6 +1634,30 @@ bool Game::tickEnemyStatus(int fi) {
     if (e.shieldTurns > 0) --e.shieldTurns;
     if (e.phaseTurns > 0) --e.phaseTurns;
     return e.hp <= 0;
+}
+
+void Game::guardianRound() {
+    if (!miniBoss(foes().front().kind) || !foes().front().alive) return;
+    const Enemy& boss = foes().front();
+    const EnemyKind kind = boss.kind;
+    if (kind == EnemyKind::BoneLord && boss.turn > 0 && boss.turn % 3 == 0) {
+        if (foeCount() == 1) {
+            foes().push_back(makeGuardianAdd(kind));
+            battleStartHp.push_back(foes().back().hp);
+        } else if (!foes()[1].alive) {
+            battleStartHp[1] += foes()[1].maxHp;
+            foes()[1] = makeGuardianAdd(kind);
+        } else return;
+        addLog(T("The Bone Lord raises a skeleton."));
+    } else if ((kind == EnemyKind::SlimeKing || kind == EnemyKind::PitLord) &&
+               foeCount() == 1 && boss.hp * 2 <= boss.maxHp) {
+        const int count = kind == EnemyKind::SlimeKing ? 2 : 1;
+        for (int i = 0; i < count; ++i) {
+            foes().push_back(makeGuardianAdd(kind));
+            battleStartHp.push_back(foes().back().hp);
+        }
+        addLog(T(kind == EnemyKind::SlimeKing ? "The Slime King splits off two slimes." : "The Pit Lord summons a demon."));
+    }
 }
 
 // End of a full round: damage over time, timers, resource regeneration, new intents.
@@ -1665,6 +1711,7 @@ void Game::endRound() {
         if (!e.alive) continue;
         for (int& c : e.cd) if (c > 0) --c;
     }
+    guardianRound();
     for (int i = 0; i < foeCount(); ++i)
         if (foes()[i].alive) chooseIntent(i);
     fixTarget();
@@ -1843,6 +1890,7 @@ void Game::rollLoot(const Enemy& e) {
 
 void Game::finishBattle() {
     battleBlessing = BossBlessing::None;
+    shrineCurse = false;
     Mob& mob = mobs[battleMob];
     // damage total for the run summary: HP the enemies lost during this fight
     for (std::size_t i = 0; i < battleStartHp.size() && i < mob.squad.size(); ++i)
@@ -1890,6 +1938,11 @@ void Game::finishBattle() {
                 addLog(T("Dragon's hoard: 2 Potions and a Dragon Heart (+3 attribute points)!"));
                 addItem(genItem(SLOT_WEAPON, R_EPIC, depth, hero.cls), true);
                 playLater(Sfx::Pickup, 0.9f);
+            } else if (nodeType == NodeType::Mystery && mysteryFight == 0) {
+                addItem(genItem(randInt(0, SLOT_COUNT - 1), R_RARE, depth, hero.cls), true);
+            } else if (miniBoss(mob.squad.front().kind)) {
+                ++hero.statPoints;
+                addItem(genItem(randInt(0, SLOT_COUNT - 1), R_EPIC, depth, hero.cls), true);
             } else if (finalBoss) {
                 addLog(T("The Queen falls... but the Abyss goes deeper."));
                 hero.cons[C_POTION] += 2;

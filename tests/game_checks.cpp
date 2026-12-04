@@ -795,6 +795,7 @@ void checkRunStats(Game& game) {
     game.difficulty = 1;
     game.mode = 0;
     game.newRun(ClassType::Archer);
+    game.beginNode(NodeType::Fight, static_cast<int>(Theme::Moss));
     assert(game.hero.stats.seconds == 0.f && game.hero.stats.dealt == 0 && !game.hero.stats.bestItem.valid());
     for (int i = 0; i < 120; ++i) game.update(1.f / 60.f);
     assert(game.hero.stats.seconds > 1.9f);
@@ -979,6 +980,83 @@ void checkDailyChallenge(Game& game) {
     game.mode = 0;
 }
 
+void checkAreaUpdate(Game& game) {
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+    for (int depth : {0, 1, 2, 3, 4, 7, 8, 10}) {
+        game.depth = depth;
+        if (depth > 0) {
+            const auto doors = game.planOptionsAt(depth);
+            assert(doors.size() == 1 && doors[0].type == NodeType::Boss);
+        }
+        game.beginNode(NodeType::Boss, static_cast<int>(game.themeForDepth(depth)));
+        const auto kind = game.mobs.front().squad.front().kind;
+        assert(miniBoss(kind) && game.loadRun() && game.mobs.front().squad.front().kind == kind);
+        game.startBattle(0);
+        game.battleIntro = 0.f;
+        game.battleAction(6);
+        assert(game.result == BattleResult::None);
+        if (kind == EnemyKind::SlimeKing) {
+            game.foes().front().hp /= 2;
+            game.guardianRound();
+            assert(game.foeCount() == 3);
+            game.saveRun();
+            assert(game.loadRun() && game.mobs.front().squad.size() == 3);
+            game.startBattle(0);
+        }
+        game.hero.bag.clear();
+        const int points = game.hero.statPoints;
+        for (int i = 0; i < game.foeCount(); ++i) game.onFoeDeath(i, 0.f);
+        game.winBattle();
+        game.finishBattle();
+        assert(!game.hero.bag.empty() && game.hero.bag.back().rarity == R_EPIC && game.hero.statPoints > points);
+    }
+
+    game.depth = 5;
+    game.beginNode(NodeType::Rest, static_cast<int>(Theme::Forge));
+    game.hero.equip[SLOT_WEAPON] = genItem(SLOT_WEAPON, R_COMMON, 5, game.hero.cls);
+    const Item before = game.hero.equip[SLOT_WEAPON];
+    game.touchProp(game.props.front());
+    game.activate(W_SMITH_OPEN);
+    const int price = game.smithPrice(before);
+    game.hero.gold = price - 1;
+    game.smithUpgrade(SLOT_WEAPON);
+    assert(game.hero.equip[SLOT_WEAPON].rarity == R_COMMON && !game.props.front().used);
+    game.hero.gold = price;
+    game.smithUpgrade(SLOT_WEAPON);
+    assert(game.hero.gold == 0 && game.hero.equip[SLOT_WEAPON].rarity == R_RARE && game.props.front().used);
+    assert(game.loadRun() && game.props.front().used && game.hero.equip[SLOT_WEAPON].kind == before.kind);
+    for (int i = 0; i < STAT_COUNT; ++i) assert(game.hero.equip[SLOT_WEAPON].stat[i] >= before.stat[i]);
+
+    game.beginNode(NodeType::Rest, static_cast<int>(Theme::Forge));
+    game.hero.bag = {genItem(SLOT_RING, R_EPIC, 5, game.hero.cls), genItem(SLOT_RING, R_LEGEND, 5, game.hero.cls)};
+    game.hero.gold = 1000;
+    game.touchProp(game.props.front());
+    game.activate(W_SMITH_OPEN);
+    game.smithUpgrade(SLOT_COUNT);
+    game.smithUpgrade(SLOT_COUNT + 1);
+    assert(game.hero.gold == 1000 && !game.props.front().used);
+    assert(game.hero.bag[0].rarity == R_EPIC && game.hero.bag[1].rarity == R_LEGEND);
+
+    game.depth = 9;
+    for (int event = 0; event < static_cast<int>(std::size(MYSTERIES)); ++event) {
+        for (int choice = 0; choice < 3 && MYSTERIES[event].choices[choice]; ++choice) {
+            game.beginNode(NodeType::Mystery, static_cast<int>(Theme::Hell));
+            const int seededEvent = game.mysteryEvent;
+            assert(game.loadRun() && game.mysteryEvent == seededEvent);
+            game.mysteryEvent = event;
+            game.hero.gold = 100;
+            game.touchProp(game.props.front());
+            game.chooseMystery(choice);
+            const int fight = game.mysteryFight;
+            assert(game.state == State::MysteryResult && game.hero.hp > 0 && game.hero.gold >= 0);
+            assert(game.loadRun() && game.props.front().used && game.mysteryFight == fight);
+            if (fight >= 0) assert(game.mobs.size() == 1 && game.mobs.front().alive());
+        }
+    }
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -1008,6 +1086,7 @@ int main() {
     checkCurseLevels(game);
     checkBestiary(game);
     checkDailyChallenge(game);
+    checkAreaUpdate(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
     for (int mode : {0, 1}) {

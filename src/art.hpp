@@ -45,7 +45,7 @@ struct Art {
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
-    ArtPic monster[ENEMY_KINDS];
+    ArtPic monster[BASE_ENEMY_KINDS];
     ArtPic prop[ART_PROP_COUNT];
     ArtPic icon[ICON_COUNT];
     ArtPic node[NODE_TYPES];
@@ -78,7 +78,7 @@ struct Art {
         const ArtPic& p = transition[static_cast<int>(c)][pose - 1][f];
         return on() && p.ok ? &p : nullptr;
     }
-    const ArtPic* monsterPic(EnemyKind k) const { const ArtPic& p = monster[static_cast<int>(k)]; return on() && p.ok ? &p : nullptr; }
+    const ArtPic* monsterPic(EnemyKind k) const { const ArtPic& p = monster[static_cast<int>(baseEnemy(k))]; return on() && p.ok ? &p : nullptr; }
     const ArtPic* propPic(int i) const { return on() && prop[i].ok ? &prop[i] : nullptr; }
     const ArtPic* iconPic(int i) const { return on() && i >= 0 && i < ICON_COUNT && icon[i].ok ? &icon[i] : nullptr; }
     const ArtPic* nodePic(NodeType t) const { const ArtPic& p = node[static_cast<int>(t)]; return on() && p.ok ? &p : nullptr; }
@@ -88,13 +88,13 @@ struct Art {
     // Finds where a picture with this name belongs.
     ArtPic* slot(const std::string& n) {
         static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard"};
-        static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
+        static const char* const MON[BASE_ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
                                                      "ogre", "golem", "dragon", "demon", "queen", "mimic"};
         static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar"};
         static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                      "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
                                                      "heart", "charm", "warpaint", "tooth", "scroll"};
-        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage"};
+        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage", "mystery"};
         static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
         static const char* const BG[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
         for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
@@ -110,7 +110,7 @@ struct Art {
                     if (n == std::string("pose_") + HERO_NAMES[c] + "_" + POSE[f] + "_" + std::to_string(i))
                         return &transition[c][f - 1][i];
         }
-        for (int i = 0; i < ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
+        for (int i = 0; i < BASE_ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
         for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
         for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
         for (int i = 0; i < NODE_TYPES; ++i) if (n == std::string("map_") + NODE[i]) return &node[i];
