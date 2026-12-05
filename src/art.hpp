@@ -57,6 +57,7 @@ struct Art {
     bool shaderOk = false;
     bool loaded = false;
     int motionClass = -1;
+    std::array<int, 3> motionClasses{{-1, -1, -1}};
     bool smithLoaded = false;
     int bgLoaded = -1;   // only the current area's background is kept in memory
     static constexpr const char* BG_NAMES[THEME_COUNT] = {"cellar", "catacombs", "swamp", "crypt", "ogrehall", "forge", "lair", "hell", "throne"};
@@ -168,11 +169,14 @@ struct Art {
     }
 
     void unloadHeroMotion() {
-        if (motionClass < 0) return;
-        for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[motionClass][f] = ArtPic{};
-        for (auto& pic : step[motionClass]) pic = ArtPic{};
-        for (auto& pose : transition[motionClass])
-            for (auto& pic : pose) pic = ArtPic{};
+        for (int id : motionClasses) {
+            if (id < 0) continue;
+            for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[id][f] = ArtPic{};
+            for (auto& pic : step[id]) pic = ArtPic{};
+            for (auto& pose : transition[id])
+                for (auto& pic : pose) pic = ArtPic{};
+        }
+        motionClasses.fill(-1);
         motionClass = -1;
     }
 
@@ -197,13 +201,25 @@ struct Art {
         smithLoaded = false;
     }
 
-    void loadHeroMotion(ClassType cls) {
-#ifdef DUNGEON_EMBED_ART
-        const int id = static_cast<int>(cls);
-        if (motionClass == id) return;
+    void loadHeroMotion(ClassType cls) { loadPartyMotion({cls}, 1); }
+
+    void loadPartyMotion(const std::array<ClassType, 3>& classes, int count) {
+        std::array<int, 3> requested{{-1, -1, -1}};
+        int size = 0;
+        for (int i = 0; i < count; ++i) {
+            const int id = static_cast<int>(classes[i]);
+            if (id < 0 || id >= PAINTED_HERO_COUNT) continue;
+            if (std::find(requested.begin(), requested.end(), id) == requested.end()) requested[size++] = id;
+        }
+        if (requested == motionClasses) return;
         unloadHeroMotion();
-        if (id >= PAINTED_HERO_COUNT) return;
-        motionClass = id;
+        for (int id : requested) if (id >= 0) loadMotionClass(id);
+        motionClasses = requested;
+        motionClass = requested[0];
+    }
+
+    void loadMotionClass(int id) {
+#ifdef DUNGEON_EMBED_ART
         const auto suffix = std::string(HERO_NAMES[id]) + "_";
         const std::string prefixes[] = {"hero_" + suffix, "step_" + suffix, "pose_" + suffix};
         for (const auto& blob : ART_BLOBS) {
@@ -213,7 +229,7 @@ struct Art {
                 if (name.rfind(prefix, 0) == 0) { loadPic(blob); break; }
         }
 #else
-        (void)cls;
+        (void)id;
 #endif
     }
 

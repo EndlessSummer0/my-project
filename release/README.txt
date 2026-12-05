@@ -50,6 +50,7 @@ Demon King
   The Demon Queen guards the Throne after its defenders.
   Upgrade rooms up to level 3 and face the Final Assault on invasion 30.
   Choose 1x, 2x, or 4x speed. Skip stops for any required Command input.
+  Invading heroes move and fight in parties. In Command, choose a target and then a move.
   Command pauses for each defender's move. Toggle Watch for AI control.
   Defenders gain levels and can evolve. The King unlocks perk choices.
   This mode has a separate campaign save (demonking.txt).

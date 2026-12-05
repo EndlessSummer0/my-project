@@ -3,6 +3,11 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Command {0} · Choose a hero", {"Dirige a {0} · Elige un héroe", "Comande {0} · Escolha um herói", "Commandez {0} · Choisissez un héros"}},
+    {"Round {0}", {"Ronda {0}", "Rodada {0}", "Manche {0}"}},
+    {"Invading party · {0} heroes", {"Grupo invasor · {0} héroes", "Grupo invasor · {0} heróis", "Groupe d’envahisseurs · {0} héros"}},
+    {"Leader: {0}", {"Líder: {0}", "Líder: {0}", "Chef : {0}"}},
+    {"Reached the throne", {"Llegó al trono", "Chegou ao trono", "A atteint le trône"}},
     // Demon King Final Assault and room upgrades
     {"Crown Defender", {"Defensor de la corona", "Defensor da coroa", "Défenseur de la couronne"}},
     {"Win the Final Assault", {"Gana el asalto final", "Vença o assalto final", "Remportez l’assaut final"}},

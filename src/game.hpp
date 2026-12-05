@@ -627,6 +627,38 @@ struct Game {
     void updateKing(float dt);
     void tickKing();
     void skipKing(bool whole);
+    struct PartyFighter {
+        Hero hero;
+        ClassCombat combat;
+        int damageSource = 0; // Defender slot plus one, or zero if unset.
+    };
+    std::array<PartyFighter, 3> partyFighters{};
+    std::array<int, 6> partyOrder{};
+    std::array<int, 3> partyTargets{};
+    int partyOrderSize = 0, partyCursor = 0, partyRound = 0, partyAction = 0;
+    int partyActor = 0, partyCommandTarget = -1;
+    float partyDelay = 0;
+    bool partyReady = false, partyScene = false, partyEntering = false;
+    std::vector<int> partyCheckpoint;
+    bool kingInParty() const { return kingActive && king.grouped; }
+    sf::Vector2f heroEffectOrigin() const;
+    sf::Vector2f partyPosition(int slot) const;
+    void resetKingParty();
+    void loadKingParty();
+    void enterPartyRoom();
+    void tickPartyBattle(float dt);
+    void finishPartyRoom();
+    void nextPartyRoom();
+    void checkPartyRetreats();
+    void preparePartyRound();
+    int partyHeroTarget(int member) const;
+    int partyDefenderTarget() const;
+    void playPartyTurn(int move = -1);
+    void settlePartyHero(int member, int result, int killer = -1);
+    void writeParty(std::ostream& out) const;
+    void restorePartyBattle();
+    void drawPartyFighters();
+    void tickHeroStatus();
     void advanceKingRuler();
     bool kingFinalNext() const;
     bool kingUpgradeRoom();

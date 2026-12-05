@@ -956,7 +956,11 @@ void Game::rebuildLightMap(bool battle) {
         addLight(lightTex, l.pos, l.radius * f, l.col);
     }
     if (battle) {
-        addLight(lightTex, heroStagePos(), 210.f, sf::Color(200, 190, 170));
+        if (kingInParty() && partyScene) {
+            for (int i = 0; i < king.party; ++i)
+                if (!king.trails[i].result)
+                    addLight(lightTex, i == partyActor ? heroStagePos() : partyPosition(i), 135.f, sf::Color(165, 155, 145));
+        } else addLight(lightTex, heroStagePos(), 210.f, sf::Color(200, 190, 170));
         for (int i = 0; i < foeCount(); ++i)
             if (foes()[i].death < 1.f) addLight(lightTex, foePos(i), foeCount() > 1 ? 160.f : 230.f, sf::Color(200, 180, 170));
         for (const Projectile& p : projectiles) {
@@ -1227,6 +1231,8 @@ void Game::drawBattleStage() {
 
     // hero
     {
+        if (kingInParty() && partyScene) drawPartyFighters();
+        else {
         const sf::Vector2f hp = heroStagePos();
         g_flash = heroFlash > 0.f ? heroFlash * 4.f : 0.f;
         g_alpha = result == BattleResult::Lost && endTimer > 0.f ? clamp01(endTimer / 1.4f) : 1.f;
@@ -1248,11 +1254,18 @@ void Game::drawBattleStage() {
         g_alpha = 1.f;
     }
 
+    }
+
     // foes, back ones first
-    std::vector<int> order;
-    for (int i = 0; i < foeCount(); ++i) order.push_back(i);
-    std::sort(order.begin(), order.end(), [&](int a, int b) { return foeBase(a).y < foeBase(b).y; });
-    for (int i : order) {
+    std::array<int, 3> partyDrawOrder{{0, 1, 2}};
+    std::vector<int> adventureDrawOrder;
+    if (!kingInParty())
+        for (int i = 0; i < foeCount(); ++i) adventureDrawOrder.push_back(i);
+    int* order = kingInParty() ? partyDrawOrder.data() : adventureDrawOrder.data();
+    if (foeCount() > 1)
+        std::sort(order, order + foeCount(), [&](int a, int b) { return foeBase(a).y < foeBase(b).y; });
+    for (int slot = 0; slot < foeCount(); ++slot) {
+        const int i = order[slot];
         const Enemy& e = foes()[i];
         if (e.death >= 1.f) continue;
         const sf::Vector2f ep = foePos(i);
@@ -1345,7 +1358,11 @@ void Game::drawBattleStage() {
                     drawText(window, it, b.x, y + 7.f, 12, ic, true);
                 }
             }
-            if (i == targetIdx && result == BattleResult::None && foeCount() > 1) {
+            if (kingInParty()) {
+                const char number[] = {static_cast<char>('1' + i), '\0'};
+                window.draw(circ(7.f, sf::Color(138, 56, 55), {b.x, b.y - 24.f * s - 8.f}));
+                drawText(window, number, b.x, b.y - 24.f * s - 15.f, 10, sf::Color::White, true);
+            } else if (i == targetIdx && result == BattleResult::None && foeCount() > 1) {
                 const float bob = std::sin(time * 6.f) * 3.f;
                 const float ty = b.y - 24.f * s - 14.f + bob;
                 window.draw(poly({{b.x - 8.f, ty}, {b.x + 8.f, ty}, {b.x, ty + 10.f}}, sf::Color(255, 220, 90), sf::Color(90, 60, 10), 1.5f));
@@ -1360,6 +1377,7 @@ void Game::drawBattleStage() {
     if (battleIntro <= 0.f) {
         fixTarget();
         drawFoePlate(foes()[std::clamp(targetIdx, 0, foeCount() - 1)]);
+        if (kingInParty()) return;
         std::string banner;
         sf::Color bc(255, 230, 160);
         if (result == BattleResult::Won)       { banner = T("VICTORY"); bc = sf::Color(255, 215, 80); }
@@ -1433,7 +1451,7 @@ void Game::drawFoePlate(const Enemy& e) {
                     danger ? lerpColor(ic, sf::Color(255, 230, 140), p) : ic);
     }
     // a warning for any heavy attack coming from any foe
-    if (result == BattleResult::None)
+    if (!kingInParty() && result == BattleResult::None)
         for (int i = 0; i < foeCount(); ++i) {
             const Enemy& f = foes()[i];
             if (f.alive && f.intent == Intent::Heavy && !f.stunned && !f.frozen) {
