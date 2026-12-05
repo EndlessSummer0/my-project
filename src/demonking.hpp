@@ -1414,16 +1414,9 @@ void Game::drawKingGrid(bool travel) {
     for (int i = 0; i < KING_ROOMS; ++i) {
         const bool built = king.built & (1u << i);
         if (travel && !built) continue;
-        const auto r = kingRoomCard(i);
-        drawCard(window, r, travel ? i == king.room : focused(W_KING_ROOM + i), built, normal);
-        const char* type = built ? KING_ROOM_NAMES[static_cast<int>(king.slots[i].type)] : "Empty plot";
-        drawTextFit(window, i == 0 ? T("Entrance") : F("Room {0}", i + 1), r.left + 70.f, r.top + 6.f, 11, 130.f, text, true);
-        drawTextFit(window, T(type), r.left + 70.f, r.top + 23.f, 14, 130.f, text, true);
-        if (built && !travel && kingRoomCapacity(i))
-            drawText(window, F("{0}/{1} defenders", kingRoomCount(i), kingRoomCapacity(i)),
-                     r.left + 70.f, r.top + 44.f, 10, text, true);
+        drawCard(window, kingRoomCard(i), travel ? i == king.room : focused(W_KING_ROOM + i), built, normal);
     }
-    if (travel) {
+    if (travel) {   // the walking hero goes under the room names, so they stay readable
         const auto dest = center(king.room);
         const auto from = king.previous >= 0 ? center(king.previous) : dest - sf::Vector2f(55.f, 0.f);
         const float t = 1.f - std::clamp(kingTravel / .75f, 0.f, 1.f);
@@ -1431,6 +1424,17 @@ void Game::drawKingGrid(bool travel) {
         const auto pos = from + (dest - from) * t;
         art.transform.translate(pos - sf::Vector2f(0, 15.f)).scale(dest.x < from.x ? -1.4f : 1.4f, 1.4f);
         drawHeroSprite(window, art, hero.cls, time * 12.f, true, time);
+    }
+    for (int i = 0; i < KING_ROOMS; ++i) {
+        const bool built = king.built & (1u << i);
+        if (travel && !built) continue;
+        const auto r = kingRoomCard(i);
+        const char* type = built ? KING_ROOM_NAMES[static_cast<int>(king.slots[i].type)] : "Empty plot";
+        drawTextFit(window, i == 0 ? T("Entrance") : F("Room {0}", i + 1), r.left + 70.f, r.top + 6.f, 11, 130.f, text, true);
+        drawTextFit(window, T(type), r.left + 70.f, r.top + 23.f, 14, 130.f, text, true);
+        if (built && !travel && kingRoomCapacity(i))
+            drawText(window, F("{0}/{1} defenders", kingRoomCount(i), kingRoomCapacity(i)),
+                     r.left + 70.f, r.top + 44.f, 10, text, true);
     }
 }
 
