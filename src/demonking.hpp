@@ -2,6 +2,13 @@
 #pragma once
 
 bool kingLayoutValid(unsigned mask);
+int kingUpgradeCost(int level);
+std::string kingUpgradeEffect(KingRoom type, int level);
+extern const sf::Color KING_FAMILY_COLORS[];
+int kingItemCount(const KingCampaign& campaign) {
+    return static_cast<int>(campaign.vault.size() + campaign.loot.size() + campaign.recovered.size() +
+        std::count_if(campaign.roster.begin(), campaign.roster.end(), [](const KingDefender& u) { return u.gear.valid(); }));
+}
 bool kingHasCombat(const KingCampaign& king, unsigned rooms, int exceptId);
 Theme kingRoomTheme(KingRoom room) {
     constexpr Theme themes[] = {Theme::Bones, Theme::Forge, Theme::Swamp, Theme::Throne, Theme::Crypt, Theme::Lair};
@@ -76,6 +83,20 @@ bool Game::saveKing() {
         << ' ' << king.plague << ' ' << king.festival << ' ' << king.treasureMap;
     out << "\nkingEventItem " << itemToStr(king.eventItem) << "\nkingEntered " << king.entered
         << "\nkingLootTaken " << king.lootTaken << '\n';
+    out << "kingFinal " << king.speed << ' ' << king.previousEvent << ' ' << king.rulerStage << ' ' << king.curseExtra
+        << ' ' << king.totalKilled << ' ' << king.totalFled << ' ' << king.totalItems << ' ' << king.totalDP
+        << ' ' << king.finalAssault << ' ' << king.completed << ' ' << king.showVictory;
+    out << "\nkingLevels";
+    for (const auto& room : king.slots) out << ' ' << room.level;
+    out << "\nkingRoomDamage";
+    for (const int damage : king.roomDamage) out << ' ' << damage;
+    out << "\nkingDefenderKills";
+    for (const auto& unit : king.roster) out << ' ' << unit.id << ' ' << unit.kills;
+    out << "\nkingRetiredBest " << king.retiredBestId << ' ' << king.retiredBestKills
+        << ' ' << static_cast<int>(king.retiredBestKind);
+    out << "\nkingRecovered";
+    for (const auto& item : king.recovered) out << ' ' << itemToStr(item);
+    out << '\n';
     kingSaveFailed = !writeFile(KING_FILE, out.str());
     return !kingSaveFailed;
 }
@@ -199,6 +220,41 @@ bool Game::loadKing() {
     };
     readItems("kingVault", saved.vault, KING_VAULT_LIMIT);
     readItems("kingLoot", saved.loot, KING_LOOT_LIMIT);
+    readItems("kingRecovered", saved.recovered, KING_STOCK_LIMIT);
+    const auto final = getInts(kv, "kingFinal");
+    if (final.size() == 11) {
+        saved.speed = final[0] == 2 || final[0] == 4 ? final[0] : 1;
+        saved.previousEvent = std::clamp(final[1], -1, static_cast<int>(KingEvent::Count) - 1);
+        saved.rulerStage = std::clamp(final[2], 0, 1);
+        saved.curseExtra = std::clamp(final[3], 0, 2);
+        saved.totalKilled = std::clamp(final[4], 0, 300000);
+        saved.totalFled = std::clamp(final[5], 0, 300000);
+        saved.totalItems = std::clamp(final[6], 0, 300000);
+        saved.totalDP = std::clamp(final[7], 0, 100000000);
+        saved.finalAssault = final[8] != 0; saved.completed = final[9] != 0; saved.showVictory = final[10] != 0;
+    } else {
+        for (const auto& past : saved.history) {
+            saved.totalDP += std::clamp(past.earned, 0, 1000);
+            for (int i = 0; i < past.count; ++i) {
+                saved.totalKilled += past.heroes[i].result == 1;
+                saved.totalFled += past.heroes[i].result == 2;
+            }
+        }
+    }
+    const auto levels = getInts(kv, "kingLevels");
+    const auto damage = getInts(kv, "kingRoomDamage");
+    for (int i = 0; i < KING_ROOMS; ++i) {
+        if (i > 0 && i < static_cast<int>(levels.size()) && (saved.built & (1u << i)))
+            saved.slots[i].level = std::clamp(levels[i], 1, 3);
+        if (i < static_cast<int>(damage.size())) saved.roomDamage[i] = std::clamp(damage[i], 0, 100000000);
+    }
+    const auto retired = getInts(kv, "kingRetiredBest");
+    if (retired.size() == 3 && retired[0] > 0 && retired[0] < saved.nextId && retired[2] >= 0 && retired[2] < ENEMY_KINDS) {
+        saved.retiredBestId = retired[0];
+        saved.retiredBestKills = std::clamp(retired[1], 0, 300000);
+        saved.retiredBestKind = static_cast<EnemyKind>(retired[2]);
+    }
+    const auto defenderKills = getInts(kv, "kingDefenderKills");
     const auto gear = getInts(kv, "kingGear");
     const auto event = getInts(kv, "kingEvents");
     if (event.size() == 7) {
@@ -234,6 +290,8 @@ bool Game::loadKing() {
             const Item item = itemFromInts(gear, at);
             if (id == unit.id) { unit.gear = item; break; }
         }
+        for (std::size_t j = 0; j + 1 < defenderKills.size(); j += 2)
+            if (defenderKills[j] == unit.id) { unit.kills = std::clamp(defenderKills[j + 1], 0, 300000); break; }
         unit.hp = std::clamp(unit.hp, 0, kingDefenderMax(unit));
         if (unit.recovery) unit.hp = 0;
         if (!unit.hp && !unit.recovery) unit.recovery = 1;
@@ -249,6 +307,7 @@ bool Game::loadKing() {
     difficulty = king.difficulty;
     kingSaveFailed = false;
     if (king.branching && king.phase == KingPhase::Results && king.bounty) awardKingMedal(6);
+    if (king.completed) awardKingMedal(8);
     return true;
 }
 
@@ -261,7 +320,7 @@ void Game::openKing() {
     kingActive = true;
     kingPreviousDifficulty = difficulty;
     difficulty = 1;
-    kingFast = false;
+    kingStepDebt = 0.f;
     kingUnreadable = false;
     kingSelected = 0;
     runActive = false;
@@ -290,7 +349,15 @@ void Game::openKing() {
 
 void Game::newKing() {
     kingUnreadable = false;
+    const bool inherit = king.lost && king.rule == KingRule::Roguelite && kingNewRule == KingRule::Roguelite;
+    std::vector<Item> returned;
+    if (inherit) {
+        returned = std::move(king.vault);
+        returned.insert(returned.end(), king.recovered.begin(), king.recovered.end());
+    }
     king = KingCampaign{};
+    king.recovered = std::move(returned);
+    kingFillVault();
     king.rule = kingNewRule;
     king.seed = static_cast<int>(std::random_device{}() & 0x7fffffffu);
     king.difficulty = difficulty = kingNewDifficulty;
@@ -338,10 +405,14 @@ void Game::startInvasion() {
         return;
     }
     KingCampaign before = king;
-    king.phase = KingPhase::Invasion;
-    king.waveThreat = kingThreat();
+    king.finalAssault = kingFinalNext();
+    king.showVictory = false;
+    king.waveThreat = king.finalAssault ? 4 : kingThreat();
     king.waveLevel = kingLevelFor(king.waveThreat);
-    king.party = kingParty();
+    king.party = king.finalAssault ? 3 : kingParty();
+    king.phase = KingPhase::Invasion;
+    king.rulerStage = king.curseExtra = 0;
+    kingStepDebt = 0.f;
     if (king.plague)
         for (auto& unit : king.roster) unit.hp = std::min(unit.hp, kingDefenderMax(unit) * 80 / 100);
     king.grouped = false;
@@ -354,7 +425,7 @@ void Game::startInvasion() {
     king.curseMask = king.trapDamage = king.treasureBonus = king.lostDP = 0;
     king.invader = king.room = king.earned = 0;
     king.hp = -1;
-    king.kingHp = kingMaxHp();
+    if (king.kingHp <= 0) king.kingHp = kingMaxHp();
     king.regenUsed = king.entered = 0;
     std::fill(std::begin(king.kills), std::end(king.kills), 0);
     if (kingCommit(std::move(before))) advanceKing();
@@ -368,17 +439,23 @@ void Game::setupInvader() {
     if (king.waveThreat >= 0) {
         const auto prior = rng;
         rng.seed(341u * static_cast<unsigned>(king.serial) + static_cast<unsigned>(king.invader));
-        const int rarity = king.waveThreat >= 4 ? R_EPIC : king.waveThreat >= 2 ? R_RARE : R_COMMON;
-        hero.equip[SLOT_WEAPON] = genItem(SLOT_WEAPON, rarity, hero.level, hero.cls);
-        if (king.waveThreat >= 2) hero.equip[SLOT_ARMOR] = genItem(SLOT_ARMOR, rarity, hero.level, hero.cls);
+        const bool champion = king.finalAssault && king.invader == 2;
+        const int rarity = champion ? R_EPIC : king.waveThreat >= 2 ? R_RARE : R_COMMON;
+        const int gearDepth = std::min(8, std::max(1, hero.level / 2));
+        hero.equip[SLOT_WEAPON] = genItem(SLOT_WEAPON, rarity, gearDepth, hero.cls);
+        if (king.waveThreat >= 2) hero.equip[SLOT_ARMOR] = genItem(SLOT_ARMOR, rarity, gearDepth, hero.cls);
         if (king.waveThreat >= 3) {
             const int ring = king.waveThreat >= 4 && chance(8) ? R_LEGEND : rarity;
-            hero.equip[SLOT_RING] = genItem(SLOT_RING, ring, hero.level, hero.cls);
+            hero.equip[SLOT_RING] = genItem(SLOT_RING, ring, gearDepth, hero.cls);
         }
 
         rng = prior;
     }
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = CLASSES[cls].attrs[i] + (hero.level - 1) / 2;
+    if (king.finalAssault && king.invader == 2) {
+        hero.bonus[ST_HP] = 12;
+        hero.bonus[ST_ATK] = hero.bonus[ST_MAG] = 2;
+    }
     deriveStats(hero);
 }
 
@@ -399,7 +476,8 @@ void Game::enterKingRoom() {
         king.mp = hero.maxMp;
         king.poison = king.poisonDmg = king.burn = king.burnDmg = king.weak = king.sunder = 0;
         king.smoke = king.barrier = king.barrierTurns = 0;
-        king.curseMask = king.trapDamage = 0;
+        king.curseMask = king.trapDamage = king.curseExtra = 0;
+        king.rulerStage = 0;
         king.potions = king.waveThreat >= 3 ? 2 : king.waveThreat >= 1 ? 1 : 0;
         if (king.branching && king.trails[king.invader].hero.id &&
             (king.trails[king.invader].hero.type == static_cast<int>(KingRoom::Curse) ||
@@ -414,9 +492,10 @@ void Game::enterKingRoom() {
     }
     const auto roomType = king.slots[king.room].type;
     if (roomType == KingRoom::Trap) {
-        const int damage = std::min(king.slots[king.room].upgraded ? 28 : 16,
+        const int damage = std::min((king.slots[king.room].upgraded ? 28 : 16) * (100 + 25 * (king.slots[king.room].level - 1)) / 100,
                                     std::max(0, hero.maxHp - 1 - king.trapDamage));
         king.trapDamage += damage;
+        king.roomDamage[king.room] = std::min(100000000, king.roomDamage[king.room] + std::min(king.hp, damage));
         king.hp = std::max(0, king.hp - damage);
         if (king.branching && damage > king.trails[king.invader].damage) {
             king.trails[king.invader].damage = damage;
@@ -428,6 +507,7 @@ void Game::enterKingRoom() {
     if (roomType == KingRoom::Curse) {
         std::mt19937 curseRoll(1777u * king.serial + 31u * king.invader + king.room);
         king.curseMask |= 1 << (curseRoll() % 2);
+        king.curseExtra = std::max(king.curseExtra, king.slots[king.room].level - 1);
     }
     if (roomType == KingRoom::Regeneration || roomType == KingRoom::Curse || roomType == KingRoom::Treasure) {
         stepKingParty(false);
@@ -443,10 +523,14 @@ void Game::enterKingRoom() {
     hero.poisonTurns = king.poison; hero.poisonDmg = king.poisonDmg;
     hero.burnTurns = king.burn; hero.burnDmg = king.burnDmg;
     hero.weakTurns = king.weak; hero.sunderTurns = king.sunder;
+    if (king.curseExtra && king.previous >= 0 && king.slots[king.previous].type == KingRoom::Curse) {
+        if (king.curseMask & 1) hero.weakTurns = std::max(hero.weakTurns, king.curseExtra);
+        if (king.curseMask & 2) hero.sunderTurns = std::max(hero.sunderTurns, king.curseExtra);
+    }
     theme = kingRoomTheme(roomType);
     nodeType = NodeType::Fight;
     depth = 0;
-    rng.seed(56113u * static_cast<unsigned>(king.serial) + 11297u * static_cast<unsigned>(king.invader) + static_cast<unsigned>(king.room));
+    rng.seed(static_cast<unsigned>(king.seed) ^ (56113u * king.serial + 11297u * king.invader + king.room));
     mobs.clear();
     mobs.emplace_back();
     kingBattleIds.fill(0);
@@ -457,19 +541,9 @@ void Game::enterKingRoom() {
     const bool treasure = prior >= 0 && king.slots[prior].type == KingRoom::Treasure &&
                           !(king.regenUsed & (1u << king.room));
     const int dominion = roomType == KingRoom::Throne ? kingPerkStrength(2) : 0;
-    if (roomType == KingRoom::Throne) {
-        Enemy monarch = makeEnemy(EnemyKind::Queen, false, ELITE_NONE);
-        monarch.demonKing = true;
-        monarch.atk = DEMON_KING_STATS.atk + king.level() - 1 + kingPerkStrength(0); monarch.def = DEMON_KING_STATS.def; monarch.mr = DEMON_KING_STATS.mr;
-        monarch.maxHp = kingMaxHp() * (regen ? 120 : 100) / 100;
-        monarch.hp = std::min(monarch.maxHp, king.kingHp + monarch.maxHp - kingMaxHp() +
-                              (treasure ? kingMaxHp() * 30 / 100 : 0));
-        monarch.alive = king.kingHp > 0;
-        squad.push_back(monarch);
-    }
     const auto synergies = kingSynergies(king.room);
     for (const auto& unit : king.roster) {
-        if (unit.room != king.room || unit.hp <= 0 || unit.recovery != 0) continue;
+        if (unit.room != king.room || unit.hp <= 0 || unit.recovery != 0 || king.rulerStage != 0) continue;
         const EnemyKind base = KING_RECRUITS[unit.recruit].kind;
         Enemy defender = makeEnemy(unit.evolved ? kingEvolution(base) : base, false, ELITE_NONE);
         const auto& stats = ENEMIES[static_cast<int>(base)];
@@ -480,12 +554,28 @@ void Game::enterKingRoom() {
         defender.kingMagic = kingGearStat(unit.gear, ST_MAG);
         defender.dodgeBonus += kingGearStat(unit.gear, ST_DODGE);
         const int maxHp = kingDefenderMax(unit);
-        defender.maxHp = maxHp * (100 + dominion + (regen ? 20 : 0)) / 100;
+        defender.maxHp = maxHp * (100 + dominion + (regen ? 20 : 0) +
+            (roomType == KingRoom::Combat ? 5 * (king.slots[king.room].level - 1) : 0)) / 100;
         const auto family = KING_RECRUITS[unit.recruit].family;
         kingApplySynergy(defender, family, synergies[static_cast<int>(family)]);
-        defender.hp = std::min(defender.maxHp, unit.hp + defender.maxHp - maxHp + (treasure ? maxHp * 30 / 100 : 0));
+        defender.hp = std::min(defender.maxHp, unit.hp + defender.maxHp - maxHp + (treasure ? maxHp * 30 / 100 : 0) +
+                               (regen ? maxHp * (king.slots[prior].level - 1) / 10 : 0));
         kingBattleIds[squad.size()] = unit.id;
         squad.push_back(defender);
+    }
+    if (roomType == KingRoom::Throne && squad.empty()) {
+        // Ruler stages are independent encounters. Stage 0 is reserved for the
+        // room's guards, so another ruler can be inserted before the Queen.
+        king.rulerStage = 1;
+        Enemy queen = makeEnemy(EnemyKind::Queen, false, ELITE_NONE);
+        queen.demonKing = true;
+        queen.atk = DEMON_KING_STATS.atk + (king.level() - 1) * 2 + kingPerkStrength(0);
+        queen.def = DEMON_KING_STATS.def; queen.mr = DEMON_KING_STATS.mr;
+        queen.maxHp = kingMaxHp() * (100 + (regen ? 20 : 0)) / 100;
+        queen.hp = std::min(queen.maxHp, king.kingHp + queen.maxHp - kingMaxHp() +
+                            (treasure ? kingMaxHp() * 30 / 100 : 0));
+        queen.alive = queen.hp > 0;
+        squad.push_back(queen);
     }
     if (squad.empty()) {
         stepKingParty(false);
@@ -498,6 +588,7 @@ void Game::enterKingRoom() {
 
 void Game::finishKingBattle() {
     const bool stopped = result == BattleResult::Lost;
+    const bool queenFight = std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) { return foe.demonKing; });
     const auto room = king.slots[king.room].type;
     king.regenUsed |= 1u << king.room;
     for (int i = 0; i < foeCount(); ++i) {
@@ -509,13 +600,20 @@ void Game::finishKingBattle() {
             unit->hp = std::min(kingDefenderMax(*unit), std::max(0, foe.hp));
             const int previousMax = kingDefenderMax(*unit);
             unit->xp = std::min(48, unit->xp + 3 + (stopped && i == kingKiller ? 6 : 0));
+            if (stopped && i == kingKiller) ++unit->kills;
             if (!unit->hp) unit->recovery = 2;
             else unit->hp += kingDefenderMax(*unit) - previousMax;
         }
     }
     battleMob = -1;
     clearEffects();
-    if (room == KingRoom::Throne && king.kingHp == 0) {
+    const int damage = static_cast<int>(std::min<long long>(10000, hero.stats.taken));
+    king.roomDamage[king.room] = std::min(100000000, king.roomDamage[king.room] + damage);
+    if (king.branching) {
+        auto& trail = king.trails[king.invader];
+        if (damage > trail.damage) { trail.worst = king.room; trail.damage = damage; }
+    }
+    if (queenFight && king.kingHp == 0) {
         if (king.branching) {
             auto& trail = king.trails[king.invader];
             trail.result = 3;
@@ -523,11 +621,6 @@ void Game::finishKingBattle() {
         }
         finishInvasion(false);
         return;
-    }
-    if (king.branching) {
-        auto& trail = king.trails[king.invader];
-        const int damage = static_cast<int>(std::min<long long>(10000, hero.stats.taken));
-        if (damage > trail.damage) { trail.worst = king.room; trail.damage = damage; }
     }
     if (!stopped) {
         king.hp = hero.hp; king.mp = hero.mp;
@@ -537,7 +630,17 @@ void Game::finishKingBattle() {
         king.potions = hero.cons[C_POTION];
         king.smoke = hero.smokeTurns; king.barrier = hero.barrier; king.barrierTurns = hero.barrierTurns;
     }
+    if (room == KingRoom::Throne && !queenFight && !stopped) {
+        advanceKingRuler();
+        return;
+    }
     stepKingParty(stopped);
+}
+
+void Game::advanceKingRuler() {
+    king.rulerStage = 1;
+    saveKing();
+    advanceKing();
 }
 
 void Game::stepKingParty(bool defeated) {
@@ -545,10 +648,10 @@ void Game::stepKingParty(bool defeated) {
     if (defeated) {
         ++king.kills[king.room];
         kingDropLoot();
-        if (king.room > 0 && king.slots[king.room - 1].type == KingRoom::Treasure) king.treasureBonus += 20;
+        if (king.room > 0 && king.slots[king.room - 1].type == KingRoom::Treasure) king.treasureBonus += 20 + 5 * (king.slots[king.room - 1].level - 1);
     }
     if (!king.grouped) {
-        if (defeated) { ++king.invader; king.room = 0; king.hp = -1; }
+        if (defeated) { ++king.invader; king.room = 0; king.hp = -1; king.rulerStage = 0; }
         else ++king.room;
     } else {
         king.invaders[king.invader] = {defeated ? 0 : king.hp, king.mp, king.poison, king.poisonDmg,
@@ -586,9 +689,18 @@ void Game::finishInvasion(bool won) {
     if (king.phase != KingPhase::Invasion) return;
     king.phase = KingPhase::Results;
     king.lost = !won;
+    const int oldMax = kingMaxHp();
     if (won) { ++king.wins; king.xp = std::min(180, king.xp + 15 + std::max(0, king.waveThreat) * 3); }
+    if (won) king.kingHp = std::min(kingMaxHp(), king.kingHp + (kingMaxHp() - oldMax) + 18 + 2 * king.level());
+    king.showVictory = won && king.finalAssault && !king.completed;
+    if (king.showVictory) king.completed = true;
     king.earned = kingReward();
     king.dp += king.earned;
+    king.totalDP = std::min(100000000, king.totalDP + king.earned);
+    king.totalItems += king.lootTaken;
+    king.totalFled += king.fled;
+    for (int kills : king.kills) king.totalKilled += kills;
+    if (!won) kingSettleDefeatGear();
     if (king.branching) {
         KingHistory h;
         h.earned = king.earned; h.serial = king.serial; h.count = king.party; h.heroes = king.trails;
@@ -620,6 +732,7 @@ void Game::finishInvasion(bool won) {
         if (kingThreat() == 4) awardKingMedal(4);
         if (king.bounty) awardKingMedal(6);
         if (!won && king.rule == KingRule::Persistent) awardKingMedal(7);
+        if (king.showVictory) awardKingMedal(8);
     }
     if (saved && king.lost && king.wins > profile.demonKingBest) {
         profile.demonKingBest = king.wins;
@@ -632,7 +745,26 @@ void Game::finishInvasion(bool won) {
 }
 
 void Game::updateKing(float dt) {
-    dt *= kingFast ? 3.f : 1.f;
+    updateAmbient(dt);
+    kingStepDebt += dt * king.speed;
+    while (kingStepDebt >= KING_STEP && (state == State::Battle || state == State::KingTravel)) {
+        kingStepDebt -= KING_STEP;
+        tickKing();
+        if (king.command && kingWaiting()) { kingStepDebt = 0.f; break; }
+    }
+    if (state != State::Battle && state != State::KingTravel) kingStepDebt = 0.f;
+}
+
+void Game::tickKing() {
+    struct RandomScope {
+        std::mt19937& saved;
+        explicit RandomScope(std::mt19937& generator) : saved(generator) { std::swap(rng, saved); }
+        ~RandomScope() { std::swap(rng, saved); }
+    } useKingRandom(kingRng);
+    const float dt = KING_STEP;
+    time += dt;
+    // Ambient particles are visual and must not consume combat rolls.
+    updateEffects(dt, false);
     if (state == State::KingTravel) {
         kingTravel -= dt;
         if (kingTravel <= 0.f) enterKingRoom();
@@ -640,12 +772,8 @@ void Game::updateKing(float dt) {
     }
     updateBattle(dt);
     if (state != State::Battle || result != BattleResult::None) return;
-    if (king.room == KING_THRONE && !foes().front().alive) {
-        finishKingBattle();
-        return;
-    }
     if (busy()) return;
-    if (turnCount >= 100) {
+    if (turnCount >= KING_TURN_LIMIT) {
         addLog(T("The invader runs out of time."));
         loseBattle();
         return;
@@ -702,6 +830,7 @@ void Game::kingWidgets() {
         case State::KingTravel:
         case State::Battle:
             addWidget(kingAction(4), W_KING_SPEED);
+            addWidget(kingAction(3), W_KING_SKIP);
             addWidget(kingAction(0), W_KING_BACK);
             addWidget(KING_CONTROL_BUTTON, W_KING_CONTROL);
             if (kingWaiting()) {
@@ -749,6 +878,7 @@ void Game::kingWidgets() {
                 if (i < 2 || kingEventAllowed(i)) addWidget(kingEventChoice(i), W_KING_EVENT_CHOICE + i);
             addWidget(kingAction(0), W_KING_BACK);
             break;
+        case State::KingHelp:
         case State::KingScout:
             addWidget(kingAction(0), W_KING_BACK);
             break;
@@ -769,6 +899,7 @@ void Game::kingWidgets() {
             addWidget(kingAction(0), W_KING_BACK);
             break;
         case State::KingDungeon: {
+            addWidget({727.f, 27.f, 41.f, 31.f}, W_KING_HELP);
             for (int i = 0; i < KING_ROOMS; ++i) addWidget(kingRoomCard(i), W_KING_ROOM + i);
             const int ids[] = {W_KING_BACK, W_KING_MANAGE, W_KING_PERKS, W_KING_SHOP, W_KING_START};
             for (int i = 0; i < 5; ++i) addWidget(kingAction(i), ids[i]);
@@ -783,6 +914,8 @@ void Game::kingWidgets() {
                 addWidget(kingAction(4), W_KING_BUILD);
                 break;
             }
+            if (kingSelected > 0 && king.slots[kingSelected].level < 3)
+                addWidget(kingAction(3), W_KING_UPGRADE);
             if (kingSelected != KING_THRONE) {
                 for (int i = 0; i < 5; ++i) addWidget(kingTypeCard(i), W_KING_SET_ROOM + i);
                 if (kingSelected != 0) addWidget(kingAction(4), W_KING_REMOVE);
@@ -814,7 +947,7 @@ void Game::kingActivate(int id) {
         if (state == State::KingManage && (kingConfirmEvolution || kingConfirmRemove)) {
             kingConfirmEvolution = kingConfirmRemove = false; return;
         }
-        if (state == State::KingVault || state == State::KingGear || state == State::KingEvent || state == State::KingScout) {
+        if (state == State::KingVault || state == State::KingGear || state == State::KingEvent || state == State::KingScout || state == State::KingHelp) {
             state = state == State::KingGear ? State::KingManage :
                     state == State::KingEvent || kingLootReview ? State::KingResults : State::KingDungeon;
             kingLootReview = false;
@@ -835,7 +968,12 @@ void Game::kingActivate(int id) {
         return;
     }
     if (state == State::Battle || state == State::KingTravel) {
-        if (id == W_KING_SPEED) kingFast = !kingFast;
+        if (id == W_KING_SPEED) {
+            KingCampaign before = king;
+            king.speed = king.speed == 4 ? 1 : king.speed * 2;
+            kingCommit(std::move(before));
+        }
+        if (id == W_KING_SKIP) skipKing(state == State::KingTravel);
         if (id == W_KING_CONTROL) {
             KingCampaign before = king;
             king.command = !king.command;
@@ -872,15 +1010,20 @@ void Game::kingActivate(int id) {
     if (state == State::KingVault || state == State::KingGear) {
         if (id >= W_KING_VAULT_ITEM && id < W_KING_VAULT_ITEM + static_cast<int>(king.vault.size())) {
             kingVaultIndex = id - W_KING_VAULT_ITEM;
-            kingDiscardConfirm = false;
+            kingDiscardConfirm = kingSellConfirm = false;
         } else if (state == State::KingGear && (id == W_KING_UNEQUIP || (id == W_KING_CONFIRM && kingVaultIndex >= 0))) {
             if (kingGearChange(id == W_KING_UNEQUIP ? -1 : kingVaultIndex)) kingVaultIndex = -1;
             else audio.play(Sfx::Error);
         } else if (state == State::KingVault && kingVaultIndex >= 0 && (id == W_KING_SELL_ITEM || id == W_KING_DISCARD)) {
-            if (id == W_KING_DISCARD && !kingDiscardConfirm) { kingDiscardConfirm = true; return; }
+            if (id == W_KING_DISCARD && !kingDiscardConfirm) { kingDiscardConfirm = true; kingSellConfirm = false; return; }
+            if (id == W_KING_SELL_ITEM && king.vault[kingVaultIndex].rarity >= R_RARE && !kingSellConfirm) {
+                kingSellConfirm = true;
+                kingDiscardConfirm = false;
+                return;
+            }
             if (kingDisposeItem(kingVaultIndex, id == W_KING_SELL_ITEM)) {
                 kingVaultIndex = -1;
-                kingDiscardConfirm = false;
+                kingDiscardConfirm = kingSellConfirm = false;
                 focusId = -1;
             }
         }
@@ -895,7 +1038,7 @@ void Game::kingActivate(int id) {
         if (id == W_KING_LOOT && !king.loot.empty()) {
             kingLootReview = true;
             kingVaultIndex = -1;
-            kingDiscardConfirm = false;
+            kingDiscardConfirm = kingSellConfirm = false;
             state = State::KingVault;
             focusId = -1;
             return;
@@ -910,7 +1053,7 @@ void Game::kingActivate(int id) {
             if (king.pendingEvent >= 0) { state = State::KingEvent; focusId = -1; return; }
             KingCampaign before = king;
             king.phase = KingPhase::Planning;
-            king.lost = false;
+            king.lost = king.showVictory = false;
             if (kingCommit(std::move(before))) { state = State::KingDungeon; focusId = -1; }
         }
         return;
@@ -973,6 +1116,7 @@ void Game::kingActivate(int id) {
         return;
     }
     if (state != State::KingDungeon && state != State::KingRoomMenu) return;
+    if (id == W_KING_HELP) { state = State::KingHelp; focusId = -1; return; }
     if (id == W_KING_HISTORY) { state = State::KingHistory; kingHistoryPage = 0; focusId = -1; return; }
     if (id == W_KING_VAULT || id == W_KING_SCOUT) {
         state = id == W_KING_VAULT ? State::KingVault : State::KingScout;
@@ -990,6 +1134,7 @@ void Game::kingActivate(int id) {
         focusId = -1;
         return;
     }
+    if (id == W_KING_UPGRADE) { if (!kingUpgradeRoom()) audio.play(Sfx::Error); return; }
     if (id == W_KING_BUILD || id == W_KING_REMOVE) { kingEditRoom(id == W_KING_BUILD); return; }
     if (id == W_KING_SHOP) { state = State::KingRecruit; kingSelectedRecruit = -1; focusId = -1; return; }
     if (id == W_KING_MANAGE) { state = State::KingManage; kingManagedUnit = 0; kingConfirmEvolution = kingConfirmRemove = false; focusId = -1; return; }
@@ -1002,8 +1147,8 @@ void Game::kingActivate(int id) {
         const auto next = KING_EDIT_TYPES[id - W_KING_SET_ROOM];
         if (next == room.type) return;
         const int cost = kingRoomPrice(next);
-        if (king.dp < cost) { audio.play(Sfx::Error); return; }
-        king.dp -= cost;
+        if (king.dp + kingRoomUpgradeRefund(kingSelected) < cost) { audio.play(Sfx::Error); return; }
+        king.dp += kingRoomUpgradeRefund(kingSelected) - cost;
         room = {next, false};
         for (auto& unit : king.roster) if (unit.room == kingSelected) unit.room = -1;
     } else if (id == W_KING_TRAP && room.type == KingRoom::Trap && !room.upgraded && king.dp >= KING_TRAP_UPGRADE) {
@@ -1024,6 +1169,7 @@ void Game::drawKing() {
     const sf::Color heading(205, 177, 248);
     const sf::Color copy(229, 215, 197);
     if (state == State::KingTravel) {
+        const bool champion = king.finalAssault && king.invader == 2;
         drawBackdrop();
         if (const auto* background = g_art.bgPic(static_cast<int>(kingRoomTheme(king.slots[king.room].type)))) {
             sf::Sprite scene(background->tex);
@@ -1034,19 +1180,24 @@ void Game::drawKing() {
             scene.setColor(sf::Color(100, 88, 112));
             window.draw(scene);
         }
-        drawTitle(F("Invader {0} of {1}", king.invader + 1, king.party), 68.f, 27, heading);
+        drawTitle(champion ? F("Hero Champion: {0}", T(info().name)) : F("Invader {0} of {1}", king.invader + 1, king.party),
+                  68.f, 27, champion ? sf::Color(255, 214, 115) : heading);
         drawKingGrid(true);
         drawButton(window, kingAction(0), T("Menu"), focused(W_KING_BACK));
         drawButton(window, KING_CONTROL_BUTTON, T(king.command ? "Command" : "Watch"), focused(W_KING_CONTROL));
-        drawButton(window, kingAction(4), T(kingFast ? "Speed x3" : "Speed x1"), focused(W_KING_SPEED));
+        drawButton(window, kingAction(3), T("Skip"), focused(W_KING_SKIP));
+        drawButton(window, kingAction(4), F("Speed: {0}x", king.speed), focused(W_KING_SPEED));
         return;
     }
     if (state == State::Battle && inBattle()) {
         drawBattleStage();
         drawPanel(window, {18.f, 379.f, 764.f, 127.f});
-        drawText(window, F("Room {0} | Invader {1} of {2}", king.room + 1, king.invader + 1, king.party),
-                 400.f, 385.f, 17, heading, true);
-        if (kingWaiting()) {
+        const bool champion = king.finalAssault && king.invader == 2;
+        const bool awaitingCommand = kingWaiting();
+        const auto battleLabel = champion && awaitingCommand ? F("Hero Champion: {0}", T(info().name))
+            : F("Room {0} | Invader {1} of {2}", king.room + 1, king.invader + 1, king.party);
+        drawTextFit(window, battleLabel, 400.f, 385.f, 17, 720.f, champion && awaitingCommand ? sf::Color(255, 214, 115) : heading, true);
+        if (awaitingCommand) {
             const int fi = actQueue.front();
             drawTextFit(window, F("Command {0}", foeName(foes()[fi])), 400.f, 406.f, 14, 700.f, copy, true);
             if (kingChoosingHeal) {
@@ -1072,12 +1223,14 @@ void Game::drawKing() {
                 drawButton(window, kingBattleChoice(1), label, focused(W_KING_SPECIAL), enabled);
             }
         } else {
-            drawText(window, F("{0} | Level {1} | HP {2}/{3}", T(info().name), hero.level, hero.hp, hero.maxHp),
-                     400.f, 426.f, 15, copy, true);
+            const auto name = champion ? F("Hero Champion: {0}", T(info().name)) : std::string(T(info().name));
+            drawTextFit(window, F("{0} | Level {1} | HP {2}/{3}", name, hero.level, hero.hp, hero.maxHp),
+                        400.f, 426.f, 15, 720.f, champion ? sf::Color(255, 214, 115) : copy, true);
         }
         drawButton(window, kingAction(0), T(kingChoosingHeal ? "Back" : "Menu"), focused(W_KING_BACK));
         drawButton(window, KING_CONTROL_BUTTON, T(king.command ? "Command" : "Watch"), focused(W_KING_CONTROL));
-        drawButton(window, kingAction(4), T(kingFast ? "Speed x3" : "Speed x1"), focused(W_KING_SPEED));
+        drawButton(window, kingAction(3), T("Skip"), focused(W_KING_SKIP));
+        drawButton(window, kingAction(4), F("Speed: {0}x", king.speed), focused(W_KING_SPEED));
         return;
     }
     drawBackdrop();
@@ -1085,7 +1238,7 @@ void Game::drawKing() {
               18.f, 29, heading);
     drawText(window, F("{0} DP | Defenses won: {1}", king.dp, king.wins), 400.f, 57.f, 15, copy, true);
     if (state != State::KingSetup && state != State::KingDifficulty)
-        drawButton(window, kingAction(0), T(state == State::KingRecruit || state == State::KingManage || state == State::KingPerks || state == State::KingRoomMenu || state == State::KingHistory ? "Back" : "Menu"),
+        drawButton(window, kingAction(0), T(state == State::KingRecruit || state == State::KingManage || state == State::KingPerks || state == State::KingRoomMenu || state == State::KingHistory || state == State::KingHelp ? "Back" : "Menu"),
                    focused(W_KING_BACK));
     if (!toasts.empty()) drawTextFit(window, toasts.front().text, 400.f, 443.f, 13, 750.f, copy, true);
     if (kingSaveFailed) drawText(window, T("Campaign save unavailable."), 400.f, 443.f, 13, sf::Color(255, 140, 140), true);
@@ -1096,6 +1249,20 @@ void Game::drawKing() {
             drawButton(window, kingPanelChoice(i), T(DIFFICULTIES[i].name), focused(W_KING_DIFFICULTY + i) || kingNewDifficulty == i);
         drawButton(window, kingAction(0), T("Back"), focused(W_KING_CANCEL));
         drawButton(window, kingAction(4), T(kingReplacing ? "Replace campaign" : "Start campaign"), focused(W_KING_CONFIRM));
+        return;
+    }
+    if (state == State::KingHelp) {
+        drawTitle(T("Dungeon guide"), 88.f, 25, heading);
+        const char* topics[] = {
+            "Spend DP to build connected rooms and recruit defenders.",
+            "Invaders follow connected rooms from the Entrance to the Throne.",
+            "Defenders earn XP and can evolve. Matching families grant room bonuses.",
+            "The Vault holds found gear. Each defender can equip one item.",
+            "Events offer choices between invasions. Your defeat rule controls losses.",
+            "Survive 30 invasions, then face the Final Assault.",
+        };
+        for (int i = 0; i < 6; ++i)
+            drawWrapped(window, T(topics[i]), 88.f, 145.f + i * 42.f, 14, 624.f, 17.f, copy, 2);
         return;
     }
     if (state == State::KingHistory) {
@@ -1182,9 +1349,11 @@ void Game::drawKing() {
             const auto base = KING_RECRUITS[unit.recruit].kind;
             const auto r = kingManageCard(i);
             drawCard(window, r, focused(W_KING_UNIT + i) || i == kingManagedUnit, true, heading);
+            window.draw(circ(4.f, KING_FAMILY_COLORS[static_cast<int>(KING_RECRUITS[unit.recruit].family)],
+                             {r.left + 10.f, r.top + 17.f}));
             drawTextFit(window, F("#{0} {1} / Lv {2} / XP {3}", unit.id,
                                   T(ENEMIES[static_cast<int>(unit.evolved ? kingEvolution(base) : base)].name), unit.level(), unit.xp),
-                        r.left + 8.f, r.top + 9.f, 13, r.width - 16.f, copy);
+                        r.left + 21.f, r.top + 9.f, 13, r.width - 29.f, copy);
         }
         if (!king.roster.empty()) {
             const auto& unit = king.roster[kingManagedUnit];
@@ -1222,6 +1391,33 @@ void Game::drawKing() {
         }
         return;
     }
+    if (state == State::KingResults && king.showVictory) {
+        drawTitle(T("Final Assault defeated"), 106.f, 29, sf::Color(255, 215, 117));
+        const auto best = std::max_element(king.roster.begin(), king.roster.end(),
+            [](const KingDefender& a, const KingDefender& b) { return a.kills < b.kills; });
+        int bestId = king.retiredBestId, bestKills = king.retiredBestKills;
+        EnemyKind bestKind = king.retiredBestKind;
+        if (best != king.roster.end() && best->kills > bestKills) {
+            bestId = best->id;
+            bestKills = best->kills;
+            const auto base = KING_RECRUITS[best->recruit].kind;
+            bestKind = best->evolved ? kingEvolution(base) : base;
+        }
+        const auto room = std::max_element(king.roomDamage.begin(), king.roomDamage.end());
+        const std::string lines[] = {
+            F("Invasions won: {0}", king.wins), F("Heroes defeated: {0}", king.totalKilled),
+            F("Heroes who fled: {0}", king.totalFled), F("DP earned: {0}", king.totalDP),
+            bestKills ? F("Best defender: #{0} {1} ({2} kills)", bestId, T(ENEMIES[static_cast<int>(bestKind)].name), bestKills)
+                      : T("Best defender: none"),
+            F("Best room: {0} ({1} damage)", room - king.roomDamage.begin() + 1, *room),
+            F("Items found: {0}", king.totalItems), F("King level: {0}", king.level()),
+        };
+        for (int i = 0; i < 8; ++i)
+            drawTextFit(window, lines[i], 96.f + (i % 2) * 351.f, 185.f + (i / 2) * 48.f, 16, 334.f, copy);
+        drawButton(window, kingAction(4), T(!king.loot.empty() ? "Review loot" : "Keep playing"),
+                   focused(!king.loot.empty() ? W_KING_LOOT : W_KING_NEXT));
+        return;
+    }
     if (state == State::KingResults) {
         drawText(window, T(king.lost ? "The throne has fallen" : "Dungeon defended"), 400.f, 105.f, 26, heading, true);
         int count = 0, shown = 0;
@@ -1241,7 +1437,11 @@ void Game::drawKing() {
         const bool ended = king.lost && king.rule != KingRule::Persistent;
         if (king.lost && !ended) drawText(window, F("Defeat cost: {0} DP. Defenders are recovering.", king.lostDP),
                                            400.f, 393.f, 15, copy, true);
-        if (king.lootTaken) drawText(window, F("Gear captured: {0}", king.lootTaken), 400.f, 416.f, 13, copy, true);
+        if (king.lost) {
+            constexpr const char* losses[] = {"Vault and defender gear lost.", "Gear returned to the Vault for your next Roguelite campaign.",
+                                               "Vault and defender gear kept."};
+            drawTextFit(window, T(losses[static_cast<int>(king.rule)]), 400.f, 416.f, 13, 720.f, copy, true);
+        } else if (king.lootTaken) drawText(window, F("Gear captured: {0}", king.lootTaken), 400.f, 416.f, 13, copy, true);
         if (!king.loot.empty())
             drawButton(window, kingAction(4), T("Review loot"), focused(W_KING_LOOT));
         else drawButton(window, kingAction(4), T(ended ? "New campaign" : "Continue"), focused(ended ? W_KING_NEW : W_KING_NEXT));
@@ -1257,7 +1457,9 @@ void Game::drawKing() {
             art.transform.translate(r.left + 39.f, r.top + 36.f).scale(.9f, .9f);
             drawEnemySprite(window, art, recruit.kind, time);
             drawTextFit(window, T(ENEMIES[static_cast<int>(recruit.kind)].name), r.left + 78.f, r.top + 13.f, 16, 156.f, copy);
-            drawText(window, F("{0} DP", recruit.price), r.left + 78.f, r.top + 39.f, 13, heading);
+            window.draw(circ(4.f, KING_FAMILY_COLORS[static_cast<int>(recruit.family)], {r.left + 81.f, r.top + 49.f}));
+            drawTextFit(window, F("{0} / {1} DP", T(KING_FAMILIES[static_cast<int>(recruit.family)]), recruit.price),
+                        r.left + 93.f, r.top + 39.f, 12, r.width - 100.f, heading);
         }
         if (kingSelectedRecruit >= 0) {
             const int price = KING_RECRUITS[kingSelectedRecruit].price;
@@ -1274,12 +1476,20 @@ void Game::drawKing() {
     }
     if (state == State::KingDungeon) {
         drawKingGrid(false);
-        drawText(window, F("Threat: {0}", T(KING_THREATS[kingThreat()])), 400.f, 327.f, 15, heading, true);
+        const bool final = kingFinalNext();
+        drawButton(window, {727.f, 27.f, 41.f, 31.f}, T("?"), focused(W_KING_HELP));
+        drawTextFit(window, king.completed ? F("Invasion {0}", king.serial + 1) :
+                    F("Invasion {0} / {1}", std::min(king.serial + 1, KING_GOAL), KING_GOAL),
+                    32.f, 61.f, 14, 238.f, heading);
+        drawText(window, final ? T("Final Assault ahead · World calamity") : F("Threat: {0}", T(KING_THREATS[kingThreat()])), 400.f, 327.f, 15, heading, true);
         for (int i = 0; i < kingParty(); ++i) {
             const auto m = kingPreview(i);
             std::string label = F("{0} | Lv {1} | {2}", T(CLASSES[m.cls].name), m.level, T(KING_PERSONALITIES[m.personality]));
             if (m.id) label = F("Returning: {0}", kingHeroName(m)) + " / " + label;
-            drawTextFit(window, label, 400.f, 348.f + 19.f * i, 13, 738.f, copy, true);
+            const bool champion = final && i == 2;
+            if (champion) label = F("Hero Champion: {0}", label);
+            drawTextFit(window, label, 400.f, 348.f + 19.f * i, 13, 738.f,
+                        champion ? sf::Color(255, 214, 115) : copy, true);
         }
         const char* actions[] = {"Menu", "Defenders", "King perks", "Recruit", "Start invasion"};
         const int ids[] = {W_KING_BACK, W_KING_MANAGE, W_KING_PERKS, W_KING_SHOP, W_KING_START};
@@ -1311,11 +1521,21 @@ void Game::drawKing() {
     const auto bonuses = kingSynergies(kingSelected);
     for (int i = 0; i < 5; ++i) if (bonuses[i]) {
         drawTextFit(window, F("{0}: +{1}% {2}", T(KING_FAMILIES[i]), bonuses[i], T(KING_FAMILY_STATS[i])),
-                    400.f, 149.f, 13, 720.f, heading, true);
+                    400.f, 145.f, 13, 720.f, KING_FAMILY_COLORS[i], true);
         break;
     }
     if (kingSelected != 0 && kingSelected != KING_THRONE)
-        drawButton(window, kingAction(4), T("Remove: 0 DP"), focused(W_KING_REMOVE), true, "", 12);
+        drawButton(window, kingAction(4), F("Remove: +{0} DP", kingRoomUpgradeRefund(kingSelected)), focused(W_KING_REMOVE), true, "", 12);
+    if (kingSelected != 0) {
+        const auto& slot = king.slots[kingSelected];
+        const int cost = kingUpgradeCost(slot.level);
+        const auto effect = kingUpgradeEffect(slot.type, cost ? slot.level + 1 : slot.level);
+        const auto level = cost ? F("Level {0} to {1} · {2}", slot.level, slot.level + 1, effect)
+                                : F("Room level {0} · {1}", slot.level, effect);
+        drawTextFit(window, level, 400.f, 162.f, 13, 730.f, heading, true);
+        if (cost)
+            drawButton(window, kingAction(3), F("Upgrade: {0} DP", cost), focused(W_KING_UPGRADE), king.dp >= cost, "", 12);
+    }
     drawTextFit(window, T("Select a defender to move them here or to reserve. Moving is free."),
                 400.f, 215.f, 13, 740.f, copy, true);
     for (int i = 0; i < static_cast<int>(king.roster.size()); ++i) {
@@ -1333,8 +1553,8 @@ void Game::drawKing() {
         for (int i = 0; i < 5; ++i) {
             const auto type = KING_EDIT_TYPES[i];
             const int cost = type == king.slots[kingSelected].type ? 0 : kingRoomPrice(type);
-            drawButton(window, kingTypeCard(i), F("{0}: {1} DP", T(KING_ROOM_NAMES[static_cast<int>(type)]), cost),
-                       focused(W_KING_SET_ROOM + i), king.dp >= cost, "", 12);
+            drawButton(window, kingTypeCard(i), F("{0}: {1} DP", T(KING_ROOM_NAMES[static_cast<int>(type)]), type == king.slots[kingSelected].type ? cost : cost - kingRoomUpgradeRefund(kingSelected)),
+                       focused(W_KING_SET_ROOM + i), king.dp + kingRoomUpgradeRefund(kingSelected) >= cost, "", 12);
         }
     }
     if (king.slots[kingSelected].type == KingRoom::Trap && !king.slots[kingSelected].upgraded)
@@ -1351,13 +1571,14 @@ int Game::kingThreat() const {
 }
 
 int Game::kingParty() const {
+    if (kingFinalNext()) return 3;
     const int threat = kingThreat();
     const int size = threat >= 2 ? 3 : threat == 1 ? 2 : 1;
     return std::max(1, size - (king.festival ? 1 : 0));
 }
 
 int Game::kingLevelFor(int threat) const {
-    return std::clamp(1 + threat * 2 + std::max(0, king.wins - king.threatPenalty) / 4 + king.difficulty - 1, 1, 41);
+    return std::clamp(1 + threat + std::max(0, king.wins - king.threatPenalty) / 4 + king.difficulty - 1, 1, 41);
 }
 
 ClassType Game::kingClass(int serial, int invader) const {
@@ -1374,7 +1595,8 @@ int Game::kingPerkStrength(int path) const {
 }
 
 int Game::kingMaxHp() const {
-    return DEMON_KING_STATS.hp + (king.level() - 1) * 6 + (king.perks[0] == 1 ? 8 : 0);
+    const int raw = DEMON_KING_STATS.hp + (king.level() - 1) * 6 + (king.perks[0] == 1 ? 8 : 0);
+    return raw * (100 + 10 * (king.slots[KING_THRONE].level - 1)) / 100;
 }
 
 int Game::kingPendingPerk() const {
@@ -1408,9 +1630,10 @@ bool Game::kingWaiting() const {
 std::pair<Intent, int> Game::kingSpecial(int fi) const {
     const auto& e = foes()[fi];
     if (e.demonKing) {
+        if (!e.phase2 && e.hp * 2 <= e.maxHp) return {Intent::Fly, 0};
+        if (e.phase2) return {Intent::Drain, 1};
         if (king.perks[0] == 1) return {Intent::Fire, 0};
-        if (kingPerkStrength(0)) return {Intent::Heavy, 0};
-        return {Intent::Curse, 1};
+        return {Intent::Heavy, 0};
     }
     switch (baseEnemy(e.kind)) {
         case EnemyKind::Slime: return {Intent::Heal, 0};
@@ -1493,6 +1716,7 @@ bool Game::kingEditRoom(bool build) {
     KingCampaign before = king;
     king.built = candidate;
     if (king.closedRoom > 0 && !kingLayoutValid(candidate & ~(1u << king.closedRoom))) king.closedRoom = -1;
+    if (!build) king.dp += kingRoomUpgradeRefund(kingSelected);
     king.slots[kingSelected] = {};
     if (build) king.dp -= cost;
     else {
@@ -1531,6 +1755,10 @@ int Game::kingPickRoom(int current, unsigned visited, const KingMemory& heroMemo
 
 KingMemory Game::kingPreview(int index, int offset) const {
     const int serial = king.serial + offset;
+    if (offset == 1 && kingFinalNext()) {
+        const int cls = static_cast<int>(kingClass(serial, index));
+        return {0, cls, kingLevelFor(4) + (index == 2 ? 3 : 0), index == 2 ? KP_ZEALOT : KP_BRAVE, 0, 0, 0};
+    }
     if (!king.memory.empty() && serial % 2 == 0 && index == 0) {
         auto remembered = king.memory.front();
         remembered.level = std::min(80, remembered.level + 1 + (serial / 2) % 2);
@@ -1572,13 +1800,14 @@ void Game::kingFinishTrail(bool defeated) {
     const bool retreat = !defeated && current != KING_THRONE && king.hp * 4 < hero.maxHp &&
                          (retreatSeed ^ (retreatSeed >> 5)) % 100 < static_cast<unsigned>(chance);
     if (defeated || retreat) {
+        king.rulerStage = 0;
         trail.result = retreat ? 2 : 1;
         if (retreat) { ++king.fled; kingRemember(trail); }
         else {
             ++king.kills[current];
             kingDropLoot();
             if (king.treasureMap && king.invader == king.party - 1) king.bounty += 35;
-            if (king.previous >= 0 && king.slots[king.previous].type == KingRoom::Treasure) king.treasureBonus += 20;
+            if (king.previous >= 0 && king.slots[king.previous].type == KingRoom::Treasure) king.treasureBonus += 20 + 5 * (king.slots[king.previous].level - 1);
             const auto m = std::find_if(king.memory.begin(), king.memory.end(),
                 [&](const KingMemory& memory) { return memory.id == trail.hero.id; });
             if (m != king.memory.end()) { king.bounty += 35; king.memory.erase(m); }
@@ -1632,18 +1861,38 @@ void Game::drawKingGrid(bool travel) {
         const bool blocked = built && !(open & (1u << i));
         if (travel && (!built || blocked)) continue;
         const auto r = kingRoomCard(i);
+        if (built && !travel) {
+            for (int pip = 0; pip < king.slots[i].level; ++pip)
+                window.draw(circ(2.f, sf::Color(240, 199, 110), {r.left + 7.f + pip * 6.f, r.top + 6.f}));
+        }
+        if (i == KING_THRONE && !travel) {
+            drawText(window, T("Throne"), r.left + 88.f, r.top + 8.f, 12, text, true);
+            const char* label = king.kingHp > 0 ? "Demon Queen" : "Recovering";
+            drawTextFit(window, T(label), r.left + 89.f, r.top + 31.f, 12, 93.f, text, true);
+            if (king.kingHp > 0) {
+                RS ruler;
+                ruler.transform.translate(r.left + 24.f, r.top + 33.f).scale(.56f, .56f);
+                drawEnemySprite(window, ruler, EnemyKind::Queen, time);
+                const float width = 34.f * std::clamp(static_cast<float>(king.kingHp) / kingMaxHp(), 0.f, 1.f);
+                window.draw(rect({34.f, 3.f}, sf::Color(53, 33, 52), {r.left + 24.f, r.top + 54.f}));
+                window.draw(rect({width, 3.f}, sf::Color(230, 136, 134), {r.left + 7.f + width / 2.f, r.top + 54.f}));
+            }
+            continue;
+        }
         const char* type = built ? KING_ROOM_NAMES[static_cast<int>(king.slots[i].type)] : "Empty plot";
         drawTextFit(window, i == 0 ? T("Entrance") : F("Room {0}", i + 1), r.left + 70.f, r.top + 6.f, 11, 130.f, text, true);
         drawTextFit(window, T(type), r.left + 70.f, r.top + 23.f, 14, 130.f, text, true);
         if (blocked) drawTextFit(window, T("Blocked next invasion"), r.left + 70.f, r.top + 44.f, 10, 130.f, text, true);
         else if (built && !travel && kingRoomCapacity(i)) {
             std::string label = F("{0}/{1} defenders", kingRoomCount(i), kingRoomCapacity(i));
+            sf::Color familyColor = text;
             const auto bonuses = kingSynergies(i);
             for (int j = 0; j < 5; ++j) if (bonuses[j]) {
                 label = F("{0}: +{1}% {2}", T(KING_FAMILIES[j]), bonuses[j], T(KING_FAMILY_STATS[j]));
+                familyColor = KING_FAMILY_COLORS[j];
                 break;
             }
-            drawTextFit(window, label, r.left + 70.f, r.top + 44.f, 10, 130.f, text, true);
+            drawTextFit(window, label, r.left + 70.f, r.top + 44.f, 10, 130.f, familyColor, true);
         }
     }
 }
@@ -1688,14 +1937,18 @@ void Game::kingApplySynergy(Enemy& defender, KingFamily family, int percent) con
 }
 
 void Game::kingFillVault() {
-    while (!king.loot.empty() && king.vault.size() < KING_VAULT_LIMIT) {
-        king.vault.push_back(king.loot.front());
-        king.loot.erase(king.loot.begin());
-    }
+    const auto claim = [&](std::vector<Item>& waiting) {
+        const auto count = std::min(waiting.size(), KING_VAULT_LIMIT - king.vault.size());
+        const auto end = waiting.begin() + static_cast<std::ptrdiff_t>(count);
+        king.vault.insert(king.vault.end(), waiting.begin(), end);
+        waiting.erase(waiting.begin(), end);
+    };
+    claim(king.loot);
+    claim(king.recovered);
 }
 
 void Game::kingDropLoot() {
-    if (king.phase != KingPhase::Invasion || king.loot.size() >= KING_LOOT_LIMIT) return;
+    if (king.phase != KingPhase::Invasion || king.loot.size() >= KING_LOOT_LIMIT || kingItemCount(king) >= KING_STOCK_LIMIT) return;
     const unsigned seed = static_cast<unsigned>(king.seed) + 7411u * king.serial + 2731u * king.invader;
     std::mt19937 roll(seed);
     if (std::uniform_int_distribution<int>(0, 99)(roll) >= 38 + 10 * std::max(0, king.waveThreat)) return;
@@ -1726,6 +1979,7 @@ bool Game::kingGearChange(int itemIndex) {
         defender.gear = king.vault[itemIndex];
         king.vault.erase(king.vault.begin() + itemIndex);
     }
+    kingFillVault();
     const int newMax = kingDefenderMax(defender);
     if (defender.hp) defender.hp = std::clamp(defender.hp + newMax - oldMax, 1, newMax);
     return kingCommit(std::move(before));
@@ -1755,6 +2009,12 @@ bool Game::kingRemoveDefender() {
     if ((unit.gear.valid() && king.vault.size() >= KING_VAULT_LIMIT) ||
         !kingHasCombat(king, kingOpenRooms(), unit.id)) return false;
     KingCampaign before = king;
+    if (unit.kills > king.retiredBestKills) {
+        const auto base = KING_RECRUITS[unit.recruit].kind;
+        king.retiredBestId = unit.id;
+        king.retiredBestKills = unit.kills;
+        king.retiredBestKind = unit.evolved ? kingEvolution(base) : base;
+    }
     if (unit.gear.valid()) king.vault.push_back(unit.gear);
     king.roster.erase(king.roster.begin() + kingManagedUnit);
     if (!kingCommit(std::move(before))) return false;
@@ -1763,6 +2023,17 @@ bool Game::kingRemoveDefender() {
 }
 
 int Game::kingCaveRoom() const {
+    auto distance = kingDistances(king.built, KING_THRONE);
+    bool alternate = false;
+    for (int current = 0; current != KING_THRONE;) {
+        int next = -1;
+        for (int i = 0; i < KING_ROOMS; ++i)
+            if (kingAdjacent(current, i) && distance[i] >= 0 && distance[i] == distance[current] - 1) { next = i; break; }
+        if (next < 0) return -1;
+        if (next != KING_THRONE && kingDistances(king.built & ~(1u << next), 0)[KING_THRONE] >= 0) alternate = true;
+        current = next;
+    }
+    if (!alternate) return -1;
     const int start = 1 + static_cast<int>((static_cast<unsigned>(king.seed) + king.serial * 17u) % (KING_ROOMS - 1));
     for (int i = 0; i < KING_ROOMS - 1; ++i) {
         const int room = 1 + (start - 1 + i) % (KING_ROOMS - 1);
@@ -1790,11 +2061,30 @@ void Game::kingScheduleEvent() {
     if (king.lost && king.rule != KingRule::Persistent) return;
     std::mt19937 roll(static_cast<unsigned>(king.seed) ^ (39119u * king.serial));
     if (std::uniform_int_distribution<int>(0, 2)(roll) != 0) return;
-    king.pendingEvent = std::uniform_int_distribution<int>(0, static_cast<int>(KingEvent::Count) - 1)(roll);
-    if (king.pendingEvent == static_cast<int>(KingEvent::CaveIn) && kingCaveRoom() < 0)
-        king.pendingEvent = static_cast<int>(KingEvent::Spy);
-    if (king.pendingEvent == static_cast<int>(KingEvent::Ritual) && kingRitualTarget() < 0)
-        king.pendingEvent = static_cast<int>(KingEvent::Deserters);
+    std::array<int, static_cast<int>(KingEvent::Count)> eligible{};
+    int count = 0;
+    const int reserve = king.rule == KingRule::Persistent && king.lost ? 30 : 0;
+    bool treasure = false;
+    for (int i = 0; i < KING_ROOMS; ++i)
+        treasure = treasure || ((king.built & (1u << i)) && king.slots[i].type == KingRoom::Treasure);
+    for (int i = 0; i < static_cast<int>(KingEvent::Count); ++i) {
+        if (i == king.previousEvent) continue;
+        switch (static_cast<KingEvent>(i)) {
+            case KingEvent::Merchant:
+                if (king.vault.size() >= KING_VAULT_LIMIT || kingItemCount(king) >= KING_STOCK_LIMIT ||
+                    king.dp - reserve < KING_EVENTS[i].cost) continue;
+                break;
+            case KingEvent::Deserters: if (king.roster.size() >= KING_ROSTER_LIMIT) continue; break;
+            case KingEvent::CaveIn: if (kingCaveRoom() < 0) continue; break;
+            case KingEvent::Ritual: if (kingRitualTarget() < 0) continue; break;
+            case KingEvent::Festival: if (kingFinalNext()) continue; break;
+            case KingEvent::TreasureMap: if (!treasure || kingFinalNext()) continue; break;
+            default: break;
+        }
+        eligible[count++] = i;
+    }
+    if (count == 0) return;
+    king.pendingEvent = eligible[std::uniform_int_distribution<int>(0, count - 1)(roll)];
     if (king.pendingEvent == static_cast<int>(KingEvent::Merchant)) {
         const auto prior = rng;
         rng.seed(roll());
@@ -1813,7 +2103,7 @@ bool Game::kingEventAllowed(int choice) const {
     const int cost = KING_EVENTS[king.pendingEvent].cost;
     if (cost && king.dp - reserve < cost) return false;
     switch (event) {
-        case KingEvent::Merchant: return king.eventItem.valid() && king.vault.size() < KING_VAULT_LIMIT;
+        case KingEvent::Merchant: return king.eventItem.valid() && king.vault.size() < KING_VAULT_LIMIT && kingItemCount(king) < KING_STOCK_LIMIT;
         case KingEvent::Deserters: return king.roster.size() < KING_ROSTER_LIMIT;
         case KingEvent::Ritual: return kingRitualTarget() >= 0;
         default: return true;
@@ -1853,10 +2143,11 @@ bool Game::kingChooseEvent(int choice) {
     } else if (event == KingEvent::CaveIn) {
         king.closedRoom = kingCaveRoom();
     }
+    king.previousEvent = king.pendingEvent;
     king.pendingEvent = -1;
     king.eventItem = Item{};
     king.phase = KingPhase::Planning;
-    king.lost = false;
+    king.lost = king.showVictory = false;
     if (!kingCommit(std::move(before))) return false;
     state = event == KingEvent::Spy && choice == 0 ? State::KingScout : State::KingDungeon;
     focusId = -1;
@@ -1902,9 +2193,11 @@ void Game::drawKingInventory() {
         if (unit->gear.valid())
             drawButton(window, kingAction(2), T("Unequip"), focused(W_KING_UNEQUIP), king.vault.size() < KING_VAULT_LIMIT);
     } else if (selected) {
+        if (kingSellConfirm)
+            drawText(window, F("Sell for {0} DP?", KING_SALE_DP[selected->rarity]), 400.f, 397.f, 15, heading, true);
         if (kingDiscardConfirm)
             drawText(window, T("Discard the selected item permanently?"), 400.f, 397.f, 15, heading, true);
-        drawButton(window, kingAction(3), F("Sell: {0} DP", KING_SALE_DP[selected->rarity]), focused(W_KING_SELL_ITEM));
+        drawButton(window, kingAction(3), kingSellConfirm ? T("Confirm") : F("Sell: {0} DP", KING_SALE_DP[selected->rarity]), focused(W_KING_SELL_ITEM));
         drawButton(window, kingAction(4), T(kingDiscardConfirm ? "Confirm discard" : "Discard"),
                    focused(W_KING_DISCARD), true, "", 12);
     }
@@ -1956,4 +2249,72 @@ void Game::drawKingEvent() {
         drawButton(window, kingEventChoice(2), label, focused(W_KING_EVENT_CHOICE + 2), true, "", 14);
     }
     if (!available) drawText(window, T("This choice is unavailable."), 400.f, 421.f, 13, heading, true);
+}
+
+bool Game::kingFinalNext() const { return !king.completed && king.serial >= KING_GOAL - 1; }
+
+void Game::skipKing(bool whole) {
+    const int invader = king.invader, room = king.room, stage = king.rulerStage;
+    kingStepDebt = 0.f;
+    // The controller and AI use these same fixed ticks at normal speed.
+    // Stop at the next required input instead of issuing a command for the player.
+    for (int ticks = 0; ticks < 300000 && king.phase == KingPhase::Invasion; ++ticks) {
+        if (king.command && kingWaiting()) break;
+        if (!whole && !king.command && (king.invader != invader || king.room != room || king.rulerStage != stage)) break;
+        if (state != State::Battle && state != State::KingTravel) break;
+        tickKing();
+    }
+}
+
+int kingUpgradeCost(int level) { return level == 1 ? 35 : level == 2 ? 70 : 0; }
+int Game::kingRoomUpgradeRefund(int room) const {
+    const int level = king.slots[room].level;
+    return level <= 1 ? 0 : (kingUpgradeCost(1) + (level == 3 ? kingUpgradeCost(2) : 0)) / 2;
+}
+
+bool Game::kingUpgradeRoom() {
+    const int room = kingSelected;
+    if (king.phase != KingPhase::Planning || room <= 0 || room >= KING_ROOMS || !(king.built & (1u << room))) return false;
+    const int cost = kingUpgradeCost(king.slots[room].level);
+    if (!cost || king.dp < cost) return false;
+    KingCampaign before = king;
+    const int oldMax = kingMaxHp();
+    king.dp -= cost;
+    ++king.slots[room].level;
+    if (room == KING_THRONE && king.kingHp > 0) king.kingHp += kingMaxHp() - oldMax;
+    return kingCommit(std::move(before));
+}
+
+void Game::kingSettleDefeatGear() {
+    if (king.rule == KingRule::Persistent) return;
+    if (king.rule == KingRule::Roguelite) {
+        for (const auto& item : king.loot) king.recovered.push_back(item);
+        for (const auto& unit : king.roster) if (unit.gear.valid()) king.recovered.push_back(unit.gear);
+    } else {
+        king.vault.clear();
+        king.recovered.clear();
+    }
+    king.loot.clear();
+    for (auto& unit : king.roster) {
+        unit.gear = Item{};
+        unit.hp = std::min(kingDefenderMax(unit), unit.hp);
+    }
+    kingFillVault();
+}
+
+const sf::Color KING_FAMILY_COLORS[] = {
+    {139, 221, 145}, {175, 164, 248}, {247, 181, 111}, {121, 211, 229}, {243, 135, 153},
+};
+
+std::string kingUpgradeEffect(KingRoom type, int level) {
+    const int rank = level - 1;
+    switch (type) {
+        case KingRoom::Combat: return F("Defenders: +{0}% HP", 5 * rank);
+        case KingRoom::Trap: return F("Trap damage: +{0}%", 25 * rank);
+        case KingRoom::Regeneration: return F("Next room: heal {0}% HP", 10 * rank);
+        case KingRoom::Throne: return F("Queen: +{0}% HP", 10 * rank);
+        case KingRoom::Curse: return F("Next battle: curse lingers {0} extra turns", rank);
+        case KingRoom::Treasure: return F("Treasure room reward: +{0}% DP", 25 * rank);
+    }
+    return {};
 }

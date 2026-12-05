@@ -18,6 +18,8 @@ constexpr const char* KING_ROOM_NAMES[] = {"Combat", "Trap", "Regeneration", "Th
 enum class KingFamily { Beast, Undead, Brute, Arcane, Fiend };
 constexpr const char* KING_FAMILIES[] = {"Beasts", "Undead", "Brutes", "Arcane", "Fiends"};
 constexpr const char* KING_FAMILY_STATS[] = {"Evasion", "HP", "Defense", "Magic damage", "Attack"};
+constexpr int KING_STOCK_LIMIT = 64, KING_GOAL = 30, KING_TURN_LIMIT = 100;
+constexpr float KING_STEP = 1.f / 60.f;
 constexpr int KING_VAULT_LIMIT = 12, KING_LOOT_LIMIT = 3, KING_HISTORY_PAGE = 5;
 constexpr int KING_SALE_DP[] = {5, 15, 40, 100};
 enum class KingEvent { Merchant, Deserters, Plague, Festival, Spy, CaveIn, Ritual, TreasureMap, Count };
@@ -40,7 +42,7 @@ constexpr KingRecruit KING_RECRUITS[] = {
     {EnemyKind::Demon, 350, KingFamily::Fiend}, {EnemyKind::Dragon, 750, KingFamily::Fiend},
 };
 const EnemyStats DEMON_KING_STATS = {
-    "Demon King", 145, 23, 5, 6, 0, 0, 0, true, true, false,
+    "Demon Queen", 145, 23, 5, 6, 0, 0, 0, true, true, false,
     "Dark Hellfire, Curse, Soul Drain", {132, 195, 255}, bit(E_HOLY), bit(E_DARK), 0
 };
 inline EnemyKind kingEvolution(EnemyKind kind) {
@@ -60,11 +62,13 @@ struct KingDefender {
     int xp = 0;
     bool evolved = false;
     Item gear;
+    int kills = 0;
     int level() const { return 1 + std::min(4, xp / 12); }
 };
 struct KingSlot {
     KingRoom type = KingRoom::Combat;
     bool upgraded = false;
+    int level = 1;
 };
 struct KingInvader {
     int hp = -1, mp = 0, poison = 0, poisonDmg = 0, burn = 0, burnDmg = 0, weak = 0, sunder = 0;
@@ -119,6 +123,13 @@ struct KingCampaign {
     int seed = 0, pendingEvent = -1, closedRoom = -1, scoutUntil = 0, lootTaken = 0;
     bool plague = false, festival = false, treasureMap = false;
     Item eventItem;
+    int speed = 1, previousEvent = -1, rulerStage = 0, curseExtra = 0;
+    int totalKilled = 0, totalFled = 0, totalItems = 0, totalDP = 0;
+    std::array<int, KING_ROOMS> roomDamage{};
+    int retiredBestId = 0, retiredBestKills = 0;
+    EnemyKind retiredBestKind = EnemyKind::Slime;
+    bool finalAssault = false, completed = false, showVictory = false;
+    std::vector<Item> recovered;
     KingCampaign() { slots[KING_THRONE].type = KingRoom::Throne; }
 };
 constexpr AchDef KING_MEDALS[] = {
@@ -130,6 +141,7 @@ constexpr AchDef KING_MEDALS[] = {
     {"Dungeon Builder", "Build a branching room"},
     {"Bounty Hunter", "Defeat a returning invader"},
     {"Still Standing", "Survive defeat in Persistent mode"},
+    {"Crown Defender", "Win the Final Assault"},
 };
 enum KingWidget {
     W_KING_ROOM = 2200, W_KING_UNIT = 2010, W_KING_RECRUIT_ITEM = 2030,
@@ -141,7 +153,7 @@ enum KingWidget {
     W_KING_PERK = 2100, W_KING_RULE = 2110, W_KING_CONFIRM = 2113, W_KING_CANCEL, W_KING_DIFFICULTY = 2140, W_KING_MEDALS = 2150, W_KING_EXIT, W_KING_BUILD, W_KING_REMOVE, W_KING_ROOM_EDIT, W_KING_HISTORY, W_KING_HISTORY_PREV, W_KING_HISTORY_NEXT, W_KING_OPTIONS,
     W_KING_VAULT = 2170, W_KING_GEAR, W_KING_UNEQUIP, W_KING_SELL_ITEM, W_KING_DISCARD,
     W_KING_REMOVE_UNIT, W_KING_LOOT, W_KING_SCOUT,
-    W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260
+    W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260, W_KING_SKIP = 2270, W_KING_UPGRADE, W_KING_HELP
 };
 
 static_assert(W_KING_RULE + 3 <= W_KING_CONFIRM && W_KING_SET_ROOM + 5 <= W_KING_CONTROL);

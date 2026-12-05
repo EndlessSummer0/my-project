@@ -179,7 +179,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -603,7 +603,7 @@ struct Game {
     void kingRemember(KingTrail& trail);
     void kingFinishTrail(bool defeated);
     KingCampaign king;
-    bool kingActive = false, kingFast = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
+    bool kingActive = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
     float kingTravel = 0.f;
     int kingSelected = 0, kingPreviousDifficulty = 1, kingSelectedRecruit = -1;
     void setupInvader();
@@ -625,6 +625,16 @@ struct Game {
     void finishKingBattle();
     void finishInvasion(bool won);
     void updateKing(float dt);
+    void tickKing();
+    void skipKing(bool whole);
+    void advanceKingRuler();
+    bool kingFinalNext() const;
+    bool kingUpgradeRoom();
+    int kingRoomUpgradeRefund(int room) const;
+    void kingSettleDefeatGear();
+    bool kingSellConfirm = false;
+    float kingStepDebt = 0.f;
+    std::mt19937 kingRng{1u};
     int kingDefenderMax(const KingDefender& unit) const;
     int kingReward() const;
     bool kingWaiting() const;
@@ -709,7 +719,7 @@ struct Game {
 
     // ----- main loop -----
     void update(float dt);
-    void updateEffects(float dt);
+    void updateEffects(float dt, bool animateAmbient = true);
     void updateAmbient(float dt);
     enum class Pacing { Probe, VSync, Limited };
     Pacing pacing = Pacing::Probe;

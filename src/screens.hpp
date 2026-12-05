@@ -1296,7 +1296,7 @@ void Game::drawBattleStage() {
         } else {
             drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
                             lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f,
-                            e.demonKing ? sf::Color(110, 195, 255) : sf::Color::White);
+                            sf::Color::White);
         }
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
@@ -1702,7 +1702,7 @@ void Game::drawMenu() {
         drawTitle(T("Demon King"), 84.f, 41, sf::Color(190, 164, 245));
         RS regent;
         regent.transform.translate(400.f, 236.f).scale(2.f, 2.f);
-        drawEnemySprite(window, regent, EnemyKind::Queen, time, false, 0.f, 0.f, sf::Color(110, 195, 255));
+        drawEnemySprite(window, regent, EnemyKind::Queen, time);
         drawText(window, F("Best defense streak: {0}", profile.demonKingBest), 400.f, 270.f, 15, sf::Color::White, true);
         drawButton(window, MENU_SEL[1], T("Main Menu"), focused(W_HOME_BACK));
         const char* buttons[] = {"Open campaign", "Options", "Achievements", "Exit"};
