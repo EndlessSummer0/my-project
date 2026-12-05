@@ -1009,7 +1009,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
 int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
     const bool belowHalf = 2LL * e.hp < e.maxHp;
     const double surge = belowHalf && e.kind == EnemyKind::OgreChief ? 1.30 : belowHalf && e.lastStand ? 1.35 : 1.0;
-    const double a = static_cast<double>(e.atk + (kingActive && e.demonKing && magic ? kingPerkStrength(1) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
+    const double a = static_cast<double>(e.atk + (kingActive && magic ? e.kingMagic + (e.demonKing ? kingPerkStrength(1) : 0) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
     const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
