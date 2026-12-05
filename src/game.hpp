@@ -56,6 +56,7 @@ struct Enemy {
     EnemyKind kind{};
     int elite = ELITE_NONE;
     int hp = 1, maxHp = 1, atk = 0, def = 0, mr = 0, dodgeBonus = 0;
+    int kingMagic = 0;
     bool alive = true;
     int turn = 0;
     int cd[3] = {0, 0, 0};                   // ability cooldowns
@@ -178,7 +179,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -581,7 +582,24 @@ struct Game {
     int kingHistoryPage = 0;
     bool kingEditRoom(bool build);
     int kingPickRoom(int current, unsigned visited, const KingMemory& invader) const;
-    KingMemory kingPreview(int index) const;
+    KingMemory kingPreview(int index, int offset = 1) const;
+    int kingVaultIndex = -1;
+    bool kingLootReview = false, kingConfirmRemove = false, kingDiscardConfirm = false;
+    void kingDropLoot();
+    bool kingGearChange(int itemIndex);
+    bool kingDisposeItem(int itemIndex, bool sell);
+    bool kingRemoveDefender();
+    void kingFillVault();
+    void kingScheduleEvent();
+    bool kingEventAllowed(int choice) const;
+    bool kingChooseEvent(int choice);
+    int kingCaveRoom() const;
+    int kingRitualTarget() const;
+    unsigned kingOpenRooms() const;
+    std::array<int, 5> kingSynergies(int room) const;
+    void kingApplySynergy(Enemy& defender, KingFamily family, int percent) const;
+    void drawKingInventory();
+    void drawKingEvent();
     void kingRemember(KingTrail& trail);
     void kingFinishTrail(bool defeated);
     KingCampaign king;

@@ -1170,6 +1170,7 @@ void checkDemonKing(Game& game) {
         assert(game.loadKing() && game.king.lost && game.king.rule == rule);
         if (rule == KingRule::Persistent) {
             assert(game.king.dp >= 30 && game.kingThreat() == 2);
+            game.king.pendingEvent = -1;
             game.kingActivate(W_KING_NEXT);
             assert(game.king.phase == KingPhase::Planning && !game.king.lost);
         } else {
@@ -1217,7 +1218,7 @@ void checkDemonKing(Game& game) {
 
     game.newKing();
     auto oldCampaign = readKeyValues(KING_FILE);
-    for (const char* key : {"grid", "route", "history", "memories", "trails", "kingDifficulty"}) oldCampaign.erase(key);
+    for (const char* key : {"grid", "route", "history", "memories", "trails", "kingDifficulty", "kingVault", "kingLoot", "kingGear", "kingEvents", "kingEventItem", "kingEntered", "kingLootTaken"}) oldCampaign.erase(key);
     auto writeLegacy = [&] {
         std::ostringstream legacy;
         for (const auto& [key, value] : oldCampaign) legacy << key << ' ' << value << '\n';
@@ -1293,6 +1294,7 @@ void checkKingGrid(Game& game) {
     while (((199u * game.king.serial + 59u) ^ ((199u * game.king.serial + 59u) >> 5)) % 100 >= 75) ++game.king.serial;
     game.kingFinishTrail(false);
     assert(game.king.fled == 1 && game.king.memory.size() == 1 && game.king.trails[0].result == 2);
+    assert(game.king.lootTaken == 0 && game.king.loot.empty());
     assert(game.kingReward() < game.king.earned + 20);
     const int memoryId = game.king.memory.front().id;
     game.king.serial |= 1;
@@ -1338,6 +1340,124 @@ void checkRenderResourceLifetime(Game& game) {
     assert(g_art.heroPic(ClassType::Swordsman, HF_ATTACK));
 }
 
+void checkKingTreasures(Game& game) {
+    game.kingNewRule = KingRule::Roguelike;
+    game.kingNewDifficulty = 1;
+    game.newKing();
+    game.king.dp = 2000;
+    assert(game.kingRecruit(0));
+    Item gear = genItem(SLOT_RING, R_EPIC, 5, ClassType::Swordsman);
+    gear.stat[ST_HP] = 16;
+    gear.stat[ST_ATK] = 8;
+    game.king.vault.assign(KING_VAULT_LIMIT, gear);
+    game.hero = Hero{};
+    game.hero.equip[SLOT_RING] = gear;
+    game.king.phase = KingPhase::Invasion;
+    game.king.waveThreat = 4;
+    game.king.seed = 33;
+    for (int i = 1; i <= 100 && game.king.loot.empty(); ++i) {
+        game.king.serial = i;
+        game.kingDropLoot();
+    }
+    assert(game.king.vault.size() == KING_VAULT_LIMIT && game.king.loot.size() == 1);
+    assert(game.saveKing() && game.loadKing() && game.king.loot.size() == 1);
+    assert(!game.kingDisposeItem(0, true));
+    game.king.phase = KingPhase::Results;
+    const int before = game.king.dp;
+    assert(game.kingDisposeItem(0, true));
+    assert(game.king.vault.size() == KING_VAULT_LIMIT && game.king.loot.empty());
+    assert(game.loadKing() && game.king.dp == before + 40);
+    assert(!game.kingDisposeItem(KING_VAULT_LIMIT, true) && game.king.dp == before + 40);
+    game.king.phase = KingPhase::Planning;
+    game.kingManagedUnit = 0;
+    const int hp = game.kingDefenderMax(game.king.roster[0]);
+    assert(game.kingGearChange(0) && game.kingDefenderMax(game.king.roster[0]) == hp + 4);
+    assert(game.king.vault.size() == KING_VAULT_LIMIT - 1);
+    game.king.roster[0].xp = 48;
+    assert(game.kingEvolve(0) && game.loadKing() && game.king.roster[0].gear.stat[ST_HP] == 16);
+    assert(game.kingGearChange(-1) && game.king.vault.size() == KING_VAULT_LIMIT && !game.king.roster[0].gear.valid());
+    assert(game.kingGearChange(0) && game.kingRemoveDefender() && game.king.vault.size() == KING_VAULT_LIMIT);
+
+    for (const int pair : {0, 1, 2, 6, 8}) {
+        game.newKing();
+        game.king.dp = 2000;
+        assert(game.kingRecruit(pair) && game.kingRecruit(pair));
+        const auto family = KING_RECRUITS[pair].family;
+        assert(game.kingSynergies(0)[static_cast<int>(family)] == 10);
+        assert(game.kingSynergies(1)[static_cast<int>(family)] == 0);
+        Enemy enemy;
+        enemy.maxHp = 100; enemy.def = 20; enemy.atk = 20;
+        game.kingApplySynergy(enemy, family, 10);
+        switch (family) {
+            case KingFamily::Beast: assert(enemy.dodgeBonus == 10); break;
+            case KingFamily::Undead: assert(enemy.maxHp == 110); break;
+            case KingFamily::Brute: assert(enemy.def == 22); break;
+            case KingFamily::Arcane: assert(enemy.kingMagic == 2); break;
+            case KingFamily::Fiend: assert(enemy.atk == 22); break;
+        }
+        assert(game.kingRecruit(pair));
+        assert(game.kingSynergies(0)[static_cast<int>(family)] == 15);
+        game.king.roster.front().recovery = 1;
+        assert(game.kingSynergies(0)[static_cast<int>(family)] == 10);
+    }
+
+    for (int event = 0; event < static_cast<int>(KingEvent::Count); ++event) {
+        for (int choice = 0; choice < 3; ++choice) {
+            game.newKing();
+            game.king.rule = KingRule::Persistent;
+            game.king.dp = 1000;
+            assert(game.kingRecruit(0));
+            game.kingSelected = 6;
+            assert(game.kingEditRoom(true));
+            game.king.serial = 5;
+            game.king.phase = KingPhase::Results;
+            game.king.pendingEvent = event;
+            game.king.eventItem = gear;
+            if (!game.kingEventAllowed(choice)) continue;
+            assert(game.saveKing() && game.loadKing() && game.king.pendingEvent == event);
+            const int available = game.king.dp;
+            assert(game.kingChooseEvent(choice));
+            assert(!game.kingChooseEvent(choice) && game.loadKing() && game.king.pendingEvent < 0);
+            if (choice == 0) assert(game.king.dp == available - KING_EVENTS[event].cost);
+            if (choice == 2) assert(game.king.dp == available + (event == static_cast<int>(KingEvent::Spy) ? 18 : 12));
+            switch (static_cast<KingEvent>(event)) {
+                case KingEvent::Merchant: assert(game.king.vault.size() == (choice == 0 ? 1u : 0u)); break;
+                case KingEvent::Deserters: assert(game.king.roster.size() == (choice == 0 ? 2u : 1u)); break;
+                case KingEvent::Plague: assert(game.king.plague == (choice == 1)); break;
+                case KingEvent::Festival: assert(game.king.festival == (choice == 0)); break;
+                case KingEvent::Spy: assert(game.king.scoutUntil == (choice == 0 ? 8 : 0)); break;
+                case KingEvent::CaveIn: assert(game.king.closedRoom == (choice == 1 ? 6 : -1)); break;
+                case KingEvent::Ritual: assert(game.king.xp == (choice == 0 ? 20 : 0)); break;
+                case KingEvent::TreasureMap: assert(game.king.treasureMap == (choice == 0)); break;
+                case KingEvent::Count: break;
+            }
+            assert(kingLayoutValid(game.kingOpenRooms()) && kingHasCombat(game.king, game.kingOpenRooms()));
+        }
+    }
+    game.king.rule = KingRule::Persistent;
+    game.king.phase = KingPhase::Results;
+    game.king.lost = true;
+    game.king.dp = 30;
+    game.king.eventItem = gear;
+    game.king.pendingEvent = static_cast<int>(KingEvent::Merchant);
+    assert(!game.kingEventAllowed(0) && game.kingChooseEvent(1) && game.king.dp == 30);
+    game.king.seed = 235;
+    game.king.serial = 7;
+    game.kingScheduleEvent();
+    const int scheduled = game.king.pendingEvent;
+    game.kingScheduleEvent();
+    assert(game.king.pendingEvent == scheduled);
+    game.king.history.assign(20, KingHistory{});
+    game.kingHistoryPage = 0;
+    game.state = State::KingHistory;
+    for (int i = 0; i < 7; ++i) game.kingActivate(W_KING_HISTORY_NEXT);
+    assert(game.kingHistoryPage == 3);
+    game.kingActivate(W_KING_HISTORY_PREV);
+    assert(game.kingHistoryPage == 2);
+    game.kingActive = false;
+    assert(game.loadRun());
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -1369,6 +1489,7 @@ int main() {
     checkDailyChallenge(game);
     checkDemonKing(game);
     checkKingGrid(game);
+    checkKingTreasures(game);
     checkRenderResourceLifetime(game);
     checkAreaUpdate(game);
 

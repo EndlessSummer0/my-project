@@ -1750,7 +1750,11 @@ void Game::drawMenu() {
     for (int i = 0; i < 3; ++i)
         drawButton(window, heroModeButton(i), T(MODE_NAMES[i]), focused(W_HERO_STORY + i) || mode == i);
     drawButton(window, {492.f, 317.f, 144.f, 34.f}, diffLabel(difficulty, curse), focused(W_DIFF), !daily(), "", 12);
-    drawButton(window, {642.f, 317.f, 145.f, 34.f}, T(RELICS[relic].name), focused(W_RELIC), !daily(), "", 12);
+    drawButton(window, {642.f, 317.f, 145.f, 34.f}, "", focused(W_RELIC), !daily());
+    const int shownRelic = daily() ? 0 : relic;
+    if (const auto* icon = g_art.iconPic(relicIcon(shownRelic))) drawIcon(window, *icon, {657.f, 334.f}, 20.f);
+    drawTextFit(window, T(RELICS[shownRelic].name), 672.f, 326.f, 12, 109.f,
+                daily() ? sf::Color(140, 130, 129) : sf::Color(241, 222, 186));
     const bool save = hasSave();
     const char* labels[] = {"Continue", "Achievements", "Options", "Records", "Main Menu", "Exit"};
     const int ids[] = {W_CONTINUE, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
