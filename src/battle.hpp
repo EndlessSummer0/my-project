@@ -153,9 +153,7 @@ void Game::startBattle(int mobIdx) {
     shownHeroHp = ghostHeroHp = static_cast<float>(hero.hp);
     audio.playTrack(boss ? Track::Boss : Track::Battle);
     const Enemy& lead = foes()[targetIdx];
-    if (lead.demonKing) {
-        addLog(T("The Demon King rises."));
-    } else if (lead.kind == EnemyKind::Queen) {
+    if (lead.kind == EnemyKind::Queen) {
         addLog(T("The Demon Queen rises from her throne!"));
         audio.play(Sfx::Roar);
         addShake(10.f);

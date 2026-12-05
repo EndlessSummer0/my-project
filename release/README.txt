@@ -47,6 +47,9 @@ Demon King
   Store up to 12 captured items in the Vault. Equip one item per defender through Gear.
   Match defender families for room bonuses. Some invasions end with an event choice.
   Heroes and Demon King have separate achievement tabs.
+  The Demon Queen guards the Throne after its defenders.
+  Upgrade rooms up to level 3 and face the Final Assault on invasion 30.
+  Choose 1x, 2x, or 4x speed. Skip stops for any required Command input.
   Command pauses for each defender's move. Toggle Watch for AI control.
   Defenders gain levels and can evolve. The King unlocks perk choices.
   This mode has a separate campaign save (demonking.txt).
