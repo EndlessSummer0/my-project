@@ -173,7 +173,7 @@ void Game::loadProfile() {
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
     if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
-    profile.kingMedals = static_cast<unsigned>(getInt(kv, "kingMedals", 0)) & 255u;
+    profile.kingMedals = static_cast<unsigned>(getInt(kv, "kingMedals", 0)) & ((1u << std::size(KING_MEDALS)) - 1);
     profile.demonKingBest = std::max(0, getInt(kv, "demonKingBest", 0));
     profile.scores.clear();
     const std::vector<int> v = getInts(kv, "scores");

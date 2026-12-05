@@ -956,7 +956,11 @@ void Game::rebuildLightMap(bool battle) {
         addLight(lightTex, l.pos, l.radius * f, l.col);
     }
     if (battle) {
-        addLight(lightTex, heroStagePos(), 210.f, sf::Color(200, 190, 170));
+        if (kingInParty() && partyScene) {
+            for (int i = 0; i < king.party; ++i)
+                if (!king.trails[i].result)
+                    addLight(lightTex, i == partyActor ? heroStagePos() : partyPosition(i), 135.f, sf::Color(165, 155, 145));
+        } else addLight(lightTex, heroStagePos(), 210.f, sf::Color(200, 190, 170));
         for (int i = 0; i < foeCount(); ++i)
             if (foes()[i].death < 1.f) addLight(lightTex, foePos(i), foeCount() > 1 ? 160.f : 230.f, sf::Color(200, 180, 170));
         for (const Projectile& p : projectiles) {
@@ -1227,6 +1231,8 @@ void Game::drawBattleStage() {
 
     // hero
     {
+        if (kingInParty() && partyScene) drawPartyFighters();
+        else {
         const sf::Vector2f hp = heroStagePos();
         g_flash = heroFlash > 0.f ? heroFlash * 4.f : 0.f;
         g_alpha = result == BattleResult::Lost && endTimer > 0.f ? clamp01(endTimer / 1.4f) : 1.f;
@@ -1248,11 +1254,18 @@ void Game::drawBattleStage() {
         g_alpha = 1.f;
     }
 
+    }
+
     // foes, back ones first
-    std::vector<int> order;
-    for (int i = 0; i < foeCount(); ++i) order.push_back(i);
-    std::sort(order.begin(), order.end(), [&](int a, int b) { return foeBase(a).y < foeBase(b).y; });
-    for (int i : order) {
+    std::array<int, 3> partyDrawOrder{{0, 1, 2}};
+    std::vector<int> adventureDrawOrder;
+    if (!kingInParty())
+        for (int i = 0; i < foeCount(); ++i) adventureDrawOrder.push_back(i);
+    int* order = kingInParty() ? partyDrawOrder.data() : adventureDrawOrder.data();
+    if (foeCount() > 1)
+        std::sort(order, order + foeCount(), [&](int a, int b) { return foeBase(a).y < foeBase(b).y; });
+    for (int slot = 0; slot < foeCount(); ++slot) {
+        const int i = order[slot];
         const Enemy& e = foes()[i];
         if (e.death >= 1.f) continue;
         const sf::Vector2f ep = foePos(i);
@@ -1296,7 +1309,7 @@ void Game::drawBattleStage() {
         } else {
             drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
                             lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f,
-                            e.demonKing ? sf::Color(110, 195, 255) : sf::Color::White);
+                            sf::Color::White);
         }
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
@@ -1345,7 +1358,11 @@ void Game::drawBattleStage() {
                     drawText(window, it, b.x, y + 7.f, 12, ic, true);
                 }
             }
-            if (i == targetIdx && result == BattleResult::None && foeCount() > 1) {
+            if (kingInParty()) {
+                const char number[] = {static_cast<char>('1' + i), '\0'};
+                window.draw(circ(7.f, sf::Color(138, 56, 55), {b.x, b.y - 24.f * s - 8.f}));
+                drawText(window, number, b.x, b.y - 24.f * s - 15.f, 10, sf::Color::White, true);
+            } else if (i == targetIdx && result == BattleResult::None && foeCount() > 1) {
                 const float bob = std::sin(time * 6.f) * 3.f;
                 const float ty = b.y - 24.f * s - 14.f + bob;
                 window.draw(poly({{b.x - 8.f, ty}, {b.x + 8.f, ty}, {b.x, ty + 10.f}}, sf::Color(255, 220, 90), sf::Color(90, 60, 10), 1.5f));
@@ -1360,6 +1377,7 @@ void Game::drawBattleStage() {
     if (battleIntro <= 0.f) {
         fixTarget();
         drawFoePlate(foes()[std::clamp(targetIdx, 0, foeCount() - 1)]);
+        if (kingInParty()) return;
         std::string banner;
         sf::Color bc(255, 230, 160);
         if (result == BattleResult::Won)       { banner = T("VICTORY"); bc = sf::Color(255, 215, 80); }
@@ -1433,7 +1451,7 @@ void Game::drawFoePlate(const Enemy& e) {
                     danger ? lerpColor(ic, sf::Color(255, 230, 140), p) : ic);
     }
     // a warning for any heavy attack coming from any foe
-    if (result == BattleResult::None)
+    if (!kingInParty() && result == BattleResult::None)
         for (int i = 0; i < foeCount(); ++i) {
             const Enemy& f = foes()[i];
             if (f.alive && f.intent == Intent::Heavy && !f.stunned && !f.frozen) {
@@ -1702,7 +1720,7 @@ void Game::drawMenu() {
         drawTitle(T("Demon King"), 84.f, 41, sf::Color(190, 164, 245));
         RS regent;
         regent.transform.translate(400.f, 236.f).scale(2.f, 2.f);
-        drawEnemySprite(window, regent, EnemyKind::Queen, time, false, 0.f, 0.f, sf::Color(110, 195, 255));
+        drawEnemySprite(window, regent, EnemyKind::Queen, time);
         drawText(window, F("Best defense streak: {0}", profile.demonKingBest), 400.f, 270.f, 15, sf::Color::White, true);
         drawButton(window, MENU_SEL[1], T("Main Menu"), focused(W_HOME_BACK));
         const char* buttons[] = {"Open campaign", "Options", "Achievements", "Exit"};
@@ -1750,7 +1768,11 @@ void Game::drawMenu() {
     for (int i = 0; i < 3; ++i)
         drawButton(window, heroModeButton(i), T(MODE_NAMES[i]), focused(W_HERO_STORY + i) || mode == i);
     drawButton(window, {492.f, 317.f, 144.f, 34.f}, diffLabel(difficulty, curse), focused(W_DIFF), !daily(), "", 12);
-    drawButton(window, {642.f, 317.f, 145.f, 34.f}, T(RELICS[relic].name), focused(W_RELIC), !daily(), "", 12);
+    drawButton(window, {642.f, 317.f, 145.f, 34.f}, "", focused(W_RELIC), !daily());
+    const int shownRelic = daily() ? 0 : relic;
+    if (const auto* icon = g_art.iconPic(relicIcon(shownRelic))) drawIcon(window, *icon, {657.f, 334.f}, 20.f);
+    drawTextFit(window, T(RELICS[shownRelic].name), 672.f, 326.f, 12, 109.f,
+                daily() ? sf::Color(140, 130, 129) : sf::Color(241, 222, 186));
     const bool save = hasSave();
     const char* labels[] = {"Continue", "Achievements", "Options", "Records", "Main Menu", "Exit"};
     const int ids[] = {W_CONTINUE, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};

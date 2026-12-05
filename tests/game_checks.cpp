@@ -1114,7 +1114,7 @@ void checkDemonKing(Game& game) {
         game.newKing();
         game.king.wins = wins;
         game.king.command = false;
-        game.kingFast = true;
+        game.king.speed = 4;
         game.startInvasion();
         const int expected = wins == 0 ? 1 : wins == 2 ? 2 : 3;
         assert(game.king.party == expected && game.king.phase == KingPhase::Invasion);
@@ -1170,6 +1170,7 @@ void checkDemonKing(Game& game) {
         assert(game.loadKing() && game.king.lost && game.king.rule == rule);
         if (rule == KingRule::Persistent) {
             assert(game.king.dp >= 30 && game.kingThreat() == 2);
+            game.king.pendingEvent = -1;
             game.kingActivate(W_KING_NEXT);
             assert(game.king.phase == KingPhase::Planning && !game.king.lost);
         } else {
@@ -1217,12 +1218,18 @@ void checkDemonKing(Game& game) {
 
     game.newKing();
     auto oldCampaign = readKeyValues(KING_FILE);
-    for (const char* key : {"grid", "route", "history", "memories", "trails", "kingDifficulty"}) oldCampaign.erase(key);
+    for (const char* key : {"kingFinal", "kingLevels", "kingRoomDamage", "kingDefenderKills", "kingRetiredBest", "kingRecovered"}) oldCampaign.erase(key);
     auto writeLegacy = [&] {
         std::ostringstream legacy;
         for (const auto& [key, value] : oldCampaign) legacy << key << ' ' << value << '\n';
         return writeFile(KING_FILE, legacy.str());
     };
+    assert(writeLegacy() && game.loadKing());
+    assert(game.king.speed == 1 && game.king.slots[KING_THRONE].level == 1);
+    for (const char* key : {"kingVault", "kingLoot", "kingGear", "kingEvents", "kingEventItem", "kingEntered", "kingLootTaken"})
+        oldCampaign.erase(key);
+    assert(writeLegacy() && game.loadKing() && game.king.vault.empty());
+    for (const char* key : {"grid", "route", "history", "memories", "trails", "kingDifficulty"}) oldCampaign.erase(key);
     assert(writeLegacy() && game.loadKing() && game.king.built == 31 && game.king.history.empty());
     oldCampaign.erase("progress");
     oldCampaign.erase("defenderProgress");
@@ -1293,6 +1300,7 @@ void checkKingGrid(Game& game) {
     while (((199u * game.king.serial + 59u) ^ ((199u * game.king.serial + 59u) >> 5)) % 100 >= 75) ++game.king.serial;
     game.kingFinishTrail(false);
     assert(game.king.fled == 1 && game.king.memory.size() == 1 && game.king.trails[0].result == 2);
+    assert(game.king.lootTaken == 0 && game.king.loot.empty());
     assert(game.kingReward() < game.king.earned + 20);
     const int memoryId = game.king.memory.front().id;
     game.king.serial |= 1;
@@ -1338,6 +1346,491 @@ void checkRenderResourceLifetime(Game& game) {
     assert(g_art.heroPic(ClassType::Swordsman, HF_ATTACK));
 }
 
+void checkKingTreasures(Game& game) {
+    game.kingNewRule = KingRule::Roguelike;
+    game.kingNewDifficulty = 1;
+    game.newKing();
+    game.king.dp = 2000;
+    assert(game.kingRecruit(0));
+    Item gear = genItem(SLOT_RING, R_EPIC, 5, ClassType::Swordsman);
+    gear.stat[ST_HP] = 16;
+    gear.stat[ST_ATK] = 8;
+    game.king.vault.assign(KING_VAULT_LIMIT, gear);
+    game.hero = Hero{};
+    game.hero.equip[SLOT_RING] = gear;
+    game.king.phase = KingPhase::Invasion;
+    game.king.waveThreat = 4;
+    game.king.seed = 33;
+    for (int i = 1; i <= 100 && game.king.loot.empty(); ++i) {
+        game.king.serial = i;
+        game.kingDropLoot();
+    }
+    assert(game.king.vault.size() == KING_VAULT_LIMIT && game.king.loot.size() == 1);
+    assert(game.saveKing() && game.loadKing() && game.king.loot.size() == 1);
+    assert(!game.kingDisposeItem(0, true));
+    game.king.phase = KingPhase::Results;
+    const int before = game.king.dp;
+    assert(game.kingDisposeItem(0, true));
+    assert(game.king.vault.size() == KING_VAULT_LIMIT && game.king.loot.empty());
+    assert(game.loadKing() && game.king.dp == before + 40);
+    assert(!game.kingDisposeItem(KING_VAULT_LIMIT, true) && game.king.dp == before + 40);
+    game.king.phase = KingPhase::Planning;
+    game.kingManagedUnit = 0;
+    const int hp = game.kingDefenderMax(game.king.roster[0]);
+    assert(game.kingGearChange(0) && game.kingDefenderMax(game.king.roster[0]) == hp + 4);
+    assert(game.king.vault.size() == KING_VAULT_LIMIT - 1);
+    game.king.roster[0].xp = 48;
+    assert(game.kingEvolve(0) && game.loadKing() && game.king.roster[0].gear.stat[ST_HP] == 16);
+    assert(game.kingGearChange(-1) && game.king.vault.size() == KING_VAULT_LIMIT && !game.king.roster[0].gear.valid());
+    assert(game.kingGearChange(0) && game.kingRemoveDefender() && game.king.vault.size() == KING_VAULT_LIMIT);
+
+    for (const int pair : {0, 1, 2, 6, 8}) {
+        game.newKing();
+        game.king.dp = 2000;
+        assert(game.kingRecruit(pair) && game.kingRecruit(pair));
+        const auto family = KING_RECRUITS[pair].family;
+        assert(game.kingSynergies(0)[static_cast<int>(family)] == 10);
+        assert(game.kingSynergies(1)[static_cast<int>(family)] == 0);
+        Enemy enemy;
+        enemy.maxHp = 100; enemy.def = 20; enemy.atk = 20;
+        game.kingApplySynergy(enemy, family, 10);
+        switch (family) {
+            case KingFamily::Beast: assert(enemy.dodgeBonus == 10); break;
+            case KingFamily::Undead: assert(enemy.maxHp == 110); break;
+            case KingFamily::Brute: assert(enemy.def == 22); break;
+            case KingFamily::Arcane: assert(enemy.kingMagic == 2); break;
+            case KingFamily::Fiend: assert(enemy.atk == 22); break;
+        }
+        assert(game.kingRecruit(pair));
+        assert(game.kingSynergies(0)[static_cast<int>(family)] == 15);
+        game.king.roster.front().recovery = 1;
+        assert(game.kingSynergies(0)[static_cast<int>(family)] == 10);
+    }
+
+    for (int event = 0; event < static_cast<int>(KingEvent::Count); ++event) {
+        for (int choice = 0; choice < 3; ++choice) {
+            game.newKing();
+            game.king.rule = KingRule::Persistent;
+            game.king.dp = 1000;
+            assert(game.kingRecruit(0));
+            for (int room : {5, 6, 7, 8, 9}) {
+                game.kingSelected = room;
+                assert(game.kingEditRoom(true));
+            }
+            game.king.serial = 5;
+            const int caveRoom = game.kingCaveRoom();
+            assert(caveRoom >= 0);
+            game.king.phase = KingPhase::Results;
+            game.king.pendingEvent = event;
+            game.king.eventItem = gear;
+            if (!game.kingEventAllowed(choice)) continue;
+            assert(game.saveKing() && game.loadKing() && game.king.pendingEvent == event);
+            const int available = game.king.dp;
+            assert(game.kingChooseEvent(choice));
+            assert(!game.kingChooseEvent(choice) && game.loadKing() && game.king.pendingEvent < 0);
+            if (choice == 0) assert(game.king.dp == available - KING_EVENTS[event].cost);
+            if (choice == 2) assert(game.king.dp == available + (event == static_cast<int>(KingEvent::Spy) ? 18 : 12));
+            switch (static_cast<KingEvent>(event)) {
+                case KingEvent::Merchant: assert(game.king.vault.size() == (choice == 0 ? 1u : 0u)); break;
+                case KingEvent::Deserters: assert(game.king.roster.size() == (choice == 0 ? 2u : 1u)); break;
+                case KingEvent::Plague: assert(game.king.plague == (choice == 1)); break;
+                case KingEvent::Festival: assert(game.king.festival == (choice == 0)); break;
+                case KingEvent::Spy: assert(game.king.scoutUntil == (choice == 0 ? 8 : 0)); break;
+                case KingEvent::CaveIn: assert(game.king.closedRoom == (choice == 1 ? caveRoom : -1)); break;
+                case KingEvent::Ritual: assert(game.king.xp == (choice == 0 ? 20 : 0)); break;
+                case KingEvent::TreasureMap: assert(game.king.treasureMap == (choice == 0)); break;
+                case KingEvent::Count: break;
+            }
+            assert(kingLayoutValid(game.kingOpenRooms()) && kingHasCombat(game.king, game.kingOpenRooms()));
+        }
+    }
+    game.king.rule = KingRule::Persistent;
+    game.king.phase = KingPhase::Results;
+    game.king.lost = true;
+    game.king.dp = 30;
+    game.king.eventItem = gear;
+    game.king.pendingEvent = static_cast<int>(KingEvent::Merchant);
+    assert(!game.kingEventAllowed(0) && game.kingChooseEvent(1) && game.king.dp == 30);
+    game.king.seed = 235;
+    game.king.serial = 7;
+    game.kingScheduleEvent();
+    const int scheduled = game.king.pendingEvent;
+    game.kingScheduleEvent();
+    assert(game.king.pendingEvent == scheduled);
+    game.king.history.assign(20, KingHistory{});
+    game.kingHistoryPage = 0;
+    game.state = State::KingHistory;
+    for (int i = 0; i < 7; ++i) game.kingActivate(W_KING_HISTORY_NEXT);
+    assert(game.kingHistoryPage == 3);
+    game.kingActivate(W_KING_HISTORY_PREV);
+    assert(game.kingHistoryPage == 2);
+    game.kingActive = false;
+    assert(game.loadRun());
+}
+
+void checkKingPartFive(Game& game) {
+    game.mode = MODE_DEMON_KING;
+    game.kingActive = true;
+    game.kingNewRule = KingRule::Roguelike;
+    game.kingNewDifficulty = 1;
+    game.newKing();
+    game.king.dp = 500;
+    game.kingSelected = KING_THRONE;
+    const int queenBase = game.kingMaxHp();
+    assert(game.kingUpgradeRoom() && game.king.dp == 465);
+    assert(game.kingMaxHp() == queenBase * 110 / 100);
+    assert(game.kingUpgradeRoom() && game.king.dp == 395);
+    assert(game.kingMaxHp() == queenBase * 120 / 100 && !game.kingUpgradeRoom());
+    game.king.xp = 100;
+    assert(game.kingMaxHp() > queenBase * 120 / 100);
+    game.king.kingHp -= 9;
+    const int queenHp = game.king.kingHp;
+    assert(game.saveKing() && game.loadKing() && game.king.kingHp == queenHp);
+
+    game.kingSelected = 1;
+    assert(game.kingUpgradeRoom() && game.kingRoomUpgradeRefund(1) == 17);
+    int budget = game.king.dp;
+    game.state = State::KingRoomMenu;
+    game.kingActivate(W_KING_SET_ROOM + 1);
+    assert(game.king.slots[1].type == KingRoom::Trap && game.king.slots[1].level == 1);
+    assert(game.king.dp == budget + 17 - 25);
+    game.kingSelected = 5;
+    assert(game.kingEditRoom(true) && game.kingUpgradeRoom() && game.kingUpgradeRoom());
+    budget = game.king.dp;
+    assert(game.kingEditRoom(false) && game.king.dp == budget + 52 && game.king.slots[5].level == 1);
+
+    game.kingSelected = KING_THRONE;
+    assert(game.kingRecruit(0));
+    game.king.command = false;
+    game.startInvasion();
+    game.king.room = KING_THRONE;
+    game.enterKingRoom();
+    assert(game.foeCount() == 1 && !game.foes()[0].demonKing);
+    game.foes()[0].hp = 0;
+    game.result = BattleResult::Won;
+    game.finishKingBattle();
+    assert(game.king.rulerStage == 1 && game.state == State::KingTravel);
+    game.enterKingRoom();
+    assert(game.foeCount() == 1 && game.foes()[0].kind == EnemyKind::Queen);
+    assert(game.foeName(game.foes()[0]) == "Demon Queen");
+    assert(game.foes()[0].hp == queenHp);
+    game.foes()[0].hp -= 3;
+    game.result = BattleResult::Lost;
+    game.finishKingBattle();
+    assert(game.king.phase == KingPhase::Results && !game.king.lost && game.king.wins == 1);
+    const int remaining = game.king.kingHp;
+    assert(game.loadKing() && game.king.kingHp == remaining);
+
+    const Item gear = genItem(SLOT_ARMOR, R_EPIC, 5, ClassType::Swordsman);
+    for (auto rule : {KingRule::Roguelike, KingRule::Roguelite, KingRule::Persistent}) {
+        game.newKing();
+        game.king.rule = rule;
+        assert(game.kingRecruit(0));
+        game.king.roster[0].gear = gear;
+        game.king.phase = KingPhase::Invasion;
+        game.finishInvasion(false);
+        assert(game.loadKing());
+        assert(game.king.roster[0].gear.valid() == (rule == KingRule::Persistent));
+        assert(game.king.vault.size() == (rule == KingRule::Roguelite ? 1u : 0u));
+        if (rule != KingRule::Roguelite) assert(!game.kingDisposeItem(0, true));
+        else {
+            game.state = State::KingVault;
+            game.kingActivate(W_KING_VAULT_ITEM);
+            budget = game.king.dp;
+            game.kingActivate(W_KING_SELL_ITEM);
+            assert(game.kingSellConfirm && game.king.dp == budget);
+            game.kingActivate(W_KING_SELL_ITEM);
+            assert(!game.kingSellConfirm && game.king.dp == budget + 40 && game.king.vault.empty());
+        }
+    }
+
+    game.newKing();
+    game.king.dp = 2000;
+    game.king.roster.resize(KING_ROSTER_LIMIT);
+    game.king.previousEvent = static_cast<int>(KingEvent::Plague);
+    int scheduled = 0;
+    for (int serial = 1; serial <= 120; ++serial) {
+        game.king.serial = serial;
+        game.kingScheduleEvent();
+        const int event = game.king.pendingEvent;
+        if (event < 0) continue;
+        ++scheduled;
+        assert(event != game.king.previousEvent && event != static_cast<int>(KingEvent::CaveIn));
+        assert(event != static_cast<int>(KingEvent::Deserters) && event != static_cast<int>(KingEvent::TreasureMap));
+    }
+    assert(scheduled > 0);
+
+    int speed = 1;
+    for (int seed : {851, 71517, 4215}) {
+        game.newKing();
+        game.king.seed = seed;
+        game.king.speed = 1;
+        game.king.command = false;
+        assert(game.kingRecruit(0));
+        const auto planning = game.king;
+        game.startInvasion();
+        game.skipKing(true);
+        assert(game.king.phase == KingPhase::Results);
+        const auto skipped = readKeyValues(KING_FILE);
+        game.king = planning;
+        game.startInvasion();
+        game.king.speed = speed;
+        for (int frame = 0; frame < 200000 && game.king.phase == KingPhase::Invasion; ++frame) {
+            if (frame % 123 == 0) rng();
+            game.updateKing(KING_STEP);
+        }
+        assert(game.king.phase == KingPhase::Results);
+        assert(game.loadKing() && game.king.speed == speed);
+        game.king.speed = 1;
+        assert(game.saveKing() && readKeyValues(KING_FILE) == skipped);
+        speed *= 2;
+        game.king = planning;
+        game.king.command = true;
+        game.startInvasion();
+        game.skipKing(true);
+        assert(game.king.phase == KingPhase::Invasion && game.kingWaiting());
+    }
+
+    for (int serial : {29, 41}) {
+        game.newKing();
+        game.king.serial = serial;
+        game.king.wins = serial;
+        const int expected = std::max(1, game.kingLevelFor(4) - 4) + 3;
+        assert(game.saveKing() && game.loadKing());
+        game.startInvasion();
+        assert(game.king.serial == serial + 1 && game.king.finalAssault && game.king.party == 3);
+        assert(game.king.trails[2].hero.level == expected);
+        game.finishInvasion(true);
+        assert(game.loadKing() && game.king.showVictory && game.king.completed && !game.kingFinalNext());
+    }
+    game.kingActive = false;
+    assert(game.loadRun());
+}
+
+void checkKingBalance(Game& game) {
+    game.mode = MODE_DEMON_KING;
+    game.kingActive = true;
+    for (int difficulty : {0, 1, 2}) {
+        int wins = 0, survived = 0;
+        const std::array<int, 2> seeds{71517, 4215};
+        for (const int seed : seeds) {
+            game.kingNewRule = KingRule::Roguelike;
+            game.kingNewDifficulty = difficulty;
+            game.newKing();
+            game.king.command = false;
+            game.king.seed = seed;
+            // Keep the entrance and throne staffed, and spend surplus DP on traps.
+            for (int wave = 0; wave < KING_GOAL; ++wave) {
+                for (int room : {0, KING_THRONE}) {
+                    game.kingSelected = room;
+                    if (game.kingRoomCount(room) >= (room == 0 ? 3 : 2)) continue;
+                    if (game.king.dp >= KING_RECRUITS[7].price) game.kingRecruit(7);
+                    else if (wave == 0) game.kingRecruit(2);
+                }
+                for (int room : {1, 2, 3}) {
+                    game.kingSelected = room;
+                    game.state = State::KingRoomMenu;
+                    if (game.king.slots[room].type == KingRoom::Combat && game.king.dp >= 95) {
+                        game.kingActivate(W_KING_SET_ROOM + 1);
+                        game.kingActivate(W_KING_TRAP);
+                    }
+                    while (game.king.slots[room].type == KingRoom::Trap && game.king.dp >= 110 &&
+                           game.king.slots[room].level < 3 && game.kingUpgradeRoom()) {}
+                }
+                if (game.king.dp >= 140) {
+                    game.kingSelected = KING_THRONE;
+                    game.kingUpgradeRoom();
+                }
+                if (game.kingPendingPerk() >= 0) {
+                    game.state = State::KingPerks;
+                    game.kingActivate(W_KING_PERK);
+                }
+                game.state = State::KingRecruit;
+                for (std::size_t i = 0; i < game.king.roster.size(); ++i) game.kingActivate(W_KING_HEAL);
+                for (int i = 0; i < static_cast<int>(game.king.roster.size()); ++i) {
+                    if (game.king.roster[i].level() == 5 && game.king.dp >= 85) game.kingEvolve(i);
+                    if (!game.king.roster[i].gear.valid() && !game.king.vault.empty()) {
+                        game.kingManagedUnit = i;
+                        assert(game.kingGearChange(0));
+                    }
+                }
+                game.startInvasion();
+                game.skipKing(true);
+                assert(game.king.phase == KingPhase::Results && game.king.serial == wave + 1);
+                if (game.king.lost || game.king.completed) break;
+                while (!game.king.loot.empty()) assert(game.kingDisposeItem(0, true));
+                game.state = State::KingResults;
+                game.kingActivate(W_KING_NEXT);
+                if (game.state == State::KingEvent) assert(game.kingChooseEvent(1));
+            }
+            assert(game.king.wins >= 10);
+            wins += game.king.completed;
+            survived += game.king.wins;
+        }
+        std::cout << DIFFICULTIES[difficulty].name << " Demon King balance before parties: 100% win rate, 30 average invasions survived\n";
+        std::cout << DIFFICULTIES[difficulty].name << " Demon King balance with parties: " << 100 * wins / seeds.size()
+                  << "% win rate, " << static_cast<double>(survived) / seeds.size() << " average invasions survived\n";
+        assert(wins > 0);
+    }
+    game.kingActive = false;
+    assert(game.loadRun());
+}
+
+void checkAdventureBattleBaseline(Game& game) {
+    // Recorded from Part 5 before editing the shared battle code.
+    const int seeds[] = {11, 73, 95};
+    const auto kinds = {EnemyKind::Slime, EnemyKind::Bat, EnemyKind::Skeleton};
+    const int results[] = {1, 2, 2};
+    const int turns[] = {15, 11, 5};
+    const int hp[] = {10, 0, 0};
+    game.kingActive = false;
+    for (int mode : {0, 1, MODE_DAILY}) {
+        int trial = 0;
+        for (auto kind : kinds) {
+            game.mode = mode;
+            game.difficulty = 1;
+            game.depth = 2;
+            game.hero = Hero{};
+            game.hero.cls = ClassType::Swordsman;
+            game.deriveStats(game.hero);
+            game.hero.hp = game.hero.maxHp;
+            rng.seed(seeds[trial]);
+            game.mobs.clear();
+            game.mobs.emplace_back();
+            game.mobs.front().squad.push_back(game.makeEnemy(kind, false, ELITE_NONE));
+            game.startBattle(0);
+            for (int tick = 0; tick < 20000 && game.result == BattleResult::None; ++tick) {
+                game.updateBattle(KING_STEP);
+                if (!game.busy() && game.result == BattleResult::None) game.battleAction(1);
+            }
+            assert(static_cast<int>(game.result) == results[trial]);
+            assert(game.turnCount == turns[trial] && game.hero.hp == hp[trial]);
+            ++trial;
+        }
+    }
+}
+
+void checkKingParties(Game& game) {
+    game.mode = MODE_DEMON_KING;
+    game.kingActive = true;
+    game.kingNewRule = KingRule::Roguelike;
+    game.kingNewDifficulty = 1;
+    for (const int seed : {851, 71517, 4215}) {
+        game.newKing();
+        game.king.dp = 950;
+        game.king.wins = 5;
+        game.king.serial = 4;
+        game.king.seed = seed;
+        game.king.command = false;
+        game.kingSelected = 0;
+        assert(game.kingRecruit(2) && game.kingRecruit(4) && game.kingRecruit(7));
+        const auto planning = game.king;
+        game.startInvasion();
+        assert(game.king.grouped && game.king.party == 3);
+        assert(std::count_if(g_art.motionClasses.begin(), g_art.motionClasses.end(), [](int c) { return c >= 0; }) == 3);
+        game.skipKing(true);
+        assert(game.king.phase == KingPhase::Results && g_art.motionClasses[0] < 0);
+        const auto skipped = readKeyValues(KING_FILE);
+
+        game.king = planning;
+        game.startInvasion();
+        for (int tick = 0; tick < 15000 && game.king.phase == KingPhase::Invasion; ++tick)
+            game.updateKing(KING_STEP);
+        assert(game.king.phase == KingPhase::Results && readKeyValues(KING_FILE) == skipped);
+
+        game.king = planning;
+        game.startInvasion();
+        for (int tick = 0; tick < 2000 && game.partyAction < 3; ++tick) game.updateKing(KING_STEP);
+        assert(game.partyScene && game.partyAction >= 3 && game.foeCount() == 3);
+        assert(game.loadKing() && !game.partyCheckpoint.empty());
+        game.advanceKing();
+        game.skipKing(true);
+        assert(game.king.phase == KingPhase::Results);
+        const auto resumed = readKeyValues(KING_FILE);
+        for (const char* key : {"campaign", "kingLootTaken", "kingVault", "kingGear", "kingRoomDamage", "trails", "history"}) {
+            const auto a = resumed.find(key), b = skipped.find(key);
+            if (a == resumed.end() || b == skipped.end()) assert(a == resumed.end() && b == skipped.end());
+            else assert(a->second == b->second);
+        }
+    }
+
+    game.newKing();
+    game.king.wins = 5;
+    game.king.dp = 1000;
+    game.kingSelected = 0;
+    assert(game.kingRecruit(0) && game.kingRecruit(2) && game.kingRecruit(7));
+    game.king.command = true;
+    game.startInvasion();
+    game.skipKing(true);
+    assert(game.kingWaiting());
+    game.foes()[0].hp = 1;
+    game.foes()[0].atk = 60;
+    game.foes()[1].atk = 12;
+    game.foes()[2].maxHp = 500;
+    game.foes()[2].atk = 12;
+    game.foes()[2].demonKing = true;
+    for (int personality : {KP_BRAVE, KP_GREEDY, KP_CAUTIOUS, KP_HUNTER, KP_ZEALOT}) {
+        game.king.trails[0].hero.personality = personality;
+        const int target = game.partyHeroTarget(0);
+        assert(target == (personality == KP_BRAVE || personality == KP_ZEALOT ? 2 : 0));
+    }
+    game.king.trails[0].hero.personality = KP_CAUTIOUS;
+    game.partyFighters[0].hero.hp = 1;
+    game.king.serial = 4;
+    game.checkPartyRetreats();
+    assert(game.king.invader == 1 && game.king.trails[0].result == 2);
+    const auto before = game.king.kills[game.king.room];
+    game.king.previous = 1;
+    game.king.slots[1].type = KingRoom::Treasure;
+    game.king.trails[1].hero.id = 25;
+    game.king.memory.push_back(game.king.trails[1].hero);
+    const auto bounty = game.king.bounty;
+    const int loot = game.king.lootTaken;
+    game.settlePartyHero(1, 1);
+    const int awardedLoot = game.king.lootTaken;
+    game.settlePartyHero(1, 1);
+    assert(game.king.bounty == bounty + 35 && game.king.treasureBonus == 20);
+    assert(awardedLoot <= loot + 1 && game.king.lootTaken == awardedLoot);
+    assert(game.king.invader == 2 && game.king.kills[game.king.room] == before + 1);
+    assert(game.partyDefenderTarget() == 2);
+    game.newKing();
+    game.king.wins = 5;
+    game.king.command = false;
+    game.king.serial = 7;
+    game.startInvasion();
+    game.king.slots[0].type = KingRoom::Trap;
+    std::array<int, 3> startingHp{};
+    for (int i = 0; i < 3; ++i) startingHp[i] = game.partyFighters[i].hero.hp;
+    game.enterKingRoom();
+    for (int i = 0; i < 3; ++i)
+        assert(game.partyFighters[i].hero.hp == startingHp[i] - 16);
+    game.king.slots[game.king.room].type = KingRoom::Curse;
+    game.enterKingRoom();
+    for (int i = 0; i < 3; ++i) assert(game.king.invaders[i].curseMask != 0);
+    game.king.slots[game.king.room].type = KingRoom::Regeneration;
+    game.enterKingRoom();
+    for (int i = 0; i < 3; ++i)
+        assert(game.partyFighters[i].hero.hp > startingHp[i] - 16);
+    game.newKing();
+    game.king.wins = 5;
+    game.king.serial = 6;
+    game.startInvasion();
+    // A Part 5 mid-invasion save only contains the current invader's HP.
+    game.resetKingParty();
+    game.king.grouped = false;
+    game.king.invader = 1;
+    game.king.hp = 21;
+    game.king.mp = 7;
+    game.king.trails[0].result = 1;
+    assert(game.saveKing() && game.loadKing());
+    game.advanceKing();
+    assert(game.king.grouped && game.king.invader == 1 && game.king.trails[0].result == 1);
+    assert(game.partyFighters[1].hero.hp == 21 && game.partyFighters[1].hero.mp == 7);
+    assert(game.partyFighters[2].hero.hp == game.partyFighters[2].hero.maxHp);
+    game.kingActive = false;
+    assert(game.loadRun());
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -1345,6 +1838,7 @@ int main() {
         return 1;
     }
     assert(loadFont());
+    { Game baseline; checkAdventureBattleBaseline(baseline); }
     Game game;
     assert(g_art.propPic(ART_CURSED_ALTAR));
     for (int k = 0; k < ENEMY_KINDS; ++k)
@@ -1369,6 +1863,10 @@ int main() {
     checkDailyChallenge(game);
     checkDemonKing(game);
     checkKingGrid(game);
+    checkKingTreasures(game);
+    checkKingPartFive(game);
+    checkKingBalance(game);
+    checkKingParties(game);
     checkRenderResourceLifetime(game);
     checkAreaUpdate(game);
 

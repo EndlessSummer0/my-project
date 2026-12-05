@@ -43,8 +43,14 @@ If Windows SmartScreen says "Windows protected your PC", click "More info" -> "R
 Demon King
   Select Demon King Mode on the title screen, then Open campaign.
   Choose a defeat rule, then a difficulty. Build connected rooms and recruit defenders.
-  Check invader personalities in the preview, then review the route in Invasion History.
+  Check the preview and review five invasions per page in Invasion History.
+  Store up to 12 captured items in the Vault. Equip one item per defender through Gear.
+  Match defender families for room bonuses. Some invasions end with an event choice.
   Heroes and Demon King have separate achievement tabs.
+  The Demon Queen guards the Throne after its defenders.
+  Upgrade rooms up to level 3 and face the Final Assault on invasion 30.
+  Choose 1x, 2x, or 4x speed. Skip stops for any required Command input.
+  Invading heroes move and fight in parties. In Command, choose a target and then a move.
   Command pauses for each defender's move. Toggle Watch for AI control.
   Defenders gain levels and can evolve. The King unlocks perk choices.
   This mode has a separate campaign save (demonking.txt).

@@ -56,6 +56,7 @@ struct Enemy {
     EnemyKind kind{};
     int elite = ELITE_NONE;
     int hp = 1, maxHp = 1, atk = 0, def = 0, mr = 0, dodgeBonus = 0;
+    int kingMagic = 0;
     bool alive = true;
     int turn = 0;
     int cd[3] = {0, 0, 0};                   // ability cooldowns
@@ -178,7 +179,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -581,11 +582,28 @@ struct Game {
     int kingHistoryPage = 0;
     bool kingEditRoom(bool build);
     int kingPickRoom(int current, unsigned visited, const KingMemory& invader) const;
-    KingMemory kingPreview(int index) const;
+    KingMemory kingPreview(int index, int offset = 1) const;
+    int kingVaultIndex = -1;
+    bool kingLootReview = false, kingConfirmRemove = false, kingDiscardConfirm = false;
+    void kingDropLoot();
+    bool kingGearChange(int itemIndex);
+    bool kingDisposeItem(int itemIndex, bool sell);
+    bool kingRemoveDefender();
+    void kingFillVault();
+    void kingScheduleEvent();
+    bool kingEventAllowed(int choice) const;
+    bool kingChooseEvent(int choice);
+    int kingCaveRoom() const;
+    int kingRitualTarget() const;
+    unsigned kingOpenRooms() const;
+    std::array<int, 5> kingSynergies(int room) const;
+    void kingApplySynergy(Enemy& defender, KingFamily family, int percent) const;
+    void drawKingInventory();
+    void drawKingEvent();
     void kingRemember(KingTrail& trail);
     void kingFinishTrail(bool defeated);
     KingCampaign king;
-    bool kingActive = false, kingFast = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
+    bool kingActive = false, kingAI = false, kingSaveFailed = false, kingUnreadable = false;
     float kingTravel = 0.f;
     int kingSelected = 0, kingPreviousDifficulty = 1, kingSelectedRecruit = -1;
     void setupInvader();
@@ -607,6 +625,48 @@ struct Game {
     void finishKingBattle();
     void finishInvasion(bool won);
     void updateKing(float dt);
+    void tickKing();
+    void skipKing(bool whole);
+    struct PartyFighter {
+        Hero hero;
+        ClassCombat combat;
+        int damageSource = 0; // Defender slot plus one, or zero if unset.
+    };
+    std::array<PartyFighter, 3> partyFighters{};
+    std::array<int, 6> partyOrder{};
+    std::array<int, 3> partyTargets{};
+    int partyOrderSize = 0, partyCursor = 0, partyRound = 0, partyAction = 0;
+    int partyActor = 0, partyCommandTarget = -1;
+    float partyDelay = 0;
+    bool partyReady = false, partyScene = false, partyEntering = false;
+    std::vector<int> partyCheckpoint;
+    bool kingInParty() const { return kingActive && king.grouped; }
+    sf::Vector2f heroEffectOrigin() const;
+    sf::Vector2f partyPosition(int slot) const;
+    void resetKingParty();
+    void loadKingParty();
+    void enterPartyRoom();
+    void tickPartyBattle(float dt);
+    void finishPartyRoom();
+    void nextPartyRoom();
+    void checkPartyRetreats();
+    void preparePartyRound();
+    int partyHeroTarget(int member) const;
+    int partyDefenderTarget() const;
+    void playPartyTurn(int move = -1);
+    void settlePartyHero(int member, int result, int killer = -1);
+    void writeParty(std::ostream& out) const;
+    void restorePartyBattle();
+    void drawPartyFighters();
+    void tickHeroStatus();
+    void advanceKingRuler();
+    bool kingFinalNext() const;
+    bool kingUpgradeRoom();
+    int kingRoomUpgradeRefund(int room) const;
+    void kingSettleDefeatGear();
+    bool kingSellConfirm = false;
+    float kingStepDebt = 0.f;
+    std::mt19937 kingRng{1u};
     int kingDefenderMax(const KingDefender& unit) const;
     int kingReward() const;
     bool kingWaiting() const;
@@ -691,7 +751,7 @@ struct Game {
 
     // ----- main loop -----
     void update(float dt);
-    void updateEffects(float dt);
+    void updateEffects(float dt, bool animateAmbient = true);
     void updateAmbient(float dt);
     enum class Pacing { Probe, VSync, Limited };
     Pacing pacing = Pacing::Probe;

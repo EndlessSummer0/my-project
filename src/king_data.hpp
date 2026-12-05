@@ -15,15 +15,34 @@ enum class KingPhase { Planning, Invasion, Results };
 constexpr int KING_ROOMS = 12, KING_LEGACY_ROOMS = 5, KING_THRONE = 4, KING_ROSTER_LIMIT = 14, KING_START_DP = 150;
 constexpr const char* KING_FILE = "demonking.txt";
 constexpr const char* KING_ROOM_NAMES[] = {"Combat", "Trap", "Regeneration", "Throne", "Curse room", "Treasure room"};
-struct KingRecruit { EnemyKind kind; int price; };
+enum class KingFamily { Beast, Undead, Brute, Arcane, Fiend };
+constexpr const char* KING_FAMILIES[] = {"Beasts", "Undead", "Brutes", "Arcane", "Fiends"};
+constexpr const char* KING_FAMILY_STATS[] = {"Evasion", "HP", "Defense", "Magic damage", "Attack"};
+constexpr int KING_STOCK_LIMIT = 64, KING_GOAL = 30, KING_TURN_LIMIT = 100;
+constexpr float KING_STEP = 1.f / 60.f;
+constexpr int KING_VAULT_LIMIT = 12, KING_LOOT_LIMIT = 3, KING_HISTORY_PAGE = 5;
+constexpr int KING_SALE_DP[] = {5, 15, 40, 100};
+enum class KingEvent { Merchant, Deserters, Plague, Festival, Spy, CaveIn, Ritual, TreasureMap, Count };
+struct KingEventDef { const char* title; const char* description; const char* accept; int cost; };
+constexpr KingEventDef KING_EVENTS[] = {
+    {"Wandering merchant", "A merchant offers one piece of gear.", "Buy the offered item for 25 DP", 25},
+    {"Deserters", "A lost Skeleton asks to join your dungeon.", "Recruit a Skeleton for free", 0},
+    {"Plague", "A fever will cap defenders at 80% HP for the next invasion.", "Pay 18 DP to prevent the plague", 18},
+    {"Village festival", "You can exploit a festival to thin the next party.", "One fewer hero (minimum one); win bonus -20 DP", 0},
+    {"Spy caught", "A spy offers the plans for the next three invasions.", "Reveal three invasion previews", 0},
+    {"Cave-in", "Rubble threatens to block a side room for one invasion.", "Pay 15 DP to clear the rubble", 15},
+    {"Dark ritual", "Raise the King's power at a defender's expense.", "Gain 20 King XP; one defender recovers", 0},
+    {"Treasure map", "A leaked map will lure a Greedy hero.", "Lure a Greedy hero next invasion; +35 DP if defeated", 0},
+};
+struct KingRecruit { EnemyKind kind; int price; KingFamily family; };
 constexpr KingRecruit KING_RECRUITS[] = {
-    {EnemyKind::Slime, 10}, {EnemyKind::Bat, 18}, {EnemyKind::Skeleton, 25},
-    {EnemyKind::Lizard, 35}, {EnemyKind::Shaman, 42}, {EnemyKind::Wraith, 55},
-    {EnemyKind::Ogre, 75}, {EnemyKind::Golem, 110}, {EnemyKind::Mimic, 140},
-    {EnemyKind::Demon, 350}, {EnemyKind::Dragon, 750},
+    {EnemyKind::Slime, 10, KingFamily::Arcane}, {EnemyKind::Bat, 18, KingFamily::Beast}, {EnemyKind::Skeleton, 25, KingFamily::Undead},
+    {EnemyKind::Lizard, 35, KingFamily::Beast}, {EnemyKind::Shaman, 42, KingFamily::Arcane}, {EnemyKind::Wraith, 55, KingFamily::Undead},
+    {EnemyKind::Ogre, 75, KingFamily::Brute}, {EnemyKind::Golem, 110, KingFamily::Brute}, {EnemyKind::Mimic, 140, KingFamily::Fiend},
+    {EnemyKind::Demon, 350, KingFamily::Fiend}, {EnemyKind::Dragon, 750, KingFamily::Fiend},
 };
 const EnemyStats DEMON_KING_STATS = {
-    "Demon King", 145, 23, 5, 6, 0, 0, 0, true, true, false,
+    "Demon Queen", 145, 23, 5, 6, 0, 0, 0, true, true, false,
     "Dark Hellfire, Curse, Soul Drain", {132, 195, 255}, bit(E_HOLY), bit(E_DARK), 0
 };
 inline EnemyKind kingEvolution(EnemyKind kind) {
@@ -42,11 +61,14 @@ struct KingDefender {
     int id = 0, recruit = 0, room = -1, hp = 0, recovery = 0;
     int xp = 0;
     bool evolved = false;
+    Item gear;
+    int kills = 0;
     int level() const { return 1 + std::min(4, xp / 12); }
 };
 struct KingSlot {
     KingRoom type = KingRoom::Combat;
     bool upgraded = false;
+    int level = 1;
 };
 struct KingInvader {
     int hp = -1, mp = 0, poison = 0, poisonDmg = 0, burn = 0, burnDmg = 0, weak = 0, sunder = 0;
@@ -87,7 +109,7 @@ struct KingCampaign {
     // -1 means the next invader has not yet entered. Other values are post-room checkpoints.
     int hp = -1, mp = 0, poison = 0, poisonDmg = 0, burn = 0, burnDmg = 0, weak = 0, sunder = 0;
     int smoke = 0, barrier = 0, barrierTurns = 0;
-    unsigned regenUsed = 0;
+    unsigned regenUsed = 0, entered = 0;
     int kills[KING_ROOMS] = {};
     std::array<KingSlot, KING_ROOMS> slots{};
     std::vector<KingDefender> roster;
@@ -97,6 +119,17 @@ struct KingCampaign {
     std::array<KingTrail, 3> trails{};
     std::vector<KingMemory> memory;
     std::vector<KingHistory> history;
+    std::vector<Item> vault, loot;
+    int seed = 0, pendingEvent = -1, closedRoom = -1, scoutUntil = 0, lootTaken = 0;
+    bool plague = false, festival = false, treasureMap = false;
+    Item eventItem;
+    int speed = 1, previousEvent = -1, rulerStage = 0, curseExtra = 0;
+    int totalKilled = 0, totalFled = 0, totalItems = 0, totalDP = 0;
+    std::array<int, KING_ROOMS> roomDamage{};
+    int retiredBestId = 0, retiredBestKills = 0;
+    EnemyKind retiredBestKind = EnemyKind::Slime;
+    bool finalAssault = false, completed = false, showVictory = false;
+    std::vector<Item> recovered;
     KingCampaign() { slots[KING_THRONE].type = KingRoom::Throne; }
 };
 constexpr AchDef KING_MEDALS[] = {
@@ -108,6 +141,7 @@ constexpr AchDef KING_MEDALS[] = {
     {"Dungeon Builder", "Build a branching room"},
     {"Bounty Hunter", "Defeat a returning invader"},
     {"Still Standing", "Survive defeat in Persistent mode"},
+    {"Crown Defender", "Win the Final Assault"},
 };
 enum KingWidget {
     W_KING_ROOM = 2200, W_KING_UNIT = 2010, W_KING_RECRUIT_ITEM = 2030,
@@ -116,7 +150,10 @@ enum KingWidget {
     W_KING_SET_ROOM = 2070,
     W_KING_CONTROL = 2075, W_KING_ATTACK, W_KING_SPECIAL, W_KING_TARGET = 2080,
     W_KING_MANAGE = 2090, W_KING_EVOLVE, W_KING_PERKS,
-    W_KING_PERK = 2100, W_KING_RULE = 2110, W_KING_CONFIRM = 2113, W_KING_CANCEL, W_KING_DIFFICULTY = 2140, W_KING_MEDALS = 2150, W_KING_EXIT, W_KING_BUILD, W_KING_REMOVE, W_KING_ROOM_EDIT, W_KING_HISTORY, W_KING_HISTORY_PREV, W_KING_HISTORY_NEXT, W_KING_OPTIONS
+    W_KING_PERK = 2100, W_KING_RULE = 2110, W_KING_CONFIRM = 2113, W_KING_CANCEL, W_KING_DIFFICULTY = 2140, W_KING_MEDALS = 2150, W_KING_EXIT, W_KING_BUILD, W_KING_REMOVE, W_KING_ROOM_EDIT, W_KING_HISTORY, W_KING_HISTORY_PREV, W_KING_HISTORY_NEXT, W_KING_OPTIONS,
+    W_KING_VAULT = 2170, W_KING_GEAR, W_KING_UNEQUIP, W_KING_SELL_ITEM, W_KING_DISCARD,
+    W_KING_REMOVE_UNIT, W_KING_LOOT, W_KING_SCOUT,
+    W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260, W_KING_SKIP = 2270, W_KING_UPGRADE, W_KING_HELP
 };
 
 static_assert(W_KING_RULE + 3 <= W_KING_CONFIRM && W_KING_SET_ROOM + 5 <= W_KING_CONTROL);

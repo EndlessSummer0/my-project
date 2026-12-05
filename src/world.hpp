@@ -1461,6 +1461,11 @@ void Game::respec() {
 // ---------- Per-frame update ----------
 void Game::update(float dt) {
     audio.update(dt);
+    if (kingActive) {
+        if ((state == State::Battle && inBattle()) || state == State::KingTravel) updateKing(dt);
+        else { time += dt; updateEffects(dt); }
+        return;
+    }
     const bool frozen = state == State::Paused ||
                         ((state == State::Options || state == State::Records) && optionsFrom == State::Paused);
     if (frozen) return;
@@ -1471,11 +1476,6 @@ void Game::update(float dt) {
         sdt = dt * 0.15f;
     }
     if (state == State::Exploring) updateExploring(sdt);
-    if (kingActive) {
-        if ((state == State::Battle && inBattle()) || state == State::KingTravel) updateKing(sdt);
-        updateEffects(sdt);
-        return;
-    }
     if (state == State::Battle && inBattle()) updateBattle(sdt);
     if (state == State::GameOver || state == State::Victory) endScreenTime += dt;
     else if (runActive && state != State::Menu && state != State::Records && !(state == State::Options && optionsFrom == State::Menu))
@@ -1483,7 +1483,7 @@ void Game::update(float dt) {
     updateEffects(sdt);
 }
 
-void Game::updateEffects(float dt) {
+void Game::updateEffects(float dt, bool animateAmbient) {
     for (Particle& p : particles) {
         p.vel.y += p.gravity * dt;
         p.vel *= std::pow(p.drag, dt * 10.f);
@@ -1544,7 +1544,7 @@ void Game::updateEffects(float dt) {
     fade = std::max(0.f, fade - dt * 2.5f);
     flashWhite = std::max(0.f, flashWhite - dt * 3.f);
     zoom = std::max(0.f, zoom - dt * 1.5f);
-    updateAmbient(dt);
+    if (animateAmbient) updateAmbient(dt);
 }
 
 void Game::updateAmbient(float dt) {
