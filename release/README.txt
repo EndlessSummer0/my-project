@@ -16,7 +16,9 @@ Menu
     Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
-  Story has a boss every 4 depths: a mini-boss on depths 4 and 12, the Red Dragon on 8 and the Demon Queen on 16.
+  New Story runs have five rooms between boss gates. The map shows mini-bosses on depths 7 and 19,
+  the Red Dragon on 13 and the Demon Queen on 25. Older saves keep their route.
+  Heroes start with four unspent attribute points and earn four per level.
   "?" rooms hold a short story with a choice. At a campfire you can rest, train or use the Blacksmith to upgrade an item.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.
@@ -53,4 +55,8 @@ Demon King
   Invading heroes move and fight in parties. In Command, choose a target and then a move.
   Command pauses for each defender's move. Toggle Watch for AI control.
   Defenders gain levels and can evolve. The King unlocks perk choices.
-  This mode has a separate campaign save (demonking.txt).
+  Death can revive defenders, Blood heals from direct damage and Chaos buffs seeded rooms.
+  The Demon King Bestiary records monsters and invaders across campaigns.
+  Downed defenders are marked as needing healing and free up their room slot.
+  Daily Demon King has a date-seeded, 10-invasion challenge. The first attempt counts toward the daily record.
+  The regular campaign uses demonking.txt. The daily uses demonking-daily.txt.

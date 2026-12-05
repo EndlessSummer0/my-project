@@ -83,7 +83,7 @@ bool writeFile(const char* name, const std::string& text) {
         if (!out) return false;
     }
     std::error_code ec;
-    if (std::string_view(name) == KING_FILE) {
+    if (std::string_view(name) == KING_FILE || std::string_view(name) == KING_DAILY_FILE) {
 #ifdef _WIN32
         constexpr unsigned long replaceAndFlush = 0x1 | 0x8;
         return MoveFileExW(tmp.c_str(), target.c_str(), replaceAndFlush) != 0;
@@ -173,6 +173,16 @@ void Game::loadProfile() {
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
     if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
+    const auto records = getInts(kv, "kingRecords");
+    std::size_t kingRecordIndex = 0;
+    for (auto& entry : profile.kingRecords) for (int& value : entry) {
+        value = kingRecordIndex < records.size() ? std::clamp(records[kingRecordIndex], 0, 100000000) : 0;
+        ++kingRecordIndex;
+    }
+    const auto kingDaily = getInts(kv, "kingDaily");
+    profile.kingDailyDay = kingDaily.size() == 3 ? kingDaily[0] : 0;
+    profile.kingDailyBest = kingDaily.size() == 3 ? std::max(0, kingDaily[1]) : 0;
+    profile.kingDailyTries = kingDaily.size() == 3 ? std::max(0, kingDaily[2]) : 0;
     profile.kingMedals = static_cast<unsigned>(getInt(kv, "kingMedals", 0)) & ((1u << std::size(KING_MEDALS)) - 1);
     profile.demonKingBest = std::max(0, getInt(kv, "demonKingBest", 0));
     profile.scores.clear();
@@ -215,6 +225,10 @@ void Game::saveProfile() const {
     out << "\ncurse " << profile.curseUnlocked << " " << profile.curse << "\nbestiary";
     for (int k : profile.bestiary) out << " " << k;
     out << "\ndaily " << profile.dailyDay << " " << profile.dailyBest << " " << profile.dailyTries << "\n";
+    out << "kingRecords";
+    for (const auto& entry : profile.kingRecords) for (int value : entry) out << ' ' << value;
+    out << '\n';
+    out << "kingDaily " << profile.kingDailyDay << ' ' << profile.kingDailyBest << ' ' << profile.kingDailyTries << '\n';
     out << "kingMedals " << profile.kingMedals << "\n";
     out << "demonKingBest " << profile.demonKingBest << "\n";
     writeFile(PROFILE_FILE, out.str());
@@ -243,7 +257,7 @@ void Game::saveRun() {
     out << "version 1\n";
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
-    out << "curse " << curse << "\n";
+    out << "curse " << curse << "\nheroRoute " << bossSpacing() << '\n';
     if (daily()) out << "daily " << dailyDay << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
@@ -328,6 +342,7 @@ bool Game::loadRun() {
     mode = std::clamp(run[2], 0, MODE_DAILY);
     relic = std::clamp(run[3], 0, RELIC_COUNT - 1);
     depth = std::clamp(run[4], 0, 999);
+    legacyHeroRoute = getInt(kv, "heroRoute", LEGACY_BOSS_SPACING) == LEGACY_BOSS_SPACING;
     runSeed = seed | 1u;
     nodeType = static_cast<NodeType>(std::clamp(run[6], 0, NODE_TYPES - 1));
     theme = static_cast<Theme>(std::clamp(run[7], 0, THEME_COUNT - 1));

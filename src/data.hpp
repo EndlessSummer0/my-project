@@ -16,7 +16,7 @@ constexpr int classUnlockDifficulty(int cls) {
 enum Attr { STR, DEX, INT, CON, ATTR_COUNT };
 const char* const ATTR_NAMES[ATTR_COUNT] = {"Strength", "Dexterity", "Intelligence", "Constitution"};
 const char* const ATTR_SHORT[ATTR_COUNT] = {"STR", "DEX", "INT", "CON"};
-constexpr int POINTS_PER_LEVEL = 3;
+constexpr int POINTS_PER_LEVEL = 4;
 
 // Damage elements. Monsters can be weak (x1.5) or resistant (x0.5) to them.
 enum Elem { E_PHYS, E_FIRE, E_FROST, E_POISON, E_ARCANE, E_HOLY, E_DARK, ELEM_COUNT };
@@ -385,12 +385,12 @@ constexpr int VOTIVE_RING_BY[4] = {1, 2, 2, 3};
 constexpr int VOTIVE_PRICE_PERCENT_BY[4] = {60, 100, 75, 150};
 constexpr int votiveRing(int r) { return VOTIVE_RING_BY[altarR(r)]; }
 
-constexpr int STORY_DEPTHS = 17;          // depth 0 .. 16, the Queen waits at depth 16
-constexpr int DRAGON_DEPTH = 8;
-constexpr int QUEEN_DEPTH = 16;
-// A boss every 4 depths (mini-boss 4, Dragon 8, mini-boss 12, Queen 16), so 3 normal rooms sit between them.
-constexpr int MINI_BOSS_EARLY_DEPTH = 4, MINI_BOSS_LATE_DEPTH = 12;
-constexpr int BOSS_SPACING = 4;           // Endless keeps the same rhythm after the Queen
+constexpr int BOSS_SPACING = 6;
+constexpr int DRAGON_DEPTH = 2 * BOSS_SPACING;
+constexpr int QUEEN_DEPTH = 4 * BOSS_SPACING;
+constexpr int MINI_BOSS_EARLY_DEPTH = BOSS_SPACING, MINI_BOSS_LATE_DEPTH = 3 * BOSS_SPACING;
+constexpr int LEGACY_BOSS_SPACING = 4;
+constexpr int STORY_DEPTHS = 17;          // Number of entries in the original enemy and theme table.
 // Monster strength grows as it did when Story was 12 depths long, so the longer run is not harder.
 constexpr int STRENGTH_QUEEN_DEPTH = 12;
 

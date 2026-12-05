@@ -65,6 +65,7 @@ void Game::layoutWidgets() {
             }
             if (mode == MODE_DEMON_KING) {
                 addWidget(MENU_SEL[1], W_HOME_BACK);
+                addWidget({326.f, 409.f, 148.f, 34.f}, W_KING_DAILY);
                 addWidget(menuButton(0), W_KING_NEW);
                 addWidget(menuButton(1), W_OPTIONS);
                 addWidget(menuButton(2), W_HOME_MEDALS);
@@ -349,6 +350,7 @@ void Game::activate(int id) {
         if (id >= W_HERO_STORY && id < W_HERO_STORY + 3) { mode = adventureMode = id - W_HERO_STORY; return; }
     }
     if (kingActive && state != State::Options) { kingActivate(id); return; }
+    if (state == State::Menu && mode == MODE_DEMON_KING && id == W_KING_DAILY) { openKingDaily(); return; }
     if (state == State::Menu && mode == MODE_DEMON_KING && id == W_KING_NEW) { openKing(); return; }
     if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
     if (id >= W_SMITH && id < W_SMITH + SLOT_COUNT + BAG_SIZE) { smithUpgrade(id - W_SMITH); return; }
@@ -1723,6 +1725,7 @@ void Game::drawMenu() {
         drawEnemySprite(window, regent, EnemyKind::Queen, time);
         drawText(window, F("Best defense streak: {0}", profile.demonKingBest), 400.f, 270.f, 15, sf::Color::White, true);
         drawButton(window, MENU_SEL[1], T("Main Menu"), focused(W_HOME_BACK));
+        drawButton(window, {326.f, 409.f, 148.f, 34.f}, T("Daily Demon King"), focused(W_KING_DAILY), true, "", 13);
         const char* buttons[] = {"Open campaign", "Options", "Achievements", "Exit"};
         const int ids[] = {W_KING_NEW, W_OPTIONS, W_HOME_MEDALS, W_QUIT};
         for (int i = 0; i < 4; ++i) drawButton(window, menuButton(i), T(buttons[i]), focused(ids[i]));
@@ -2289,7 +2292,7 @@ void Game::drawMap() {
     drawText(window, F("HP {0}/{1}   {2} gold   Potions {3}", hero.hp, hero.maxHp, hero.gold, hero.cons[C_POTION]), WIN_W / 2.f,
              440.f, 14, sf::Color(220, 215, 205), true);
     if (!endless())
-        drawText(window, F("The Demon Queen waits at depth {0}.", QUEEN_DEPTH), WIN_W / 2.f, 464.f, 12, sf::Color(170, 140, 200), true);
+        drawText(window, F("The Demon Queen waits at depth {0}.", queenDepth() + 1), WIN_W / 2.f, 464.f, 12, sf::Color(170, 140, 200), true);
     else
         drawText(window, F("Score so far: {0}", runScore(false)), WIN_W / 2.f, 464.f, 12, sf::Color(200, 170, 90), true);
 }

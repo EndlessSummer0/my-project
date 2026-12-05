@@ -171,6 +171,8 @@ struct Profile {
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int demonKingBest = 0;
+    std::array<std::array<int, 3>, ENEMY_KINDS + CLASS_COUNT> kingRecords{};
+    int kingDailyDay = 0, kingDailyBest = 0, kingDailyTries = 0;
     unsigned kingMedals = 0;
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
@@ -179,7 +181,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp, KingBestiary, KingDaily };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -358,6 +360,12 @@ struct Game {
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
     float spd() const { return SPEED_MUL[settings.speed]; }
+    bool legacyHeroRoute = false;
+    int bossSpacing() const { return legacyHeroRoute ? LEGACY_BOSS_SPACING : BOSS_SPACING; }
+    int dragonDepth() const { return bossSpacing() * 2; }
+    int queenDepth() const { return bossSpacing() * 4; }
+    int lateGuardianDepth() const { return bossSpacing() * 3; }
+    int storyPoolDepth(int d) const { return std::clamp(d * LEGACY_BOSS_SPACING / bossSpacing(), 0, STORY_DEPTHS - 1); }
     bool endless() const { return mode == 1; }
     bool daily() const { return mode == MODE_DAILY; }
     int dailyDay = 0;                            // yyyymmdd of the Daily run being played
@@ -614,7 +622,26 @@ struct Game {
     void newKing();
     bool kingCommit(KingCampaign before);
     bool kingRecruit(int recruit);
+    int kingBookCategory = 0, kingBookFamily = 0, kingBookSort = 0, kingBookPage = 0;
+    struct KingBookEntry { int id, family, price, evolve; };
+    static constexpr int KING_BOOK_PAGE = 6;
+    std::array<KingBookEntry, ENEMY_KINDS + CLASS_COUNT> kingBookEntries{};
+    int kingBookCount = 0;
+    int kingBookPages() const { return std::max(1, (kingBookCount + KING_BOOK_PAGE - 1) / KING_BOOK_PAGE); }
+    bool kingBookSeen(int id) const;
+    const char* kingBookName(int id) const;
+    void refreshKingBestiary();
+    void drawKingBestiary();
+    bool kingDailySlot = false;
+    void openKingDaily();
+    void startKingDaily(int option);
+    int kingDailyRecruit(int option) const;
+    int kingDailyScore() const;
+    int kingGoal() const { return king.dailyDay ? KING_DAILY_LENGTH : KING_GOAL; }
+    void kingRecord(int entry, int column);
     int kingRoomCount(int room) const;
+    bool kingRoomShows(const KingDefender& unit) const;
+    void kingHealDefender(KingDefender& unit);
     int kingRoomCapacity(int room) const;
     void kingActivate(int id);
     void kingWidgets();
@@ -682,6 +709,9 @@ struct Game {
     int kingLevelFor(int threat) const;
     ClassType kingClass(int serial, int invader) const;
     int kingMaxHp() const;
+    int kingPathRank(int path) const;
+    int kingChaosBonus(int room) const;
+    bool kingRevive(int foe);
     int kingPerkStrength(int path) const;
     int kingPendingPerk() const;
     bool kingEvolve(int index);

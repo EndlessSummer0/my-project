@@ -1610,6 +1610,10 @@ void Game::foeTurn(int fi, bool projectileImpact) {
     const Intent intent = e.intent;
     const int oldHp = hero.hp;
     enemyAct(fi, projectileImpact);
+    if (kingActive && e.alive && hero.hp < oldHp) {
+        const int rank = kingPathRank(4);
+        if (rank) e.hp = std::min(e.maxHp, e.hp + (oldHp - std::max(0, hero.hp)) * (4 + 4 * rank) / 100);
+    }
     if (kind == EnemyKind::Matriarch && hero.hp < oldHp) {
         hero.poisonTurns = std::max(hero.poisonTurns, 2);
         hero.poisonDmg = std::max(hero.poisonDmg, 4);
@@ -1740,7 +1744,7 @@ void Game::loseBattle() {
 // A foe has died: XP and gold are collected now, its death animation starts after delay.
 void Game::onFoeDeath(int fi, float delay) {
     Enemy& e = foes()[fi];
-    if (!e.alive) return;
+    if (!e.alive || (kingActive && kingRevive(fi))) return;
     const EnemyStats& st = statsOf(e);
     e.alive = false;
     e.hp = 0;

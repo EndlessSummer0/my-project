@@ -274,8 +274,8 @@ int Game::today() const {
 
 // ---------- Runs, rooms and the map ----------
 Theme Game::themeForDepth(int d) const {
-    if (d < STORY_DEPTHS && !(endless() && d > QUEEN_DEPTH)) return DEPTHS[std::max(0, d)].theme;
-    if ((d - QUEEN_DEPTH) % BOSS_SPACING == 0) return ((d - QUEEN_DEPTH) / BOSS_SPACING) % 2 ? Theme::Lair : Theme::Throne;
+    if (d <= queenDepth()) return DEPTHS[storyPoolDepth(d)].theme;
+    if ((d - queenDepth()) % bossSpacing() == 0) return ((d - queenDepth()) / bossSpacing()) % 2 ? Theme::Lair : Theme::Throne;
     const Theme pool[] = {Theme::Moss, Theme::Bones, Theme::Swamp, Theme::Crypt, Theme::Hall, Theme::Forge, Theme::Hell};
     return pool[(runSeed / 7 + static_cast<unsigned>(d) * 2654435761u) % 7];
 }
@@ -293,6 +293,7 @@ void Game::applyRelicStats(int id, int dir) {
 }
 
 void Game::newRun(ClassType c) {
+    legacyHeroRoute = false;
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
     fountainLoss = 0;
@@ -300,6 +301,7 @@ void Game::newRun(ClassType c) {
     hero.cls = c;
     g_art.loadHeroMotion(c);
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
+    hero.statPoints = 4;
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;
     w.kind = s.weapon;
@@ -417,14 +419,15 @@ void Game::loadRoom(int savedEntryKills) {
 Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     const EnemyStats& st = ENEMIES[static_cast<int>(k)];
     // Story depths are squeezed back onto the old 12-depth strength curve; Endless carries on from there.
-    const int strength = depth <= QUEEN_DEPTH ? depth * STRENGTH_QUEEN_DEPTH / QUEEN_DEPTH
-                                              : depth - (QUEEN_DEPTH - STRENGTH_QUEEN_DEPTH);
+    constexpr int strengthQueenDepth = STRENGTH_QUEEN_DEPTH;
+    const int strength = depth <= queenDepth() ? depth * strengthQueenDepth / queenDepth()
+                                              : depth - (queenDepth() - strengthQueenDepth);
     const int over = std::max(0, strength - st.nativeDepth);
     float hpMul = diff().hpMul * (1.f + 0.05f * over) * (follower ? 0.7f : 1.f);
     float atkMul = diff().atkMul * (1.f + 0.035f * over) * (follower ? 0.8f : 1.f);
-    if (endless() && depth > QUEEN_DEPTH) {
-        hpMul *= 1.f + 0.09f * (depth - QUEEN_DEPTH);
-        atkMul *= 1.f + 0.06f * (depth - QUEEN_DEPTH);
+    if (endless() && depth > queenDepth()) {
+        hpMul *= 1.f + 0.09f * (depth - queenDepth());
+        atkMul *= 1.f + 0.06f * (depth - queenDepth());
     }
     Enemy e;
     e.kind = k;
@@ -464,21 +467,21 @@ Enemy Game::makeGuardianAdd(EnemyKind boss) {
     return add;
 }
 
-// Story has a boss every 4 depths: a mini-boss on 4 and 12, the Red Dragon on 8, the Queen on 16.
+// Story has a boss every six depths in new runs and every four depths in legacy saves.
 // Each run picks which mini-boss guards those depths from its seed. Queen means "no mini-boss here".
-EnemyKind areaGuardian(int depth, unsigned seed) {
+EnemyKind areaGuardian(int depth, unsigned seed, int spacing = BOSS_SPACING) {
     static const EnemyKind early[] = {EnemyKind::SlimeKing, EnemyKind::BoneLord, EnemyKind::Matriarch, EnemyKind::Lich};
     static const EnemyKind late[] = {EnemyKind::OgreChief, EnemyKind::ForgeTitan, EnemyKind::PitLord};
     const unsigned pick = (seed / 13u) ^ (seed >> 17);
-    if (depth == MINI_BOSS_EARLY_DEPTH) return early[pick % std::size(early)];
-    if (depth == MINI_BOSS_LATE_DEPTH) return late[pick % std::size(late)];
+    if (depth == spacing) return early[pick % std::size(early)];
+    if (depth == 3 * spacing) return late[pick % std::size(late)];
     return EnemyKind::Queen;
 }
 
 EnemyKind Game::bossAtDepth(int d) const {
-    if (!endless() && miniBoss(areaGuardian(d, runSeed))) return areaGuardian(d, runSeed);
-    if (!endless() || d <= QUEEN_DEPTH) return d == DRAGON_DEPTH ? EnemyKind::Dragon : EnemyKind::Queen;
-    return ((d - QUEEN_DEPTH) / BOSS_SPACING) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
+    if (!endless() && miniBoss(areaGuardian(d, runSeed, bossSpacing()))) return areaGuardian(d, runSeed, bossSpacing());
+    if (!endless() || d <= queenDepth()) return d == dragonDepth() ? EnemyKind::Dragon : EnemyKind::Queen;
+    return ((d - queenDepth()) / bossSpacing()) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
 }
 
 void Game::spawnMobs() {
@@ -497,8 +500,8 @@ void Game::spawnMobs() {
         return;
     }
     std::vector<EnemyKind> pool;
-    if (depth < STORY_DEPTHS && !(endless() && depth > QUEEN_DEPTH)) {
-        const DepthDef& d = DEPTHS[depth];
+    if (depth <= queenDepth()) {
+        const DepthDef& d = DEPTHS[storyPoolDepth(depth)];
         pool.assign(d.pool.begin(), d.pool.begin() + d.poolSize);
     } else {
         std::vector<EnemyKind> all = {EK::Skeleton, EK::Lizard, EK::Shaman, EK::Wraith, EK::Ogre, EK::Golem, EK::Demon, EK::Bat};
@@ -573,18 +576,18 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
     std::vector<MapNode> options;
     const int th = static_cast<int>(themeForDepth(next));
     auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
-    const bool storyPart = next <= QUEEN_DEPTH;
-    if ((!endless() && miniBoss(areaGuardian(next, runSeed))) || (storyPart && (next == DRAGON_DEPTH || next == QUEEN_DEPTH)) || (!storyPart && (next - QUEEN_DEPTH) % BOSS_SPACING == 0)) {
+    const bool storyPart = next <= queenDepth();
+    if ((!endless() && miniBoss(areaGuardian(next, runSeed, bossSpacing()))) || (storyPart && (next == dragonDepth() || next == queenDepth())) || (!storyPart && (next - queenDepth()) % bossSpacing() == 0)) {
         add(NodeType::Boss);
-    } else if (next == DRAGON_DEPTH - 1) {
+    } else if (next == dragonDepth() - 1) {
         add((rollInt(1, 100) <= 25) ? NodeType::Elite : NodeType::Fight);
         add(NodeType::Rest);
         add(NodeType::Altar);
-    } else if (storyPart && next == QUEEN_DEPTH - 1) {
+    } else if (storyPart && next == queenDepth() - 1) {
         add(NodeType::Rest);
         add(NodeType::Shop);
         add(NodeType::Altar);
-    } else if (!endless() && next == MINI_BOSS_LATE_DEPTH - 1) {
+    } else if (!endless() && next == lateGuardianDepth() - 1) {
         add(NodeType::Fight);
         add(NodeType::Mystery);
         constexpr NodeType sideDoors[] = {NodeType::Shop, NodeType::Rest, NodeType::Altar, NodeType::Treasure, NodeType::Cursed};
@@ -1081,8 +1084,8 @@ void Game::rollAltarOffers() {
     altarOffers.fill({-1, R_RARE});
     constexpr int rarityWeights[] = {54, 27, 14, 5};
     auto structurallyPossible = [&](int id) {
-        if (!endless() && depth >= DRAGON_DEPTH && (id == BLOOD_OATH || id == DRAGON_COVENANT)) return false;
-        if (!endless() && depth >= QUEEN_DEPTH - 2)
+        if (!endless() && depth >= dragonDepth() && (id == BLOOD_OATH || id == DRAGON_COVENANT)) return false;
+        if (!endless() && depth >= queenDepth() - 2)
             return id == QUEENS_COURT || (ALTAR_DEFS[id].immediate && id != BLIND_ORACLE && id != PRICE_OF_PASSAGE);
         return true;
     };
@@ -1104,8 +1107,8 @@ void Game::rollAltarOffers() {
         }
         altarOffers[slot] = {id, tier};
     };
-    if (depth == DRAGON_DEPTH - 1) altarOffers[1] = {DRAGON_COVENANT, R_LEGEND};
-    if (depth == QUEEN_DEPTH - 1) altarOffers[1] = {QUEENS_COURT, R_LEGEND};
+    if (depth == dragonDepth() - 1) altarOffers[1] = {DRAGON_COVENANT, R_LEGEND};
+    if (depth == queenDepth() - 1) altarOffers[1] = {QUEENS_COURT, R_LEGEND};
     pick(0, 0);
     if (altarOffers[1].bargain < 0) pick(1, 1);
     pick(2, -1);
@@ -1115,12 +1118,12 @@ const char* Game::altarBargainBlock(int choice) const {
     if (!altarOffered(choice)) return "Unavailable.";
     const AltarTrial trial = bargainTrial(choice);
     if (trial != AltarTrial::None && hero.altarTrial != AltarTrial::None) return "Trial already active.";
-    if (trial != AltarTrial::None && trial != AltarTrial::Court && !endless() && depth >= QUEEN_DEPTH - 2)
+    if (trial != AltarTrial::None && trial != AltarTrial::Court && !endless() && depth >= queenDepth() - 2)
         return "No time to finish the trial.";
     switch (choice) {
         case BLOOD_OATH:
             if (hero.bloodOath) return "Blood Oath already active.";
-            if (!endless() && depth >= DRAGON_DEPTH) return "No later boss reward in Story.";
+            if (!endless() && depth >= dragonDepth()) return "No later boss reward in Story.";
             break;
         case CRIMSON_TRADE:
             if (hero.hp <= altarTradeHp()) return "Too little HP.";
@@ -1131,18 +1134,18 @@ const char* Game::altarBargainBlock(int choice) const {
         case DRAGON_COVENANT:
             if (hero.altarTrial != AltarTrial::None) return "Trial already active.";
             if (hero.altarReward.valid()) return "Free a bag slot to claim your reward.";
-            if (!endless() && depth >= DRAGON_DEPTH) return "No Red Dragon ahead.";
+            if (!endless() && depth >= dragonDepth()) return "No Red Dragon ahead.";
             break;
         case TRIAL_OF_MIGHT:
             if (hero.altarTrial != AltarTrial::None) return "Trial already active.";
-            if (!endless() && depth >= QUEEN_DEPTH - 1) return "No time to spend the reward.";
+            if (!endless() && depth >= queenDepth() - 1) return "No time to spend the reward.";
             break;
         case SILVER_VOTIVE:
             if (static_cast<int>(hero.bag.size()) >= BAG_SIZE) return "Bag full.";
             if (hero.gold < altarVotiveGold()) return "Not enough gold.";
             break;
         case QUEENS_COURT:
-            if (!endless() && depth >= QUEEN_DEPTH) return "No Demon Queen ahead.";
+            if (!endless() && depth >= queenDepth()) return "No Demon Queen ahead.";
             if (profile.ach & (1u << ACH_COURT)) return "You already earned the Court Sigil.";
             break;
         case LAST_STAND:
@@ -1155,7 +1158,7 @@ const char* Game::altarBargainBlock(int choice) const {
         case SHATTERED_HOURGLASS:
             break;
         case MIRROR_DUEL:
-            if (!endless() && depth >= QUEEN_DEPTH - 2) return "No eligible duel ahead.";
+            if (!endless() && depth >= queenDepth() - 2) return "No eligible duel ahead.";
             if (hero.altarReward.valid() || hero.altarPrizeDepth >= 0) return "Claim your previous reward first.";
             break;
         case COLLECTOR:
@@ -1164,12 +1167,12 @@ const char* Game::altarBargainBlock(int choice) const {
             break;
         case BLIND_ORACLE:
             if (hero.oracleUntil > depth) return "The route is already revealed.";
-            if (!endless() && depth >= QUEEN_DEPTH - 2) return "The remaining doors are known.";
+            if (!endless() && depth >= queenDepth() - 2) return "The remaining doors are known.";
             if (hero.gold < altarOracleGold()) return "Not enough gold.";
             break;
         case PRICE_OF_PASSAGE:
             if (hero.passage) return "You already have a passage.";
-            if (!endless() && depth >= QUEEN_DEPTH - 2) return "No regular battle ahead.";
+            if (!endless() && depth >= queenDepth() - 2) return "No regular battle ahead.";
             break;
         case RELIC_BROKER:
             if (hero.bossBlessing != BossBlessing::None) return "A blessing is already active.";
