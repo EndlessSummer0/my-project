@@ -502,8 +502,16 @@ void Game::spawnMobs() {
     }
     std::vector<EnemyKind> pool;
     if (depth <= queenDepth()) {
-        const DepthDef& d = DEPTHS[storyPoolDepth(depth)];
-        pool.assign(d.pool.begin(), d.pool.begin() + d.poolSize);
+        const auto addRegularPool = [&](int index) {
+            const auto& entry = DEPTHS[index];
+            for (int i = 0; i < entry.poolSize; ++i)
+                if (!ENEMIES[static_cast<int>(entry.pool[i])].boss) pool.push_back(entry.pool[i]);
+        };
+        const int index = storyPoolDepth(depth);
+        // A stretched route can reuse the Dragon's table after its boss gate.
+        addRegularPool(index);
+        for (int next = index + 1; pool.empty() && next < STORY_DEPTHS; ++next) addRegularPool(next);
+        for (int previous = index - 1; pool.empty() && previous >= 0; --previous) addRegularPool(previous);
     } else {
         std::vector<EnemyKind> all = {EK::Skeleton, EK::Lizard, EK::Shaman, EK::Wraith, EK::Ogre, EK::Golem, EK::Demon, EK::Bat};
         std::shuffle(all.begin(), all.end(), rng);

@@ -995,6 +995,46 @@ void checkDailyChallenge(Game& game) {
     game.mode = 0;
 }
 
+void checkOrdinaryStoryPools(Game& game) {
+    game.mode = 0;
+    game.difficulty = 2;
+    game.newRun(ClassType::Swordsman);
+    const auto noBosses = [&] {
+        assert(!game.mobs.empty());
+        for (const auto& mob : game.mobs)
+            for (const auto& foe : mob.squad) assert(!ENEMIES[static_cast<int>(foe.kind)].boss);
+    };
+    for (bool legacy : {false, true}) {
+        game.legacyHeroRoute = legacy;
+        for (int curse = 1; curse <= 10; ++curse) {
+            game.curse = curse;
+            for (const auto node : {NodeType::Fight, NodeType::Elite, NodeType::Cursed}) {
+                game.depth = game.dragonDepth() + 1;
+                game.runSeed = 71517u + curse;
+                game.nodeType = node;
+                game.theme = game.themeForDepth(game.depth);
+                game.mobs.clear();
+                game.spawnMobs();
+                noBosses();
+                if (!legacy) assert(game.theme == Theme::Lair);
+            }
+        }
+        game.depth = game.dragonDepth();
+        game.nodeType = NodeType::Boss;
+        game.mobs.clear();
+        game.spawnMobs();
+        assert(game.mobs.size() == 1 && game.mobs[0].squad.size() == 1 &&
+               game.mobs[0].squad[0].kind == EnemyKind::Dragon);
+        game.hero.altarTrial = AltarTrial::Dragons;
+        game.mobs.clear();
+        game.spawnMobs();
+        assert(game.mobs[0].squad.size() == 3);
+        for (const auto& foe : game.mobs[0].squad) assert(foe.kind == EnemyKind::Dragon);
+        game.hero.altarTrial = AltarTrial::None;
+    }
+    game.curse = 0;
+}
+
 void checkAreaUpdate(Game& game) {
     game.mode = 0;
     game.difficulty = 1;
@@ -2209,6 +2249,7 @@ int main() {
     checkHardDefense28(game);
     checkKingDaily(game);
     checkRenderResourceLifetime(game);
+    checkOrdinaryStoryPools(game);
     checkAreaUpdate(game);
 
     game.difficulty = ESCALATION_DIFFICULTY;
