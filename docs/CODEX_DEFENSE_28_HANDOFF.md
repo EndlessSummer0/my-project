@@ -16,7 +16,7 @@ La referencia comprobada fue `deb0513da70eb7860a9ec33eea39c372de6ac779` (Parte 7
 - **Diario**. Archivo ausente, otro día válido y archivo ilegible se tratan por separado. El respaldo explícito conserva los bytes originales y el archivo sigue allí hasta que se confirma un nuevo intento. Los nombres de respaldo se numeran si ya existen. Seleccionar un defensor muestra su habilidad y no consume un intento. El botón de confirmación distingue oficial y práctica.
 - **Consejos**. Preferencia en Opciones y marcas por perfil. El aviso de reserva aparece tras un reclutamiento que deja al defensor en reserva. El aviso de ataque fuerte se muestra cuando ya existe esa intención.
 - **Distribución**. La guía incluye 4 puntos al inicio y por nivel, profundidades visibles 7/13/19/25 y combate contra grupos. El ZIP local se llama `DungeonOfTheDemonQueen-defense28-preview-windows.zip`. Falta abrir el ejecutable, jugar, guardar y continuar en Windows nativo.
-- **Pendiente independiente**. Tabla de enemigos de Héroes del piso 14, retesteo de Maldiciones 1–10 y experimento separado de Escalada Infinita.
+- **Héroes, cambio independiente**. El arreglo del piso 14 está en `8ea3a27`. La comprobación de Maldiciones y el banco de Escalada se detallan abajo.
 
 ## Pruebas
 
@@ -57,3 +57,28 @@ Variante 28 del 12%, desglosada por ruta, táctica y control:
 Todas las derrotas de la variante terminaron en el trono (casilla visible 5). Distribución por oleada: 18 (1), 19 (2), 21 (2), 22 (1), 24 (1), 25 (4), 26 (2), 27 (6), 28 (2), 30 (56).
 
 La variante del 12% consigue que muchas más invasiones salgan de la entrada, pero esta muestra no reproduce el 60/40. Reduce la tasa del 91,7% al 19,8%. El experimento que cambió una sola variable (cura del 8% en el Asalto Final) subió al 31,3%, todavía lejos de la meta. Se conserva el 12% solicitado como configuración optativa. El control sin límites muestra que los pesos explican gran parte de la diferencia con esta política. En el siguiente banco conviene variar solo la formación de la guardia final o la distribución de recursos en salas interiores, con playtests de Windows antes de mover el valor por defecto. El CSV local conserva oleadas ganadas, sala de derrota, mínimo de PV y uso de pociones por campaña.
+
+## Seguimiento del piso 14 y sanitizadores
+
+La ruta nueva comprime el índice de la tabla de encuentros. Tras el Dragón, el piso visible 14 todavía podía seleccionar la tabla que solo contenía al jefe. Las salas normales, élite y malditas filtran los jefes. Cuando la tabla queda vacía, usan la siguiente tabla de enemigos comunes o, si no existe, la anterior. Se conserva el tema visual y las rutas de los guardados antiguos. La batalla del Dragón y el pacto de tres dragones tienen sus propias rutas y conservan sus encuentros.
+
+`checkOrdinaryStoryPools` cubre los tres tipos de sala, Maldiciones 1–10, rutas nueva y antigua, el Dragón y su pacto. La suite normal y la compilada con `-fsanitize=address,undefined` terminaron con `Game checks passed` en Xvfb y con guardados desechables. La detección de fugas se desactivó para esta ejecución de SFML.
+
+En el banco de Héroes, el Espadachín automatizado completó las 8 semillas de cada Maldición 1–10. Es una comprobación de esa política en Linux. Para Escalada se compararon tres curvas emparejadas: 5% por baja, 3% por baja, y 3% para las primeras 25 bajas seguido de 1% hasta un tope de 75 bajas. Pasaron el primer jefe 4/8, 7/8 y 8/8 respectivamente. Ninguna completó el segundo jefe. La curva jugable de Escalada sigue al 5%.
+
+## Seguimiento del Asalto Final
+
+Se cambió una sola variable en el banco: los PV máximos de los defensores de la guardia designada durante la oleada 30. La cura del 12%, el trono, las oleadas anteriores, los niveles, las plazas y el límite de pociones conservaron los valores de la variante 28. Cada fila repite las tres rutas, Comando/Observar y ambas tácticas. La última fila usa ocho semillas nuevas.
+
+| Bono de PV | Victorias | Derrotas en oleada 30 | Llegadas al trono | Mediana del mínimo de PV de la Reina |
+| --- | ---: | ---: | ---: | ---: |
+| 28 sin bono | 19/96 | 56 | 237 | 0 |
+| +30% | 34/96 | 41 | 231 | 0 |
+| +60% | 54/96 | 21 | 229 | 34.5 |
+| +75% | 57/96 | 18 | 225 | 65 |
+| +90% | 63/96 | 12 | 218 | 145 |
+| +75%, semillas nuevas | 61/96 | 13 | 256 | 53 |
+
+La variante jugable conserva los valores originales de la 28. Estos bonos se probaron en una copia del banco de Linux. No forman parte del ejecutable. El CSV permite revisar cada ruta y cada semilla por separado.
+
+El ZIP local `DungeonOfTheDemonQueen-defense28-floor14-preview-windows.zip` contiene el ejecutable recompilado después del arreglo del piso 14. Se verificaron su integridad, el ejecutable x86-64 de Windows y el README con CRLF. El entorno Linux carece de un Windows nativo para abrir, jugar, guardar y continuar. El ZIP de Parte 7 enlazado en el repositorio mantiene su contenido anterior.
