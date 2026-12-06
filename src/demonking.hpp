@@ -981,6 +981,7 @@ sf::FloatRect kingPerkCard(int i) {
 sf::FloatRect kingUnitCard(int i) { return {25.f + 252.f * (i % 3), 242.f + 40.f * (i / 3), 244.f, 37.f}; }
 constexpr KingRoom KING_EDIT_TYPES[] = {KingRoom::Combat, KingRoom::Trap, KingRoom::Regeneration, KingRoom::Curse, KingRoom::Treasure};
 sf::FloatRect kingTypeCard(int i) { return {24.f + 152.f * i, 181.f, 144.f, 28.f}; }
+const sf::FloatRect KING_DAILY_BEGIN_BUTTON{448.f, 465.f, 176.f, 34.f};
 sf::FloatRect kingDailyChoice(int i) { return {92.f, 174.f + i * 70.f, 616.f, 55.f}; }
 sf::FloatRect kingPanelChoice(int i) { return {92.f, 126.f + 82.f * i, 616.f, 55.f}; }
 sf::FloatRect kingBattleChoice(int i) { return {110.f + 199.f * i, 428.f, 188.f, 32.f}; }
@@ -1085,7 +1086,7 @@ void Game::kingWidgets() {
                 addWidget(kingAction(4), W_KING_DAILY_BACKUP);
                 break;
             }
-            if (kingDailyChoiceIndex >= 0) addWidget(kingAction(3), W_KING_DAILY_BEGIN);
+            if (kingDailyChoiceIndex >= 0) addWidget(KING_DAILY_BEGIN_BUTTON, W_KING_DAILY_BEGIN);
             if (king.dailyDay == today()) addWidget(kingAction(4), W_KING_DAILY_RESUME);
             if (king.dailyDay != today() || (king.phase == KingPhase::Results && (king.lost || king.completed)))
                 for (int i = 0; i < 3; ++i) addWidget(kingDailyChoice(i), W_KING_DAILY_RECRUIT + i);
@@ -1487,7 +1488,7 @@ void Game::drawKing() {
         if (king.dailyDay == day)
             drawButton(window, kingAction(4), T(king.phase == KingPhase::Results ? "Results" : "Continue"), focused(W_KING_DAILY_RESUME));
         if (kingDailyChoiceIndex >= 0)
-            drawButton(window, kingAction(3), T(tries ? "Start practice attempt" : "Start official attempt"),
+            drawButton(window, KING_DAILY_BEGIN_BUTTON, T(tries ? "Start practice attempt" : "Start official attempt"),
                        focused(W_KING_DAILY_BEGIN), true, "", 11);
         return;
     }
@@ -1604,8 +1605,11 @@ void Game::drawKing() {
     if (state != State::KingSetup && state != State::KingDifficulty)
         drawButton(window, kingAction(0), T(state == State::KingRecruit || state == State::KingManage || state == State::KingPerks || state == State::KingRoomMenu || state == State::KingHistory || state == State::KingHelp ? "Back" : "Menu"),
                    focused(W_KING_BACK));
-    if (!toasts.empty()) drawTextFit(window, toasts.front().text, 400.f, 443.f, 13, 750.f, copy, true);
-    if (kingSaveFailed) drawText(window, T("Campaign save unavailable."), 400.f, 443.f, 13, sf::Color(255, 140, 140), true);
+    const float noticeY = state == State::KingRoomMenu ? 77.f : state == State::KingDungeon ? 402.f : 443.f;
+    if (kingSaveFailed)
+        drawTextFit(window, T("Campaign save unavailable."), 400.f, noticeY, 11, 750.f, sf::Color(255, 140, 140), true);
+    else if (!toasts.empty())
+        drawTextFit(window, toasts.front().text, 400.f, noticeY, 11, 750.f, copy, true);
 
     if (state == State::KingDifficulty) {
         drawTitle(T("Choose campaign difficulty"), 86.f, 23, heading);
