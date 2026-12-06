@@ -643,6 +643,8 @@ struct Game {
     bool kingRoomShows(const KingDefender& unit) const;
     void kingHealDefender(KingDefender& unit);
     int kingRoomCapacity(int room) const;
+    void drawKingEditPreview(unsigned mask, float y);
+    bool kingCanAssign(int room, const KingDefender& unit) const;
     void kingActivate(int id);
     void kingWidgets();
     void drawKing();

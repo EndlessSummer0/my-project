@@ -720,8 +720,11 @@ void Game::useConsumable(int c) {
     switch (c) {
         case C_POTION: {
             const int before = hero.hp;
-            hero.hp = std::min(hero.maxHp, hero.hp + potionHeal());
-            addLog(F("You drink a potion (+{0} HP).", hero.hp - before));
+            const bool invader = kingActive && king.phase == KingPhase::Invasion && king.defense28();
+            const int heal = invader ? std::max(1, (hero.maxHp * 12 + 99) / 100) : potionHeal();
+            hero.hp = std::min(hero.maxHp, hero.hp + heal);
+            addLog(invader ? F("{0} drinks a potion (+{1} HP).", T(info().name), hero.hp - before)
+                           : F("You drink a potion (+{0} HP).", hero.hp - before));
             floatText(heroEffectOrigin() + sf::Vector2f(0, -70), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120), 22);
             burst(heroEffectOrigin() + sf::Vector2f(0, 30), 30, sf::Color(120, 255, 140), 20.f, 80.f, 2.f, 4.f, 1.f, -90.f, true);
             audio.play(Sfx::Heal);
@@ -762,7 +765,11 @@ void Game::useConsumable(int c) {
             break;
     }
     --hero.cons[c];
-    if (c == C_POTION) ++hero.stats.potions;
+    if (c == C_POTION) {
+        ++hero.stats.potions;
+        if (kingActive && king.defense28() && king.phase == KingPhase::Invasion && !kingInParty())
+            king.potions = hero.cons[C_POTION];
+    }
 }
 
 void Game::battleAction(int choice) {

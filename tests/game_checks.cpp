@@ -1200,6 +1200,100 @@ void checkKingBestiary(Game& game) {
     game.kingActivate(W_KING_BACK);
 }
 
+void checkHardDefense28(Game& g) {
+    g.mode = MODE_DEMON_KING;
+    g.kingActive = true;
+    g.kingNewDifficulty = 2;
+    g.kingNewRule = KingRule::Roguelike;
+    g.newKing();
+    g.king.shortRestriction = 2;
+    g.king.longRestriction = 3;
+    auto& k = g.king;
+    assert(k.defense28());
+    assert((kingWeightSlots(k, k.built, 0) == std::array<int, 3>{2, 0, 1}));
+    assert((kingWeightSlots(k, k.built, 2) == std::array<int, 3>{1, 1, 1}));
+    assert(kingGuard(k, k.built) == 3);
+    assert((kingWeightSlots(k, k.built, 4) == std::array<int, 3>{0, 0, 2}));
+    k.dp = 1000;
+    g.kingSelected = 0;
+    assert(g.kingRecruit(7) && g.kingRecruit(6) && g.kingRecruit(2));
+    assert(k.roster[0].room == 0 && k.roster[1].room == -1 && k.roster[2].room == 0);
+    k.roster[0].hp = 0;
+    k.roster[0].recovery = 1;
+    assert(g.kingCanAssign(0, k.roster[1]));
+    k.roster[1].room = 0;
+    g.kingHealDefender(k.roster[0]);
+    assert(k.roster[0].room == -1 && k.roster[1].room == 0);
+    // Build the three-room detour, then remove the shortcut.
+    for (int i : {6, 7, 8}) { g.kingSelected = i; assert(g.kingEditRoom(true)); }
+    assert(k.dp == 1000 - 110 - 75 - 25 - 45 - 50 - 55);
+    g.kingSelected = 2;
+    assert(g.kingEditRoom(false));
+    assert(kingDistances(k.built, 0)[3] == 5 && kingGuard(k, k.built) == 3);
+    assert((kingWeightSlots(k, k.built, 3) == std::array<int, 3>{0, 1, 2}));
+    const auto layout = k.built;
+    k.closedRoom = 7;
+    assert((kingWeightSlots(k, layout, 3) == std::array<int, 3>{0, 1, 2}));
+
+    for (int wave : {5, 6, 8, 9, 11, 12, 17, 18, 21, 22, 23, 24, 25, 29, 30}) {
+        k.phase = KingPhase::Planning;
+        k.completed = false;
+        k.pendingEvent = k.closedRoom = -1;
+        k.loot.clear();
+        k.serial = wave - 1;
+        k.wins = 20;
+        k.memory.clear();
+        k.festival = false;
+        const int expected = wave / 6;
+        for (int i = 0; i < 3; ++i) {
+            const int actual = g.kingPreview(i).level;
+            k.shortRestriction = 0;
+            const int base = g.kingPreview(i).level;
+            k.shortRestriction = 2;
+            assert(actual - base == (wave < 9 || wave == 30 ? 0 : 1 + (wave >= 22 && i == (wave - 22) % 3)));
+        }
+        g.startInvasion();
+        assert(k.phase == KingPhase::Invasion && k.serial == wave && k.party == 3);
+        assert(g.saveKing() && g.loadKing());
+        g.loadKingParty();
+        for (const auto& f : g.partyFighters) assert(f.hero.cons[C_POTION] == expected);
+        if (wave == 24 || wave == 30) {
+            g.enterKingRoom();
+            g.partyOrder[0] = 0;
+            g.partyOrderSize = 1;
+            g.partyCursor = 0;
+            g.partyFighters[0].hero.hp = 1;
+            g.playPartyTurn(-1);
+            assert(g.partyFighters[0].hero.cons[C_POTION] == expected - 1);
+            assert(g.partyFighters[1].hero.cons[C_POTION] == expected);
+            assert(g.saveKing() && g.loadKing());
+            g.advanceKing();
+            g.enterKingRoom();
+            assert(g.partyFighters[0].hero.cons[C_POTION] == expected - 1);
+        }
+    }
+    // Use a late-wave solo formation without overriding its threat/party rules.
+    k.phase = KingPhase::Planning;
+    k.completed = false;
+    k.pendingEvent = -1;
+    k.loot.clear();
+    k.serial = 23;
+    k.wins = 0;
+    g.startInvasion();
+    assert(k.party == 1 && k.potions == 4);
+    g.enterKingRoom();
+    g.hero.hp = 1;
+    const int hp = g.hero.maxHp;
+    g.useConsumable(C_POTION);
+    assert(g.hero.hp == 1 + (hp * 12 + 99) / 100 && k.potions == 3);
+    assert(g.saveKing() && g.loadKing());
+    g.advanceKing();
+    g.enterKingRoom();
+    assert(g.hero.cons[C_POTION] == 3);
+    g.kingActive = false;
+    assert(g.loadRun());
+}
+
 void checkKingDaily(Game& game) {
     const auto campaign = readKeyValues(KING_FILE);
     game.mode = MODE_DEMON_KING;
@@ -2041,6 +2135,7 @@ int main() {
     checkKingParties(game);
     checkKingRoomRecoveryAndPerks(game);
     checkKingBestiary(game);
+    checkHardDefense28(game);
     checkKingDaily(game);
     checkRenderResourceLifetime(game);
     checkAreaUpdate(game);

@@ -3,6 +3,56 @@
 #include <tuple>
 
 bool kingLayoutValid(unsigned mask);
+bool kingAdjacent(int a, int b);
+std::array<int, KING_ROOMS> kingDistances(unsigned open, int start);
+int kingAdvanceLevels(const KingCampaign& king, int wave, int party, int index) {
+    if (!king.defense28() || party != 3 || wave < 9 || wave >= KING_GOAL) return 0;
+    return 1 + (wave >= 22 && index == (wave - 22) % 3);
+}
+
+int kingGuard(const KingCampaign& king, unsigned mask) {
+    const auto distance = kingDistances(mask & ~(1u << KING_THRONE), 0);
+    int guard = -1;
+    for (int i = 0; i < KING_ROOMS; ++i)
+        if (distance[i] >= 0 && kingAdjacent(i, KING_THRONE) && (mask & (1u << i)) &&
+            king.slots[i].type == KingRoom::Combat && (guard < 0 || distance[i] > distance[guard]))
+            guard = i;
+    return guard;
+}
+
+std::array<int, 3> kingWeightSlots(const KingCampaign& king, unsigned mask, int room) {
+    if (!(mask & (1u << room))) return {};
+    if (room == KING_THRONE) return {0, 0, 2};
+    if (king.slots[room].type != KingRoom::Combat) return {};
+    if (!king.defense28()) return {0, 0, 3};
+    const auto distance = kingDistances(mask, 0);
+    if (room == kingGuard(king, mask)) return {0, 1, 2};
+    const int early = __builtin_popcount(mask) > KING_LEGACY_ROOMS ? king.longRestriction : king.shortRestriction;
+    if (distance[room] < early) return {2, 0, 1};
+    if (distance[room] < 5) return {1, 1, 1};
+    return {0, 2, 1};
+}
+
+bool kingFormationFits(const KingCampaign& king, unsigned mask, int room, const KingDefender* extra = nullptr) {
+    auto slots = kingWeightSlots(king, mask, room);
+    std::array<int, 3> used{};
+    for (const auto& unit : king.roster) {
+        if (&unit != extra && unit.room == room && unit.hp > 0 && !unit.recovery)
+            ++used[static_cast<int>(KING_WEIGHTS[unit.recruit])];
+    }
+    if (extra) ++used[static_cast<int>(KING_WEIGHTS[extra->recruit])];
+    return used[2] <= slots[2] && used[2] + used[1] <= slots[2] + slots[1] &&
+           used[2] + used[1] + used[0] <= slots[2] + slots[1] + slots[0];
+}
+
+int kingBlockedEdit(const KingCampaign& king, unsigned mask) {
+    for (int room = 0; room < KING_ROOMS; ++room) {
+        if (!(mask & (1u << room)) && std::any_of(king.roster.begin(), king.roster.end(),
+                [room](const KingDefender& unit) { return unit.room == room; })) return room;
+        if (!kingFormationFits(king, mask, room)) return room;
+    }
+    return -1;
+}
 int kingUpgradeCost(int level);
 std::string kingUpgradeEffect(KingRoom type, int level);
 extern const sf::Color KING_FAMILY_COLORS[];
@@ -61,6 +111,7 @@ bool Game::saveKing() {
     out << "\ndefenderProgress";
     for (const auto& unit : king.roster) out << ' ' << unit.id << ' ' << unit.xp << ' ' << unit.evolved;
     out << '\n';
+    if (king.defense28()) out << "kingDefense28 " << king.shortRestriction << ' ' << king.longRestriction << '\n';
     out << "kingDifficulty " << king.difficulty << "\ngrid " << king.built;
     for (int i = KING_LEGACY_ROOMS; i < KING_ROOMS; ++i)
         out << ' ' << static_cast<int>(king.slots[i].type) << ' ' << king.slots[i].upgraded << ' ' << king.kills[i];
@@ -146,6 +197,12 @@ bool Game::loadKing() {
     saved.party = std::clamp(meta[6], 1, 3);
     saved.invader = std::clamp(meta[7], 0, saved.party);
     saved.room = std::clamp(meta[8], 0, KING_ROOMS - 1);
+    saved.difficulty = std::clamp(getInt(kv, "kingDifficulty", 1), 0, 2);
+    const auto defense = getInts(kv, "kingDefense28");
+    if (defense.size() == 2 && !kingDailySlot && saved.difficulty == 2) {
+        saved.shortRestriction = std::clamp(defense[0], 0, 5);
+        saved.longRestriction = std::clamp(defense[1], 1, 5);
+    }
     const auto progress = getInts(kv, "progress");
     if (progress.size() == 14) {
         saved.command = progress[0] != 0;
@@ -156,7 +213,7 @@ bool Game::loadKing() {
         saved.waveLevel = std::clamp(progress[5], 1, 41);
         saved.curseMask = std::clamp(progress[6], 0, 3);
         saved.trapDamage = std::clamp(progress[7], 0, 9999);
-        saved.potions = std::clamp(progress[8], 0, 3);
+        saved.potions = std::clamp(progress[8], 0, saved.potionLimit());
         saved.treasureBonus = std::clamp(progress[9], 0, 500);
         saved.lostDP = std::clamp(progress[10], 0, 100000000);
         for (int i = 0; i < 3; ++i)
@@ -180,10 +237,9 @@ bool Game::loadKing() {
     if (saved.grouped) for (int i = 0; i < 3; ++i) {
         const auto value = [&](int field) { return std::clamp(partyProgress[i * 14 + field], field == 0 ? -1 : 0, 9999); };
         saved.invaders[i] = {value(0),value(1),value(2),value(3),value(4),value(5),value(6),value(7),
-                             value(8),value(9),value(10),value(11),value(12),value(13)};
+                             value(8),value(9),value(10),value(11),value(12),std::min(value(13), saved.potionLimit())};
     }
     const auto unitProgress = getInts(kv, "defenderProgress");
-    saved.difficulty = std::clamp(getInt(kv, "kingDifficulty", 1), 0, 2);
     const auto grid = getInts(kv, "grid");
     if (grid.size() == 1 + 3 * (KING_ROOMS - KING_LEGACY_ROOMS)) {
         saved.built = static_cast<unsigned>(grid[0]) & ((1u << KING_ROOMS) - 1);
@@ -405,6 +461,13 @@ void Game::newKing() {
     king.rule = kingNewRule;
     king.seed = static_cast<int>(std::random_device{}() & 0x7fffffffu);
     king.difficulty = difficulty = kingNewDifficulty;
+    if (difficulty == 2 && !kingDailySlot) {
+        const char* variant = std::getenv("DQ_HARD_DEFENSE");
+        if (variant && std::string_view(variant) == "28") {
+            king.shortRestriction = 2;
+            king.longRestriction = 3;
+        }
+    }
     if (king.rule == KingRule::Roguelite) king.dp += std::min(100, profile.demonKingBest / 3 * 10);
     kingSelected = 0;
     state = State::KingDungeon;
@@ -428,12 +491,16 @@ int Game::kingRoomCapacity(int room) const {
     return type == KingRoom::Combat ? 3 : type == KingRoom::Throne ? 2 : 0;
 }
 
+bool Game::kingCanAssign(int room, const KingDefender& unit) const {
+    return kingFormationFits(king, king.built, room, &unit);
+}
+
 bool Game::kingRoomShows(const KingDefender& unit) const {
     return kingRoomCapacity(kingSelected) > 0 && (unit.room == kingSelected || unit.room < 0);
 }
 
 void Game::kingHealDefender(KingDefender& unit) {
-    if ((unit.hp <= 0 || unit.recovery) && unit.room >= 0 && kingRoomCount(unit.room) >= kingRoomCapacity(unit.room))
+    if ((unit.hp <= 0 || unit.recovery) && unit.room >= 0 && !kingCanAssign(unit.room, unit))
         unit.room = -1;
     unit.hp = kingDefenderMax(unit);
     unit.recovery = 0;
@@ -443,8 +510,8 @@ bool Game::kingRecruit(int recruit) {
     if (king.phase != KingPhase::Planning || recruit < 0 || recruit >= static_cast<int>(std::size(KING_RECRUITS)) ||
         king.roster.size() >= KING_ROSTER_LIMIT || king.dp < KING_RECRUITS[recruit].price) return false;
     KingCampaign before = king;
-    const int room = kingRoomCount(kingSelected) < kingRoomCapacity(kingSelected) ? kingSelected : -1;
-    KingDefender unit{king.nextId++, recruit, room, 0, 0};
+    KingDefender unit{king.nextId++, recruit, -1, 0, 0};
+    if (kingCanAssign(kingSelected, unit)) unit.room = kingSelected;
     unit.hp = kingDefenderMax(unit);
     king.dp -= KING_RECRUITS[recruit].price;
     king.roster.push_back(unit);
@@ -483,6 +550,10 @@ void Game::startInvasion() {
     king.fled = king.bounty = king.lootTaken = 0;
     for (int i = 0; i < king.party; ++i) king.trails[i].hero = kingPreview(i);
     ++king.serial;
+    if (king.defense28()) {
+        king.potions = std::min(5, king.serial / 6);
+        for (int i = 0; i < king.party; ++i) king.invaders[i].potions = king.potions;
+    }
     king.curseMask = king.trapDamage = king.treasureBonus = king.lostDP = 0;
     king.invader = king.room = king.earned = 0;
     king.hp = -1;
@@ -544,8 +615,8 @@ void Game::enterKingRoom() {
         king.smoke = king.barrier = king.barrierTurns = 0;
         king.curseMask = king.trapDamage = king.curseExtra = 0;
         king.rulerStage = 0;
-        king.potions = king.waveThreat >= 3 ? 2 : king.waveThreat >= 1 ? 1 : 0;
-        if (king.branching && king.trails[king.invader].hero.id &&
+        if (!king.defense28()) king.potions = king.waveThreat >= 3 ? 2 : king.waveThreat >= 1 ? 1 : 0;
+        if (!king.defense28() && king.branching && king.trails[king.invader].hero.id &&
             (king.trails[king.invader].hero.type == static_cast<int>(KingRoom::Curse) ||
              king.trails[king.invader].hero.personality == KP_ZEALOT)) ++king.potions;
     }
@@ -867,7 +938,11 @@ void Game::tickKing() {
         loseBattle();
         return;
     }
-    if (king.waveThreat >= 1 && hero.cons[C_POTION] > 0 && hero.hp * (king.branching && king.trails[king.invader].hero.personality == KP_CAUTIOUS ? 3 : 2) < hero.maxHp) {
+    if (king.defense28() && hero.cons[C_POTION] > 0 && hero.hp * 2 < hero.maxHp) {
+        useConsumable(C_POTION);
+        saveKing();
+    }
+    if (!king.defense28() && king.waveThreat >= 1 && hero.cons[C_POTION] > 0 && hero.hp * (king.branching && king.trails[king.invader].hero.personality == KP_CAUTIOUS ? 3 : 2) < hero.maxHp) {
         kingAI = true;
         battleAction(5);
         battleAction(1);
@@ -1049,7 +1124,7 @@ void Game::kingWidgets() {
                     if (!kingRoomShows(unit)) continue;
                     const auto card = kingUnitCard(visible++);
                     if (unit.room == kingSelected || (unit.hp > 0 && !unit.recovery &&
-                        kingRoomCount(kingSelected) < kingRoomCapacity(kingSelected)))
+                        kingCanAssign(kingSelected, unit)))
                         addWidget(card, W_KING_UNIT + i);
                 }
             }
@@ -1335,6 +1410,16 @@ void Game::kingActivate(int id) {
     if (id >= W_KING_SET_ROOM && id < W_KING_SET_ROOM + 5 && kingSelected != KING_THRONE) {
         const auto next = KING_EDIT_TYPES[id - W_KING_SET_ROOM];
         if (next == room.type) return;
+        if (king.defense28()) {
+            room.type = next;
+            const int blocked = kingBlockedEdit(king, king.built);
+            room.type = before.slots[kingSelected].type;
+            if (blocked >= 0 || (next != KingRoom::Combat &&
+                std::any_of(king.roster.begin(), king.roster.end(), [this](const KingDefender& u) { return u.room == kingSelected; }))) {
+                toast(T("Demon King"), F("Move defenders out of room {0} first.", (blocked >= 0 ? blocked : kingSelected) + 1), sf::Color(225, 140, 150));
+                return;
+            }
+        }
         const int cost = kingRoomPrice(next);
         if (king.dp + kingRoomUpgradeRefund(kingSelected) < cost) { audio.play(Sfx::Error); return; }
         king.dp += kingRoomUpgradeRefund(kingSelected) - cost;
@@ -1347,7 +1432,7 @@ void Game::kingActivate(int id) {
         auto& unit = king.roster[id - W_KING_UNIT];
         if (!kingRoomShows(unit)) return;
         if (unit.room == kingSelected) unit.room = -1;
-        else if (unit.hp > 0 && !unit.recovery && kingRoomCount(kingSelected) < kingRoomCapacity(kingSelected)) unit.room = kingSelected;
+        else if (unit.hp > 0 && !unit.recovery && kingCanAssign(kingSelected, unit)) unit.room = kingSelected;
         else { audio.play(Sfx::Error); return; }
     } else { audio.play(Sfx::Error); return; }
     kingCommit(std::move(before));
@@ -1756,6 +1841,11 @@ void Game::drawKing() {
         drawButton(window, kingBookButton(), T("Bestiary"), focused(W_KING_BOOK), true, "", 12);
         const bool final = kingFinalNext();
         drawButton(window, {727.f, 27.f, 41.f, 31.f}, T("?"), focused(W_KING_HELP));
+        if (king.defense28()) {
+            const int guard = kingGuard(king, king.built);
+            if (guard >= 0)
+                drawTextFit(window, F("Final guard: room {0}", guard + 1), 32.f, 83.f, 11, 237.f, heading);
+        }
         drawTextFit(window, king.completed ? F("Invasion {0}", king.serial + 1) :
                     F("Invasion {0} / {1}", std::min(king.serial + 1, kingGoal()), kingGoal()),
                     32.f, 61.f, 14, 238.f, heading);
@@ -1794,6 +1884,7 @@ void Game::drawKing() {
         }
         drawPanel(window, {112.f, 171.f, 576.f, 140.f});
         drawText(window, F("Build a Combat room for {0} DP", cost), 400.f, 195.f, 18, heading, true);
+        if (king.defense28()) drawKingEditPreview(king.built | (1u << kingSelected), 282.f);
         drawTextFit(window, neighbors.empty() ? T("Build next to an existing room.") : F("Connects to: {0}", neighbors),
                     400.f, 240.f, 13, 545.f, copy, true);
         drawButton(window, kingAction(4), F("Build: {0} DP", cost), focused(W_KING_BUILD), !neighbors.empty() && king.dp >= cost);
@@ -1817,6 +1908,11 @@ void Game::drawKing() {
         if (cost)
             drawButton(window, kingAction(3), F("Upgrade: {0} DP", cost), focused(W_KING_UPGRADE), king.dp >= cost, "", 12);
     }
+    if (king.defense28() && kingRoomCapacity(kingSelected) && kingSelected != KING_THRONE) {
+        const auto slots = kingWeightSlots(king, king.built, kingSelected);
+        drawTextFit(window, F("{0} light / {1} medium / {2} heavy", slots[0], slots[1], slots[2]),
+                    400.f, 231.f, 11, 735.f, heading, true);
+    }
     if (kingRoomCapacity(kingSelected) > 0)
         drawTextFit(window, F("{0}/{1} defenders ready · Select to assign or move to reserve",
                              kingRoomCount(kingSelected), kingRoomCapacity(kingSelected)),
@@ -1828,7 +1924,7 @@ void Game::drawKing() {
         const auto r = kingUnitCard(visible++);
         const bool ready = unit.hp > 0 && !unit.recovery;
         const bool assigned = unit.room == kingSelected;
-        const bool available = ready && kingRoomCount(kingSelected) < kingRoomCapacity(kingSelected);
+        const bool available = ready && kingCanAssign(kingSelected, unit);
         drawCard(window, r, focused(W_KING_UNIT + i), assigned || available, assigned ? heading : sf::Color(110, 88, 132));
         const auto base = KING_RECRUITS[unit.recruit].kind;
         const char* name = ENEMIES[static_cast<int>(unit.evolved ? kingEvolution(base) : base)].name;
@@ -1848,6 +1944,8 @@ void Game::drawKing() {
                        focused(W_KING_SET_ROOM + i), king.dp + kingRoomUpgradeRefund(kingSelected) >= cost, "", 12);
         }
     }
+    if (king.defense28() && kingSelected != 0 && kingSelected != KING_THRONE)
+        drawKingEditPreview(king.built & ~(1u << kingSelected), 447.f);
     if (king.slots[kingSelected].type == KingRoom::Trap && !king.slots[kingSelected].upgraded)
         drawButton(window, kingAction(2), F("Upgrade trap: {0} DP", KING_TRAP_UPGRADE), focused(W_KING_TRAP),
                    king.dp >= KING_TRAP_UPGRADE, "", 12);
@@ -2039,6 +2137,26 @@ bool kingLayoutValid(unsigned mask) {
     return true;
 }
 
+void Game::drawKingEditPreview(unsigned mask, float y) {
+    if (!kingLayoutValid(mask)) {
+        drawTextFit(window, T("This edit would disconnect the dungeon."), 400.f, y, 11, 735.f, sf::Color::White, true);
+        return;
+    }
+    const int guard = kingGuard(king, mask);
+    const int blocked = kingBlockedEdit(king, mask);
+    std::string changes;
+    for (int i = 0; i < KING_ROOMS; ++i) {
+        if (!(mask & (1u << i))) continue;
+        const auto slots = kingWeightSlots(king, mask, i);
+        if (slots == kingWeightSlots(king, king.built, i)) continue;
+        if (!changes.empty()) changes += " | ";
+        changes += F("{0}: {1}/{2}/{3}", i + 1, slots[0], slots[1], slots[2]);
+    }
+    if (guard >= 0) changes = F("Final guard: room {0}", guard + 1) + " | " + changes;
+    if (blocked >= 0) changes = F("Move defenders out of room {0} first.", blocked + 1) + " | " + changes;
+    drawTextFit(window, changes, 400.f, y, 11, 735.f, sf::Color::White, true);
+}
+
 bool Game::kingEditRoom(bool build) {
     if (king.phase != KingPhase::Planning || kingSelected == 0 || kingSelected == KING_THRONE) return false;
     const auto bit = 1u << kingSelected;
@@ -2050,6 +2168,13 @@ bool Game::kingEditRoom(bool build) {
         toast(T("Demon King"), T("Keep every room connected to the Entrance and Throne."), sf::Color(225, 140, 150));
         audio.play(Sfx::Error);
         return false;
+    }
+    if (king.defense28()) {
+        const int blocked = kingBlockedEdit(king, candidate);
+        if (blocked >= 0) {
+            toast(T("Demon King"), F("Move defenders out of room {0} first.", blocked + 1), sf::Color(225, 140, 150));
+            return false;
+        }
     }
     KingCampaign before = king;
     king.built = candidate;
@@ -2101,6 +2226,7 @@ KingMemory Game::kingPreview(int index, int offset) const {
         return {0, cls, level + (serial == 10 && index == 2 ? 2 : 0), static_cast<int>((roll / 19u) % 5),
                 static_cast<int>((roll / 87u) % 3), 0, 0};
     }
+    const int extra = kingAdvanceLevels(king, serial, kingParty(), index);
     const int partyPenalty = std::max(0, kingParty() - 1) * 2 + (kingParty() == 3 && king.difficulty == 2 ? 1 : 0);
     if (offset == 1 && kingFinalNext()) {
         const int cls = static_cast<int>(kingClass(serial, index));
@@ -2111,11 +2237,12 @@ KingMemory Game::kingPreview(int index, int offset) const {
         remembered.level = std::min(80, remembered.level + 1 + (serial / 2) % 2);
         if (partyPenalty) remembered.level = std::min(remembered.level, std::max(1, kingLevelFor(kingThreat()) - partyPenalty + 2));
         if (offset == 1 && king.treasureMap && kingParty() == 1) remembered.personality = KP_GREEDY;
+        remembered.level += extra;
         return remembered;
     }
     const int cls = static_cast<int>(kingClass(serial, index));
     const int personality = offset == 1 && king.treasureMap && index == kingParty() - 1 ? KP_GREEDY : (serial - 1 + index * 2) % 5;
-    return {0, cls, std::max(1, kingLevelFor(kingThreat()) - partyPenalty), personality, (serial + cls + index) % 3, 0, 0};
+    return {0, cls, std::max(1, kingLevelFor(kingThreat()) - partyPenalty) + extra, personality, (serial + cls + index) % 3, 0, 0};
 }
 
 const char* kingHeroName(const KingMemory& memory) {
@@ -2135,7 +2262,10 @@ void Game::kingRemember(KingTrail& trail) {
     invader.type = static_cast<int>(king.slots[trail.worst].type);
     king.memory.erase(std::remove_if(king.memory.begin(), king.memory.end(),
         [&](const KingMemory& m) { return m.id == invader.id; }), king.memory.end());
-    king.memory.push_back(invader);
+    KingMemory remembered = invader;
+    for (int i = 0; i < king.party; ++i)
+        if (&trail == &king.trails[i]) remembered.level = std::max(1, remembered.level - kingAdvanceLevels(king, king.serial, king.party, i));
+    king.memory.push_back(remembered);
     if (king.memory.size() > 8) king.memory.erase(king.memory.begin());
 }
 
@@ -2721,7 +2851,7 @@ void Game::loadKingParty() {
             auto& v = king.invaders[i];
             if (v.hp < 0) {
                 v.hp = hero.maxHp; v.mp = hero.maxMp;
-                v.potions = king.finalAssault && i == 2 ? 1 : 0;
+                if (!king.defense28()) v.potions = king.finalAssault && i == 2 ? 1 : 0;
             }
             hero.hp = std::clamp(v.hp, 0, hero.maxHp);
             hero.mp = std::clamp(v.mp, 0, hero.maxMp);
@@ -2729,7 +2859,7 @@ void Game::loadKingParty() {
             hero.burnTurns = v.burn; hero.burnDmg = v.burnDmg;
             hero.weakTurns = v.weak; hero.sunderTurns = v.sunder;
             hero.smokeTurns = v.smoke; hero.barrier = v.barrier; hero.barrierTurns = v.barrierTurns;
-            hero.cons[C_POTION] = std::clamp(v.potions, 0, 3);
+            hero.cons[C_POTION] = std::clamp(v.potions, 0, king.potionLimit());
             member.hero = hero;
             classes[count++] = hero.cls;
         }
@@ -3124,7 +3254,10 @@ void Game::restorePartyBattle() {
         };
         std::apply([&](auto&... value) { (read(value), ...); }, values);
     };
-    for (auto& member : partyFighters) fields(partyHeroFields(member));
+    for (auto& member : partyFighters) {
+        fields(partyHeroFields(member));
+        member.hero.cons[C_POTION] = std::min(member.hero.cons[C_POTION], king.potionLimit());
+    }
     for (auto& e : foes()) {
         fields(partyFoeFields(e));
         e.maxHp = std::max(1, e.maxHp);

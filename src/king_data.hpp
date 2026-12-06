@@ -39,6 +39,13 @@ constexpr KingEventDef KING_EVENTS[] = {
     {"Dark ritual", "Raise the King's power at a defender's expense.", "Gain 20 King XP; one defender recovers", 0},
     {"Treasure map", "A leaked map will lure a Greedy hero.", "Lure a Greedy hero next invasion; +35 DP if defeated", 0},
 };
+enum class KingWeight { Light, Medium, Heavy };
+constexpr KingWeight KING_WEIGHTS[] = {
+    KingWeight::Light, KingWeight::Light, KingWeight::Light,
+    KingWeight::Medium, KingWeight::Medium, KingWeight::Medium,
+    KingWeight::Heavy, KingWeight::Heavy, KingWeight::Medium,
+    KingWeight::Heavy, KingWeight::Heavy
+};
 struct KingRecruit { EnemyKind kind; int price; KingFamily family; };
 constexpr KingRecruit KING_RECRUITS[] = {
     {EnemyKind::Slime, 10, KingFamily::Arcane}, {EnemyKind::Bat, 18, KingFamily::Beast}, {EnemyKind::Skeleton, 25, KingFamily::Undead},
@@ -98,6 +105,9 @@ struct KingHistory {
     std::array<KingTrail, 3> heroes{};
 };
 struct KingCampaign {
+    int shortRestriction = 0, longRestriction = 0;
+    bool defense28() const { return shortRestriction > 0 && difficulty == 2 && !dailyDay; }
+    int potionLimit() const { return defense28() ? 5 : 3; }
     KingPhase phase = KingPhase::Planning;
     int dp = KING_START_DP, wins = 0, nextId = 1, serial = 0;
     bool lost = false;
