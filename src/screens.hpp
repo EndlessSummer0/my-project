@@ -7,7 +7,7 @@
 sf::FloatRect menuCard(int i) { return {44.f + (i % 3) * 240.f, 100.f + (i / 3) * 53.f, 232.f, 48.f}; }
 const sf::FloatRect MENU_SEL[3] = {{88.f, 318.f, 200.f, 34.f}, {300.f, 318.f, 200.f, 34.f}, {512.f, 318.f, 200.f, 34.f}};
 sf::FloatRect menuButton(int i) { return {88.f + i * 158.f, 362.f, 148.f, 34.f}; }
-sf::FloatRect optionRow(int i) { return {170.f, 112.f + i * 46.f, 460.f, 38.f}; }
+sf::FloatRect optionRow(int i) { return {170.f, 90.f + i * 42.f, 460.f, 38.f}; }
 sf::FloatRect optionArrow(int i, int direction) {
     const sf::FloatRect row = optionRow(i);
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
@@ -65,6 +65,7 @@ void Game::layoutWidgets() {
             }
             if (mode == MODE_DEMON_KING) {
                 addWidget(MENU_SEL[1], W_HOME_BACK);
+                addWidget({326.f, 409.f, 148.f, 34.f}, W_KING_DAILY);
                 addWidget(menuButton(0), W_KING_NEW);
                 addWidget(menuButton(1), W_OPTIONS);
                 addWidget(menuButton(2), W_HOME_MEDALS);
@@ -88,7 +89,7 @@ void Game::layoutWidgets() {
             addWidget(REC_BACK, W_HOME_BACK);
             break;
         case State::Options:
-            for (int i = 0; i < 6; ++i) addWidget(optionRow(i), W_OPT_LANG + i);
+            for (int i = 0; i < 7; ++i) addWidget(optionRow(i), W_OPT_LANG + i);
             addWidget(OPT_BACK, W_OPT_BACK);
             break;
         case State::Records:
@@ -206,7 +207,7 @@ const Widget* Game::widgetAt(sf::Vector2f p) const {
 void Game::onNav(int dx, int dy) {
     if (kingActive && kingNav(dx, dy)) return;
     keyboardNav = true;
-    if (state == State::Options && dx != 0 && focusId >= W_OPT_LANG && focusId <= W_OPT_DISPLAY) {
+    if (state == State::Options && dx != 0 && focusId >= W_OPT_LANG && focusId <= W_OPT_TIPS) {
         adjust(focusId, dx);
         return;
     }
@@ -322,6 +323,7 @@ void Game::adjust(int id, int d) {
         case W_OPT_SFX:     settings.sfx = std::clamp(settings.sfx + d * 10, 0, 100); break;
         case W_OPT_SPEED:   settings.speed = std::clamp(settings.speed + d, 0, 2); break;
         case W_OPT_SHAKE:   settings.shake = !settings.shake; break;
+        case W_OPT_TIPS:    settings.contextTips = !settings.contextTips; break;
         case W_OPT_DISPLAY: createWindow(!settings.fullscreen); break;
         default: return;
     }
@@ -349,6 +351,7 @@ void Game::activate(int id) {
         if (id >= W_HERO_STORY && id < W_HERO_STORY + 3) { mode = adventureMode = id - W_HERO_STORY; return; }
     }
     if (kingActive && state != State::Options) { kingActivate(id); return; }
+    if (state == State::Menu && mode == MODE_DEMON_KING && id == W_KING_DAILY) { openKingDaily(); return; }
     if (state == State::Menu && mode == MODE_DEMON_KING && id == W_KING_NEW) { openKing(); return; }
     if (id >= W_ALTAR && id < W_ALTAR + ALTAR_OFFERS) { acceptAltarBargain(altarOffers[id - W_ALTAR].bargain); return; }
     if (id >= W_SMITH && id < W_SMITH + SLOT_COUNT + BAG_SIZE) { smithUpgrade(id - W_SMITH); return; }
@@ -372,7 +375,7 @@ void Game::activate(int id) {
         return;
     }
     if (id >= W_ITEM && id < W_ITEM + CONS_COUNT) { battleAction(id - W_ITEM + 1); return; }
-    if (id >= W_OPT_LANG && id <= W_OPT_DISPLAY) { adjust(id, 1); return; }
+    if (id >= W_OPT_LANG && id <= W_OPT_TIPS) { adjust(id, 1); return; }
     switch (id) {
         case W_DIFF:    // Hard steps through each unlocked curse level before moving on
             if (daily()) { audio.play(Sfx::Error); break; }
@@ -578,7 +581,7 @@ void Game::handleEvent(const sf::Event& ev) {
             if (ev.mouseButton.button != sf::Mouse::Left) break;
             if (w) {
                 const int id = w->id;
-                if (state == State::Options && id >= W_OPT_LANG && id <= W_OPT_DISPLAY) {
+                if (state == State::Options && id >= W_OPT_LANG && id <= W_OPT_TIPS) {
                     keyboardNav = false;
                     focusId = id;
                     const int row = id - W_OPT_LANG;
@@ -956,7 +959,11 @@ void Game::rebuildLightMap(bool battle) {
         addLight(lightTex, l.pos, l.radius * f, l.col);
     }
     if (battle) {
-        addLight(lightTex, heroStagePos(), 210.f, sf::Color(200, 190, 170));
+        if (kingInParty() && partyScene) {
+            for (int i = 0; i < king.party; ++i)
+                if (!king.trails[i].result)
+                    addLight(lightTex, i == partyActor ? heroStagePos() : partyPosition(i), 135.f, sf::Color(165, 155, 145));
+        } else addLight(lightTex, heroStagePos(), 210.f, sf::Color(200, 190, 170));
         for (int i = 0; i < foeCount(); ++i)
             if (foes()[i].death < 1.f) addLight(lightTex, foePos(i), foeCount() > 1 ? 160.f : 230.f, sf::Color(200, 180, 170));
         for (const Projectile& p : projectiles) {
@@ -1227,6 +1234,8 @@ void Game::drawBattleStage() {
 
     // hero
     {
+        if (kingInParty() && partyScene) drawPartyFighters();
+        else {
         const sf::Vector2f hp = heroStagePos();
         g_flash = heroFlash > 0.f ? heroFlash * 4.f : 0.f;
         g_alpha = result == BattleResult::Lost && endTimer > 0.f ? clamp01(endTimer / 1.4f) : 1.f;
@@ -1248,11 +1257,18 @@ void Game::drawBattleStage() {
         g_alpha = 1.f;
     }
 
+    }
+
     // foes, back ones first
-    std::vector<int> order;
-    for (int i = 0; i < foeCount(); ++i) order.push_back(i);
-    std::sort(order.begin(), order.end(), [&](int a, int b) { return foeBase(a).y < foeBase(b).y; });
-    for (int i : order) {
+    std::array<int, 3> partyDrawOrder{{0, 1, 2}};
+    std::vector<int> adventureDrawOrder;
+    if (!kingInParty())
+        for (int i = 0; i < foeCount(); ++i) adventureDrawOrder.push_back(i);
+    int* order = kingInParty() ? partyDrawOrder.data() : adventureDrawOrder.data();
+    if (foeCount() > 1)
+        std::sort(order, order + foeCount(), [&](int a, int b) { return foeBase(a).y < foeBase(b).y; });
+    for (int slot = 0; slot < foeCount(); ++slot) {
+        const int i = order[slot];
         const Enemy& e = foes()[i];
         if (e.death >= 1.f) continue;
         const sf::Vector2f ep = foePos(i);
@@ -1345,7 +1361,11 @@ void Game::drawBattleStage() {
                     drawText(window, it, b.x, y + 7.f, 12, ic, true);
                 }
             }
-            if (i == targetIdx && result == BattleResult::None && foeCount() > 1) {
+            if (kingInParty()) {
+                const char number[] = {static_cast<char>('1' + i), '\0'};
+                window.draw(circ(7.f, sf::Color(138, 56, 55), {b.x, b.y - 24.f * s - 8.f}));
+                drawText(window, number, b.x, b.y - 24.f * s - 15.f, 10, sf::Color::White, true);
+            } else if (i == targetIdx && result == BattleResult::None && foeCount() > 1) {
                 const float bob = std::sin(time * 6.f) * 3.f;
                 const float ty = b.y - 24.f * s - 14.f + bob;
                 window.draw(poly({{b.x - 8.f, ty}, {b.x + 8.f, ty}, {b.x, ty + 10.f}}, sf::Color(255, 220, 90), sf::Color(90, 60, 10), 1.5f));
@@ -1360,6 +1380,7 @@ void Game::drawBattleStage() {
     if (battleIntro <= 0.f) {
         fixTarget();
         drawFoePlate(foes()[std::clamp(targetIdx, 0, foeCount() - 1)]);
+        if (kingInParty()) return;
         std::string banner;
         sf::Color bc(255, 230, 160);
         if (result == BattleResult::Won)       { banner = T("VICTORY"); bc = sf::Color(255, 215, 80); }
@@ -1433,7 +1454,7 @@ void Game::drawFoePlate(const Enemy& e) {
                     danger ? lerpColor(ic, sf::Color(255, 230, 140), p) : ic);
     }
     // a warning for any heavy attack coming from any foe
-    if (result == BattleResult::None)
+    if (!kingInParty() && result == BattleResult::None)
         for (int i = 0; i < foeCount(); ++i) {
             const Enemy& f = foes()[i];
             if (f.alive && f.intent == Intent::Heavy && !f.stunned && !f.frozen) {
@@ -1705,6 +1726,7 @@ void Game::drawMenu() {
         drawEnemySprite(window, regent, EnemyKind::Queen, time);
         drawText(window, F("Best defense streak: {0}", profile.demonKingBest), 400.f, 270.f, 15, sf::Color::White, true);
         drawButton(window, MENU_SEL[1], T("Main Menu"), focused(W_HOME_BACK));
+        drawButton(window, {326.f, 409.f, 148.f, 34.f}, T("Daily Demon King"), focused(W_KING_DAILY), true, "", 13);
         const char* buttons[] = {"Open campaign", "Options", "Achievements", "Exit"};
         const int ids[] = {W_KING_NEW, W_OPTIONS, W_HOME_MEDALS, W_QUIT};
         for (int i = 0; i < 4; ++i) drawButton(window, menuButton(i), T(buttons[i]), focused(ids[i]));
@@ -1807,16 +1829,17 @@ void Game::drawOptions() {
     else drawBackdrop();
     drawPanel(window, {150.f, 40.f, 500.f, 446.f});
     drawTitle(T("OPTIONS"), 52.f, 30, sf::Color(235, 190, 90));
-    const char* labels[6] = {"Language", "Music volume", "Sound volume", "Battle speed", "Screen shake", "Display"};
-    const std::string values[6] = {
+    const char* labels[7] = {"Language", "Music volume", "Sound volume", "Battle speed", "Screen shake", "Display", "Context tips"};
+    const std::string values[7] = {
         LANG_NAMES[settings.lang],
         std::to_string(settings.music) + "%",
         std::to_string(settings.sfx) + "%",
         T(SPEED_NAMES[settings.speed]),
         settings.shake ? T("On") : T("Off"),
-        settings.fullscreen ? T("Fullscreen") : T("Window")};
+        settings.fullscreen ? T("Fullscreen") : T("Window"),
+        settings.contextTips ? T("On") : T("Off")};
     const auto pointer = window.mapPixelToCoords(sf::Mouse::getPosition(window), gameView);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         const sf::FloatRect r = optionRow(i);
         const bool foc = focused(W_OPT_LANG + i);
         drawCard(window, r, foc);
@@ -2271,7 +2294,7 @@ void Game::drawMap() {
     drawText(window, F("HP {0}/{1}   {2} gold   Potions {3}", hero.hp, hero.maxHp, hero.gold, hero.cons[C_POTION]), WIN_W / 2.f,
              440.f, 14, sf::Color(220, 215, 205), true);
     if (!endless())
-        drawText(window, F("The Demon Queen waits at depth {0}.", QUEEN_DEPTH), WIN_W / 2.f, 464.f, 12, sf::Color(170, 140, 200), true);
+        drawText(window, F("The Demon Queen waits at depth {0}.", queenDepth() + 1), WIN_W / 2.f, 464.f, 12, sf::Color(170, 140, 200), true);
     else
         drawText(window, F("Score so far: {0}", runScore(false)), WIN_W / 2.f, 464.f, 12, sf::Color(200, 170, 90), true);
 }

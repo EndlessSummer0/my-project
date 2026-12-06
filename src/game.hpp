@@ -155,6 +155,7 @@ struct Settings {
     int speed = 1;                          // 0 slow, 1 normal, 2 fast
     bool shake = true;
     bool fullscreen = true;
+    bool contextTips = true;
     int lang = LANG_EN;
 };
 
@@ -164,13 +165,18 @@ struct ScoreEntry {
 };
 
 // Kept between runs: achievements, high scores and the last menu choices.
+enum ContextTip : unsigned { TipAttributes = 1, TipHeavy = 2, TipReserve = 4, TipCommand = 8 };
+
 struct Profile {
+    unsigned seenTips = 0;
     unsigned ach = 0;
     int eliteKills = 0;
     unsigned classWins = 0;
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int demonKingBest = 0;
+    std::array<std::array<int, 3>, ENEMY_KINDS + CLASS_COUNT> kingRecords{};
+    int kingDailyDay = 0, kingDailyBest = 0, kingDailyTries = 0;
     unsigned kingMedals = 0;
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
@@ -179,7 +185,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp, KingBestiary, KingDaily };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -206,7 +212,7 @@ int digitOf(sf::Keyboard::Key k) {
 // Widget ids, grouped per screen.
 enum WidgetId {
     W_CLASS = 80, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
-    W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
+    W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_TIPS, W_OPT_BACK,
     W_REC_BACK = 300, W_REC_PAGE,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
     W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
@@ -358,6 +364,12 @@ struct Game {
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
     float spd() const { return SPEED_MUL[settings.speed]; }
+    bool legacyHeroRoute = false;
+    int bossSpacing() const { return legacyHeroRoute ? LEGACY_BOSS_SPACING : BOSS_SPACING; }
+    int dragonDepth() const { return bossSpacing() * 2; }
+    int queenDepth() const { return bossSpacing() * 4; }
+    int lateGuardianDepth() const { return bossSpacing() * 3; }
+    int storyPoolDepth(int d) const { return std::clamp(d * LEGACY_BOSS_SPACING / bossSpacing(), 0, STORY_DEPTHS - 1); }
     bool endless() const { return mode == 1; }
     bool daily() const { return mode == MODE_DAILY; }
     int dailyDay = 0;                            // yyyymmdd of the Daily run being played
@@ -374,6 +386,7 @@ struct Game {
         log.push_back(s);
         while (log.size() > 5) log.pop_front();
     }
+    void contextTip(ContextTip tip, const char* message);
     void toast(const std::string& title, const std::string& text, sf::Color col) {
         toasts.push_back(Toast{title, text, col, 0.f});
     }
@@ -614,8 +627,31 @@ struct Game {
     void newKing();
     bool kingCommit(KingCampaign before);
     bool kingRecruit(int recruit);
+    int kingBookCategory = 0, kingBookFamily = 0, kingBookSort = 0, kingBookPage = 0;
+    struct KingBookEntry { int id, family, price, evolve; };
+    static constexpr int KING_BOOK_PAGE = 6;
+    std::array<KingBookEntry, ENEMY_KINDS + CLASS_COUNT> kingBookEntries{};
+    int kingBookCount = 0;
+    int kingBookPages() const { return std::max(1, (kingBookCount + KING_BOOK_PAGE - 1) / KING_BOOK_PAGE); }
+    bool kingBookSeen(int id) const;
+    const char* kingBookName(int id) const;
+    void refreshKingBestiary();
+    void drawKingBestiary();
+    bool kingDailySlot = false;
+    int kingDailyChoiceIndex = -1;
+    bool backupKingDaily();
+    void openKingDaily();
+    void startKingDaily(int option);
+    int kingDailyRecruit(int option) const;
+    int kingDailyScore() const;
+    int kingGoal() const { return king.dailyDay ? KING_DAILY_LENGTH : KING_GOAL; }
+    void kingRecord(int entry, int column);
     int kingRoomCount(int room) const;
+    bool kingRoomShows(const KingDefender& unit) const;
+    void kingHealDefender(KingDefender& unit);
     int kingRoomCapacity(int room) const;
+    void drawKingEditPreview(unsigned mask, float y);
+    bool kingCanAssign(int room, const KingDefender& unit) const;
     void kingActivate(int id);
     void kingWidgets();
     void drawKing();
@@ -627,6 +663,38 @@ struct Game {
     void updateKing(float dt);
     void tickKing();
     void skipKing(bool whole);
+    struct PartyFighter {
+        Hero hero;
+        ClassCombat combat;
+        int damageSource = 0; // Defender slot plus one, or zero if unset.
+    };
+    std::array<PartyFighter, 3> partyFighters{};
+    std::array<int, 6> partyOrder{};
+    std::array<int, 3> partyTargets{};
+    int partyOrderSize = 0, partyCursor = 0, partyRound = 0, partyAction = 0;
+    int partyActor = 0, partyCommandTarget = -1;
+    float partyDelay = 0;
+    bool partyReady = false, partyScene = false, partyEntering = false;
+    std::vector<int> partyCheckpoint;
+    bool kingInParty() const { return kingActive && king.grouped; }
+    sf::Vector2f heroEffectOrigin() const;
+    sf::Vector2f partyPosition(int slot) const;
+    void resetKingParty();
+    void loadKingParty();
+    void enterPartyRoom();
+    void tickPartyBattle(float dt);
+    void finishPartyRoom();
+    void nextPartyRoom();
+    void checkPartyRetreats();
+    void preparePartyRound();
+    int partyHeroTarget(int member) const;
+    int partyDefenderTarget() const;
+    void playPartyTurn(int move = -1);
+    void settlePartyHero(int member, int result, int killer = -1);
+    void writeParty(std::ostream& out) const;
+    void restorePartyBattle();
+    void drawPartyFighters();
+    void tickHeroStatus();
     void advanceKingRuler();
     bool kingFinalNext() const;
     bool kingUpgradeRoom();
@@ -650,6 +718,9 @@ struct Game {
     int kingLevelFor(int threat) const;
     ClassType kingClass(int serial, int invader) const;
     int kingMaxHp() const;
+    int kingPathRank(int path) const;
+    int kingChaosBonus(int room) const;
+    bool kingRevive(int foe);
     int kingPerkStrength(int path) const;
     int kingPendingPerk() const;
     bool kingEvolve(int index);

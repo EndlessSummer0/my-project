@@ -5,14 +5,19 @@ enum class KingRule { Roguelike, Roguelite, Persistent };
 constexpr const char* KING_RULES[] = {"Roguelike", "Roguelite", "Persistent"};
 constexpr const char* KING_THREATS[] = {"Unknown", "Local threat", "Feared", "National threat", "World calamity"};
 constexpr int KING_THRESHOLDS[] = {0, 2, 5, 9, 14};
-constexpr const char* KING_PATHS[] = {"War", "Darkness", "Dominion"};
-constexpr const char* KING_PERKS[3][3] = {
+constexpr const char* KING_PATHS[] = {"War", "Darkness", "Dominion", "Death", "Blood", "Chaos"};
+constexpr const char* KING_PERKS[6][3] = {
     {"+2 King ATK and Heavy Strike", "+3 King ATK", "+4 King ATK"},
     {"+8 King HP and Hellfire", "+2 magic damage and tougher curses", "+3 magic damage and tougher curses"},
     {"+8% HP for throne defenders", "+10% HP for throne defenders", "+12% HP for throne defenders"},
+    {"20% chance to revive a defender at 30% HP", "30% chance to revive a defender at 30% HP", "40% chance to revive a defender at 30% HP"},
+    {"Heal 8% of direct damage dealt", "Heal 12% of direct damage dealt", "Heal 16% of direct damage dealt"},
+    {"One room: +10% max HP", "One room: +15% max HP", "Two rooms: +15% max HP each"},
 };
 enum class KingPhase { Planning, Invasion, Results };
 constexpr int KING_ROOMS = 12, KING_LEGACY_ROOMS = 5, KING_THRONE = 4, KING_ROSTER_LIMIT = 14, KING_START_DP = 150;
+constexpr int KING_DAILY_LENGTH = 10;
+constexpr const char* KING_DAILY_FILE = "demonking-daily.txt";
 constexpr const char* KING_FILE = "demonking.txt";
 constexpr const char* KING_ROOM_NAMES[] = {"Combat", "Trap", "Regeneration", "Throne", "Curse room", "Treasure room"};
 enum class KingFamily { Beast, Undead, Brute, Arcane, Fiend };
@@ -34,12 +39,19 @@ constexpr KingEventDef KING_EVENTS[] = {
     {"Dark ritual", "Raise the King's power at a defender's expense.", "Gain 20 King XP; one defender recovers", 0},
     {"Treasure map", "A leaked map will lure a Greedy hero.", "Lure a Greedy hero next invasion; +35 DP if defeated", 0},
 };
+enum class KingWeight { Light, Medium, Heavy };
+constexpr KingWeight KING_WEIGHTS[] = {
+    KingWeight::Light, KingWeight::Light, KingWeight::Light,
+    KingWeight::Medium, KingWeight::Medium, KingWeight::Medium,
+    KingWeight::Heavy, KingWeight::Heavy, KingWeight::Medium,
+    KingWeight::Heavy, KingWeight::Heavy
+};
 struct KingRecruit { EnemyKind kind; int price; KingFamily family; };
 constexpr KingRecruit KING_RECRUITS[] = {
     {EnemyKind::Slime, 10, KingFamily::Arcane}, {EnemyKind::Bat, 18, KingFamily::Beast}, {EnemyKind::Skeleton, 25, KingFamily::Undead},
     {EnemyKind::Lizard, 35, KingFamily::Beast}, {EnemyKind::Shaman, 42, KingFamily::Arcane}, {EnemyKind::Wraith, 55, KingFamily::Undead},
-    {EnemyKind::Ogre, 75, KingFamily::Brute}, {EnemyKind::Golem, 110, KingFamily::Brute}, {EnemyKind::Mimic, 140, KingFamily::Fiend},
-    {EnemyKind::Demon, 350, KingFamily::Fiend}, {EnemyKind::Dragon, 750, KingFamily::Fiend},
+    {EnemyKind::Ogre, 75, KingFamily::Brute}, {EnemyKind::Golem, 110, KingFamily::Brute}, {EnemyKind::Mimic, 95, KingFamily::Fiend},
+    {EnemyKind::Demon, 225, KingFamily::Fiend}, {EnemyKind::Dragon, 525, KingFamily::Fiend},
 };
 const EnemyStats DEMON_KING_STATS = {
     "Demon Queen", 145, 23, 5, 6, 0, 0, 0, true, true, false,
@@ -93,6 +105,9 @@ struct KingHistory {
     std::array<KingTrail, 3> heroes{};
 };
 struct KingCampaign {
+    int shortRestriction = 0, longRestriction = 0;
+    bool defense28() const { return shortRestriction > 0 && difficulty == 2 && !dailyDay; }
+    int potionLimit() const { return defense28() ? 5 : 3; }
     KingPhase phase = KingPhase::Planning;
     int dp = KING_START_DP, wins = 0, nextId = 1, serial = 0;
     bool lost = false;
@@ -103,6 +118,9 @@ struct KingCampaign {
     int potions = 0, treasureBonus = 0, lostDP = 0;
     bool grouped = false;
     std::array<KingInvader, 3> invaders{};
+    int dailyDay = 0;
+    bool dailyOfficial = false;
+    unsigned reviveAttempts = 0;
     int perks[3] = {-1, -1, -1};
     int level() const { return 1 + std::min(9, xp / 20); }
     int party = 1, invader = 0, room = 0, kingHp = DEMON_KING_STATS.hp, earned = 0;
@@ -153,7 +171,8 @@ enum KingWidget {
     W_KING_PERK = 2100, W_KING_RULE = 2110, W_KING_CONFIRM = 2113, W_KING_CANCEL, W_KING_DIFFICULTY = 2140, W_KING_MEDALS = 2150, W_KING_EXIT, W_KING_BUILD, W_KING_REMOVE, W_KING_ROOM_EDIT, W_KING_HISTORY, W_KING_HISTORY_PREV, W_KING_HISTORY_NEXT, W_KING_OPTIONS,
     W_KING_VAULT = 2170, W_KING_GEAR, W_KING_UNEQUIP, W_KING_SELL_ITEM, W_KING_DISCARD,
     W_KING_REMOVE_UNIT, W_KING_LOOT, W_KING_SCOUT,
-    W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260, W_KING_SKIP = 2270, W_KING_UPGRADE, W_KING_HELP
+    W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260, W_KING_SKIP = 2270, W_KING_UPGRADE, W_KING_HELP, W_KING_BOOK, W_KING_BOOK_CATEGORY, W_KING_BOOK_FAMILY,
+    W_KING_BOOK_SORT, W_KING_BOOK_PREV, W_KING_BOOK_NEXT, W_KING_DAILY, W_KING_DAILY_RESUME, W_KING_DAILY_RECRUIT, W_KING_DAILY_BEGIN = 2300, W_KING_DAILY_BACKUP
 };
 
 static_assert(W_KING_RULE + 3 <= W_KING_CONFIRM && W_KING_SET_ROOM + 5 <= W_KING_CONTROL);

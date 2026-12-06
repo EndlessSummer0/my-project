@@ -7,15 +7,17 @@ This project is still in progress and will keep improving.
 
 ## Download (Windows)
 
-A ready-to-play build is in [`release/DungeonOfTheDemonQueen-windows.zip`](release/DungeonOfTheDemonQueen-windows.zip).
+The Part 7 Windows build included in this branch is in [`release/DungeonOfTheDemonQueen-windows.zip`](release/DungeonOfTheDemonQueen-windows.zip).
 Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 (press **F11** or **Alt+Enter** to switch to a window). It is a single file: SFML, the sound library
 (OpenAL) and the font are all built into it, so no DLLs are needed.
 
+The separate local build `DungeonOfTheDemonQueen-defense28-preview-windows.zip` contains the Daily fixes, context tips and experimental Hard defense rules. To test the experiment, extract the ZIP and launch from PowerShell with `$env:DQ_HARD_DEFENSE = "28"; .\DungeonOfTheDemonQueen.exe`, then create a new Hard Demon King campaign in a disposable Windows account. The option is saved with that campaign. Use the main menu to reopen it and continue. The preview was cross-built on Linux. Opening, playing, saving, and continuing on native Windows require verification.
+
 ## How to play
 
 - In the menu pick a **class**, a **difficulty** (Easy / Normal / Hard / Infinite Escalation), a **mode** and a starting **relic**:
-  - **Story**: 12 depths, the **Red Dragon** at depth 6 and the **Demon Queen** at depth 12.
+  - **Story**: In new runs the map shows mini-bosses at depths **7** and **19**, the Red Dragon at **13**, and the Demon Queen at **25**. Older saves keep their route.
   - **Endless**: go as deep as you can for a high score. A boss waits every 6 depths and monsters keep getting stronger.
   - **Relics** are small starting bonuses. You unlock them with achievements.
 - Start with **Swordsman, Archer, and Berserker**. Defeat the Demon Queen in **Story on Normal or higher** to unlock Mage, Rogue, and Paladin. Win **Story on Hard or higher** to unlock Samurai, Lancer, and Spellblade. Defeat the Demon Queen in **Story on Infinite Escalation** to unlock Martial Artist, Necromancer, and Runesmith. Unlocks are saved to your profile.
@@ -36,10 +38,10 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
   (tougher monsters with a trait, better loot), **Merchant**, **Campfire** (heal or train), **Treasure**
   (watch out for Mimics) or a **Boss**.
 - **Class skills** become available on your third turn of each fight.
-- **Story mini-bosses** guard area exits and award Epic gear and an attribute point. The Red Dragon and Demon Queen keep their original rooms.
+- **Story mini-bosses** guard area exits and award Epic gear and an attribute point. The Red Dragon and Demon Queen have their own boss rooms.
 - **Mystery rooms** offer one of six encounters, from the gambling goblin to the mimic nest. A mystery door appears at depth 9 in Story and can appear in regular Endless routes.
 - **Campfire blacksmiths** upgrade one equipped or bag item from Common to Rare or Rare to Epic. Upgrading improves its existing stats and uses that campfire.
-- **Demon King** is a separate campaign. Select Demon King Mode on the title screen, then open the campaign. Direct defenders in Command or switch to Watch. Build traps, regeneration, curse, and treasure rooms, level and evolve defenders, and unlock King perks. The invasion preview shows the next party and its level. Parties face defenders one hero at a time before moving to the next room. The campaign has its own save and restarts at the beginning of the current battle if you quit mid-turn. Defeated invaders can drop gear for the 12-item Vault. Each defender can equip one item, and defenders of the same family earn room bonuses. Campaign events offer choices between invasions.
+- **Demon King** is a separate campaign. Select Demon King Mode on the title screen, then open the campaign. Direct defenders in Command or switch to Watch. Build traps, regeneration, curse, and treasure rooms, level and evolve defenders, and unlock King perks. The invasion preview shows the next party and its level. Invaders fight as a group when they arrive together. In Command, select a target before the defender’s action. The normal campaign and Daily Demon King use separate saves. Defeated invaders can drop gear for the 12-item Vault. Each defender can equip one item, and defenders of the same family earn room bonuses. Campaign events offer choices between invasions.
 - **Cursed Altars** offer three rotating bargains from a pool of 18. Choose one or leave. Normal, Rare, Epic and Legendary tiers indicate how often new offers appear and can change the costs or rewards of existing bargains. A Legendary Dragon Covenant before depth 6 pits you against three Red Dragons for guaranteed Legendary gear. A Legendary Queen's Court before depth 12 adds a Shaman and Golem and unlocks the Court Sigil relic. Other bargains include delaying class skills for attribute points, fighting an elite reflection for Epic gear, and trading a relic's stat bonus for a boss blessing.
 - **Group fights**: monsters often come in groups of 2 or 3. Click a monster or press **Tab / Q / E** to change target.
 - **Every enemy shows its next move.** Defend against heavy attacks, kill healers first, freeze or stun a monster
@@ -49,7 +51,7 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 - **Gear**: weapons, armor and rings in four rarities (Common, Rare, Epic, Legendary). Equip them on the
   character screen (**C**, tab Equipment). Sell what you don't need to the merchant.
 - **Items in battle** (5): Potion (heal), Ether (restore Mana / Stamina) and Bomb (fire damage to every foe).
-- Each level gives **3 attribute points** (Strength, Dexterity, Intelligence, Constitution) to spend yourself.
+- New heroes start with **4 unspent attribute points** (Strength, Dexterity, Intelligence, Constitution) and gain **4 per level**.
 - The game saves at the start of every room, and again (at the exact spot) when you quit to the menu or close the game. Choose **Continue** in the menu to carry on where you left.
 - **Records**: 12 achievements and the high-score table.
 - **Options**: language (English, Español, Português, Français), music volume, sound volume, battle speed,
