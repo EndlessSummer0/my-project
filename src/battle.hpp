@@ -2021,8 +2021,8 @@ void Game::finishBattle() {
         case BattleResult::None:
             break;
     }
-    if (endless() && depth >= 24) unlock(ACH_ABYSS);
-    if (endless() && depth >= 32) unlock(ACH_ENDLESS);
+    if (endless() && depth >= queenDepth() + 8) unlock(ACH_ABYSS);    // 8 depths past the Queen
+    if (endless() && depth >= queenDepth() + 16) unlock(ACH_ENDLESS); // 16 depths past the Queen
     if (leveled && perkPending()) openPerkChoice();
     else if (leveled && hero.statPoints > 0) openCharacter(true);
 }

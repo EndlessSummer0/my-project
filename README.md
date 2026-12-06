@@ -17,7 +17,7 @@ The separate local build `DungeonOfTheDemonQueen-defense28-preview-windows.zip` 
 ## How to play
 
 - In the menu pick a **class**, a **difficulty** (Easy / Normal / Hard / Infinite Escalation), a **mode** and a starting **relic**:
-  - **Story**: In new runs the map shows mini-bosses at depths **7** and **19**, the Red Dragon at **13**, and the Demon Queen at **25**. Older saves keep their route.
+  - **Story**: In new runs mini-bosses wait at depths **6** and **18**, the Red Dragon at **12**, and the Demon Queen at **24**. Older saves keep their route.
   - **Endless**: go as deep as you can for a high score. A boss waits every 6 depths and monsters keep getting stronger.
   - **Relics** are small starting bonuses. You unlock them with achievements.
 - Start with **Swordsman, Archer, and Berserker**. Defeat the Demon Queen in **Story on Normal or higher** to unlock Mage, Rogue, and Paladin. Win **Story on Hard or higher** to unlock Samurai, Lancer, and Spellblade. Defeat the Demon Queen in **Story on Infinite Escalation** to unlock Martial Artist, Necromancer, and Runesmith. Unlocks are saved to your profile.

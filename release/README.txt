@@ -16,8 +16,8 @@ Menu
     Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
-  New Story runs have five rooms between boss gates. The map shows mini-bosses on depths 7 and 19,
-  the Red Dragon on 13 and the Demon Queen on 25. Older saves keep their route.
+  New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
+  the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
   Heroes start with four unspent attribute points and earn four per level.
   "?" rooms hold a short story with a choice. At a campfire you can rest, train or use the Blacksmith to upgrade an item.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
