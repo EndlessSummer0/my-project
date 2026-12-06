@@ -5,6 +5,10 @@
 bool kingLayoutValid(unsigned mask);
 bool kingAdjacent(int a, int b);
 std::array<int, KING_ROOMS> kingDistances(unsigned open, int start);
+constexpr int kingBaseRoomCapacity(KingRoom type) {
+    return type == KingRoom::Combat ? 3 : type == KingRoom::Throne ? 2 : 0;
+}
+
 int kingAdvanceLevels(const KingCampaign& king, int wave, int party, int index) {
     if (!king.defense28() || party != 3 || wave < 9 || wave >= KING_GOAL) return 0;
     return 1 + (wave >= 22 && index == (wave - 22) % 3);
@@ -22,9 +26,9 @@ int kingGuard(const KingCampaign& king, unsigned mask) {
 
 std::array<int, 3> kingWeightSlots(const KingCampaign& king, unsigned mask, int room) {
     if (!(mask & (1u << room))) return {};
-    if (room == KING_THRONE) return {0, 0, 2};
+    if (room == KING_THRONE) return {0, 0, kingBaseRoomCapacity(KingRoom::Throne)};
     if (king.slots[room].type != KingRoom::Combat) return {};
-    if (!king.defense28()) return {0, 0, 3};
+    if (!king.defense28()) return {0, 0, kingBaseRoomCapacity(KingRoom::Combat)};
     const auto distance = kingDistances(mask, 0);
     if (room == kingGuard(king, mask)) return {0, 1, 2};
     const int early = __builtin_popcount(mask) > KING_LEGACY_ROOMS ? king.longRestriction : king.shortRestriction;
@@ -377,8 +381,7 @@ bool Game::loadKing() {
         if (!unit.hp && !unit.recovery) unit.recovery = 1;
         if (unit.room >= 0) {
             if (!(saved.built & (1u << unit.room))) return false;
-            const auto type = saved.slots[unit.room].type;
-            const int capacity = type == KingRoom::Combat ? 3 : type == KingRoom::Throne ? 2 : 0;
+            const int capacity = kingBaseRoomCapacity(saved.slots[unit.room].type);
             if (!capacity || (unit.hp > 0 && ++occupancy[unit.room] > capacity)) return false;
         }
         saved.roster.push_back(unit);
@@ -487,8 +490,7 @@ int Game::kingRoomCount(int room) const {
 
 int Game::kingRoomCapacity(int room) const {
     if (!(king.built & (1u << room))) return 0;
-    const auto type = king.slots[room].type;
-    return type == KingRoom::Combat ? 3 : type == KingRoom::Throne ? 2 : 0;
+    return kingBaseRoomCapacity(king.slots[room].type);
 }
 
 bool Game::kingCanAssign(int room, const KingDefender& unit) const {
