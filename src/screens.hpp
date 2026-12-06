@@ -2684,7 +2684,9 @@ void Game::drawToasts(float) {
     // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.
     const float need = std::max(textWidth(t.title, 15), textWidth(t.text, 12)) + 24.f;
     const float w = std::min(std::max(280.f, need), std::min(440.f, viewRect.width - 20.f)), h = 54.f;
-    const float x = viewRect.left + viewRect.width - (w + 10.f) * k, y = std::max(10.f, viewRect.top + 10.f);
+    // In battle the enemy info box (with its next move) fills the top right, so drop below it.
+    const float top = state == State::Battle ? 126.f : 10.f;
+    const float x = viewRect.left + viewRect.width - (w + 10.f) * k, y = std::max(top, viewRect.top + top);
     drawPanel(window, {x, y, w, h}, sf::Color(30, 24, 20, 240), t.col);
     drawTextFit(window, t.title, x + 12.f, y + 6.f, 15, w - 24.f, t.col);
     drawTextFit(window, t.text, x + 12.f, y + 28.f, 12, w - 24.f, sf::Color(225, 220, 210));

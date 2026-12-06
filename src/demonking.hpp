@@ -1622,7 +1622,7 @@ void Game::drawKing() {
     const float noticeY = state == State::KingRoomMenu ? 77.f : state == State::KingDungeon ? 402.f : 443.f;
     if (kingSaveFailed)
         drawTextFit(window, T("Campaign save unavailable."), 400.f, noticeY, 11, 750.f, sf::Color(255, 140, 140), true);
-    else if (!toasts.empty())
+    else if (!toasts.empty() && toasts.front().title != T("Tip"))   // tips already show in their own box
         drawTextFit(window, toasts.front().text, 400.f, noticeY, 11, 750.f, copy, true);
 
     if (state == State::KingDifficulty) {
@@ -1644,7 +1644,7 @@ void Game::drawKing() {
             "Survive 30 invasions, then face the Final Assault.",
         };
         for (int i = 0; i < 6; ++i)
-            drawWrapped(window, T(topics[i]), 88.f, 145.f + i * 42.f, 14, 624.f, 17.f, copy, 2);
+            drawWrapped(window, T(topics[i]), 88.f, 140.f + i * 47.f, 14, 624.f, 17.f, copy, 2);
         return;
     }
     if (state == State::KingHistory) {
@@ -2014,7 +2014,9 @@ int Game::kingParty() const {
 }
 
 int Game::kingLevelFor(int threat) const {
-    return std::clamp(1 + threat + (king.dailyDay ? king.serial : std::max(0, king.wins - king.threatPenalty)) / 4 + king.difficulty - 1, 1, 41);
+    const int rank = king.dailyDay ? king.serial : std::max(0, king.wins - king.threatPenalty);
+    const int difficulty = std::clamp(king.difficulty, 0, 2);
+    return std::clamp(1 + threat + rank * KING_LEVEL_GROWTH[difficulty] / 100 + difficulty - 1, 1, 41);
 }
 
 ClassType Game::kingClass(int serial, int invader) const {
@@ -2278,7 +2280,7 @@ KingMemory Game::kingPreview(int index, int offset) const {
     const int partyPenalty = (party - 1) * 2 + (party == 3 && king.difficulty == 2 ? 1 : 0);
     if (offset == 1 && kingFinalNext()) {
         const int cls = static_cast<int>(kingClass(serial, index));
-        return {0, cls, std::max(1, kingLevelFor(4) - partyPenalty) + (index == 2 ? 3 : 0), index == 2 ? KP_ZEALOT : KP_BRAVE, 0, 0, 0};
+        return {0, cls, std::max(1, kingLevelFor(4) - partyPenalty) + (index == 2 ? KING_CHAMPION_LEVELS : 0), index == 2 ? KP_ZEALOT : KP_BRAVE, 0, 0, 0};
     }
     if (!king.memory.empty() && serial % 2 == 0 && index == 0) {
         auto remembered = king.memory.front();

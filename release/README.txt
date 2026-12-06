@@ -51,6 +51,7 @@ Demon King
   Heroes and Demon King have separate achievement tabs.
   The Demon Queen guards the Throne after its defenders.
   Upgrade rooms up to level 3 and face the Final Assault on invasion 30.
+  Invaders now grow stronger faster as you win, more so on Hard. Expect to lose some campaigns.
   Choose 1x, 2x, or 4x speed. Skip stops for any required Command input.
   Invading heroes move and fight in parties. In Command, choose a target and then a move.
   Command pauses for each defender's move. Toggle Watch for AI control.
