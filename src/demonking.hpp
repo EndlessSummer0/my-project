@@ -1699,7 +1699,7 @@ void Game::drawKing() {
         return;
     }
     if (state == State::KingPerks) {
-        drawTitle(F("Demon King level {0} / XP {1}/180", king.level(), king.xp), 85.f, 23, heading);
+        drawTitle(F("Demon King level {0} / XP {1}/180", king.level(), std::min(king.xp, 180)), 85.f, 23, heading);
         const int tier = kingPendingPerk();
         if (tier >= 0)
             drawTextFit(window, T("Death attempts one revival per defender per invasion."), 400.f, 411.f, 11, 720.f, copy, true);
@@ -3451,9 +3451,13 @@ void Game::drawKingBestiary() {
             drawTextFit(window, tally,
                         r.left + 86.f, r.top + 76.f, 11, 273.f, copy);
         } else {
-            const auto& heroStats = CLASSES[entry.id - ENEMY_KINDS];
-            drawTextFit(window, F("HP {0} | ATK {1} | DEF {2} | RES {3}", heroStats.baseHp, heroStats.baseAtk,
-                                  heroStats.baseDef, heroStats.baseMr), r.left + 86.f, r.top + 27.f, 11, 273.f, copy);
+            // Show a level 1 hero's real stats (class base plus starting attributes), not the bare class base.
+            Hero sample;
+            sample.cls = static_cast<ClassType>(entry.id - ENEMY_KINDS);
+            for (int a = 0; a < ATTR_COUNT; ++a) sample.attr[a] = CLASSES[entry.id - ENEMY_KINDS].attrs[a];
+            deriveStats(sample);
+            drawTextFit(window, F("HP {0} | ATK {1} | DEF {2} | RES {3}", sample.maxHp, sample.atk,
+                                  sample.def, sample.mr), r.left + 86.f, r.top + 27.f, 11, 273.f, copy);
             drawTextFit(window, F("Met {0} | Defeated {1} | Fled {2}", record[0], record[1], record[2]),
                         r.left + 86.f, r.top + 43.f, 11, 273.f, copy);
         }

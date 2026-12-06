@@ -12,12 +12,12 @@ Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 (press **F11** or **Alt+Enter** to switch to a window). It is a single file: SFML, the sound library
 (OpenAL) and the font are all built into it, so no DLLs are needed.
 
-The separate local build `DungeonOfTheDemonQueen-defense28-preview-windows.zip` contains the Daily fixes, context tips and experimental Hard defense rules. To test the experiment, extract the ZIP and launch from PowerShell with `$env:DQ_HARD_DEFENSE = "28"; .\DungeonOfTheDemonQueen.exe`, then create a new Hard Demon King campaign in a disposable Windows account. The option is saved with that campaign. Use the main menu to reopen it and continue. The preview was cross-built on Linux. Opening, playing, saving, and continuing on native Windows require verification.
+The main zip now also has the Daily fixes, context tips and the experimental Hard defense rules ("Defense 28"). To try the experiment, launch from PowerShell with `$env:DQ_HARD_DEFENSE = "28"; .\DungeonOfTheDemonQueen.exe`, then start a new Hard Demon King campaign. The option is saved with that campaign.
 
 ## How to play
 
 - In the menu pick a **class**, a **difficulty** (Easy / Normal / Hard / Infinite Escalation), a **mode** and a starting **relic**:
-  - **Story**: In new runs the map shows mini-bosses at depths **7** and **19**, the Red Dragon at **13**, and the Demon Queen at **25**. Older saves keep their route.
+  - **Story**: In new runs mini-bosses wait at depths **6** and **18**, the Red Dragon at **12**, and the Demon Queen at **24**. Older saves keep their route.
   - **Endless**: go as deep as you can for a high score. A boss waits every 6 depths and monsters keep getting stronger.
   - **Relics** are small starting bonuses. You unlock them with achievements.
 - Start with **Swordsman, Archer, and Berserker**. Defeat the Demon Queen in **Story on Normal or higher** to unlock Mage, Rogue, and Paladin. Win **Story on Hard or higher** to unlock Samurai, Lancer, and Spellblade. Defeat the Demon Queen in **Story on Infinite Escalation** to unlock Martial Artist, Necromancer, and Runesmith. Unlocks are saved to your profile.

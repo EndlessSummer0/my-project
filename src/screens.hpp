@@ -2294,7 +2294,7 @@ void Game::drawMap() {
     drawText(window, F("HP {0}/{1}   {2} gold   Potions {3}", hero.hp, hero.maxHp, hero.gold, hero.cons[C_POTION]), WIN_W / 2.f,
              440.f, 14, sf::Color(220, 215, 205), true);
     if (!endless())
-        drawText(window, F("The Demon Queen waits at depth {0}.", queenDepth() + 1), WIN_W / 2.f, 464.f, 12, sf::Color(170, 140, 200), true);
+        drawText(window, F("The Demon Queen waits at depth {0}.", queenDepth()), WIN_W / 2.f, 464.f, 12, sf::Color(170, 140, 200), true);
     else
         drawText(window, F("Score so far: {0}", runScore(false)), WIN_W / 2.f, 464.f, 12, sf::Color(200, 170, 90), true);
 }

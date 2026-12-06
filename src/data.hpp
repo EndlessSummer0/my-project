@@ -547,7 +547,7 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Treasure Hoarder", "Carry 300 gold at once"},
     {"Legendary", "Find a Legendary item"},
     {"Not a Chest", "Defeat a Mimic"},
-    {"Into the Abyss", "Reach depth 24 in Endless mode"},
+    {"Into the Abyss", "Go 8 depths past the Demon Queen in Endless"},
     {"Untouchable", "Beat a group of 3 without losing HP"},
     {"Master of Arms", "Win with 3 different classes"},
     {"Bloodbath", "Beat the game on Hard with the Berserker"},
@@ -555,7 +555,7 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Daily Champion", "Clear a Daily challenge"},
     {"Forged Anew", "Upgrade gear at a campfire"},
     {"Curious Traveler", "Resolve a mystery room"},
-    {"Into the Deep", "Reach depth 32 in Endless"},
+    {"Into the Deep", "Go 16 depths past the Demon Queen in Endless"},
     {"Final Challenge", "Clear Story on Infinite Escalation"},
 };
 
