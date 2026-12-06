@@ -78,6 +78,37 @@ int kingGearStat(const Item& item, Stat stat) {
 
 int kingEvolutionPrice(const KingDefender& unit) { return 30 + KING_RECRUITS[unit.recruit].price / 2; }
 
+KingInvader kingSoloCheckpoint(const KingCampaign& k) {
+    return {k.hp, k.mp, k.poison, k.poisonDmg, k.burn, k.burnDmg, k.weak, k.sunder,
+            k.smoke, k.barrier, k.barrierTurns, k.curseMask, k.trapDamage, k.potions};
+}
+
+void kingRestoreSoloCheckpoint(KingCampaign& k, const KingInvader& invader) {
+    k.hp = invader.hp; k.mp = invader.mp;
+    k.poison = invader.poison; k.poisonDmg = invader.poisonDmg;
+    k.burn = invader.burn; k.burnDmg = invader.burnDmg;
+    k.weak = invader.weak; k.sunder = invader.sunder;
+    k.smoke = invader.smoke; k.barrier = invader.barrier; k.barrierTurns = invader.barrierTurns;
+    k.curseMask = invader.curseMask; k.trapDamage = invader.trapDamage;
+    k.potions = invader.potions;
+}
+
+KingInvader kingCaptureHero(const Hero& hero, int curseMask, int trapDamage) {
+    return {hero.hp, hero.mp, hero.poisonTurns, hero.poisonDmg, hero.burnTurns, hero.burnDmg,
+            hero.weakTurns, hero.sunderTurns, hero.smokeTurns, hero.barrier, hero.barrierTurns,
+            curseMask, trapDamage, hero.cons[C_POTION]};
+}
+
+void kingRestoreHeroAilments(Hero& hero, const KingInvader& invader) {
+    hero.poisonTurns = invader.poison; hero.poisonDmg = invader.poisonDmg;
+    hero.burnTurns = invader.burn; hero.burnDmg = invader.burnDmg;
+    hero.weakTurns = invader.weak; hero.sunderTurns = invader.sunder;
+}
+
+void kingRestoreHeroWard(Hero& hero, const KingInvader& invader) {
+    hero.smokeTurns = invader.smoke; hero.barrier = invader.barrier; hero.barrierTurns = invader.barrierTurns;
+}
+
 bool Game::saveKing() {
     std::ostringstream out;
     out << "version 1\ncampaign " << static_cast<int>(king.phase) << ' ' << king.dp << ' ' << king.wins << ' '
@@ -102,11 +133,8 @@ bool Game::saveKing() {
         out << "\npartyProgress";
         for (int i = 0; i < 3; ++i) {
             auto v = king.invaders[i];
-            if (partyReady && i < king.party && !king.trails[i].result) {
-                const auto& h = partyFighters[i].hero;
-                v = {h.hp, h.mp, h.poisonTurns, h.poisonDmg, h.burnTurns, h.burnDmg, h.weakTurns, h.sunderTurns,
-                     h.smokeTurns, h.barrier, h.barrierTurns, v.curseMask, v.trapDamage, h.cons[C_POTION]};
-            }
+            if (partyReady && i < king.party && !king.trails[i].result)
+                v = kingCaptureHero(partyFighters[i].hero, v.curseMask, v.trapDamage);
             out << ' ' << v.hp << ' ' << v.mp << ' ' << v.poison << ' ' << v.poisonDmg
             << ' ' << v.burn << ' ' << v.burnDmg << ' ' << v.weak << ' ' << v.sunder << ' ' << v.smoke
             << ' ' << v.barrier << ' ' << v.barrierTurns << ' ' << v.curseMask << ' ' << v.trapDamage << ' ' << v.potions;
@@ -397,10 +425,8 @@ bool Game::loadKing() {
                 king.trails[i].hero = {0, cls, king.waveLevel, (king.serial + i) % 5, 0, 0, 0};
             }
         }
-        if (!king.grouped && king.invader < king.party) {
-            king.invaders[king.invader] = {king.hp, king.mp, king.poison, king.poisonDmg, king.burn, king.burnDmg,
-                king.weak, king.sunder, king.smoke, king.barrier, king.barrierTurns, king.curseMask, king.trapDamage, king.potions};
-        }
+        if (!king.grouped && king.invader < king.party)
+            king.invaders[king.invader] = kingSoloCheckpoint(king);
         for (int i = 0; i < king.invader; ++i)
             if (!king.trails[i].result) king.trails[i].result = 1;
         king.grouped = king.branching = true;
@@ -654,15 +680,14 @@ void Game::enterKingRoom() {
         return;
     }
 
-    hero.hp = std::min(hero.maxHp, king.hp);
+    const auto checkpoint = kingSoloCheckpoint(king);
+    hero.hp = std::min(hero.maxHp, checkpoint.hp);
     if (king.curseMask & 1) hero.atk = hero.atk * 85 / 100;
     if (king.curseMask & 2) hero.def = hero.def * 85 / 100;
-    hero.cons[C_POTION] = king.potions;
+    hero.cons[C_POTION] = checkpoint.potions;
     kingReleased = kingChoosingHeal = false;
     kingKiller = -1;
-    hero.poisonTurns = king.poison; hero.poisonDmg = king.poisonDmg;
-    hero.burnTurns = king.burn; hero.burnDmg = king.burnDmg;
-    hero.weakTurns = king.weak; hero.sunderTurns = king.sunder;
+    kingRestoreHeroAilments(hero, checkpoint);
     if (king.curseExtra && king.previous >= 0 && king.slots[king.previous].type == KingRoom::Curse) {
         if (king.curseMask & 1) hero.weakTurns = std::max(hero.weakTurns, king.curseExtra);
         if (king.curseMask & 2) hero.sunderTurns = std::max(hero.sunderTurns, king.curseExtra);
@@ -724,8 +749,8 @@ void Game::enterKingRoom() {
         return;
     }
     startBattle(0);
-    hero.mp = std::min(hero.maxMp, king.mp);
-    hero.smokeTurns = king.smoke; hero.barrier = king.barrier; hero.barrierTurns = king.barrierTurns;
+    hero.mp = std::min(hero.maxMp, checkpoint.mp);
+    kingRestoreHeroWard(hero, checkpoint);
 }
 
 void Game::finishKingBattle() {
@@ -770,14 +795,8 @@ void Game::finishKingBattle() {
         finishInvasion(false);
         return;
     }
-    if (!stopped) {
-        king.hp = hero.hp; king.mp = hero.mp;
-        king.poison = hero.poisonTurns; king.poisonDmg = hero.poisonDmg;
-        king.burn = hero.burnTurns; king.burnDmg = hero.burnDmg;
-        king.weak = hero.weakTurns; king.sunder = hero.sunderTurns;
-        king.potions = hero.cons[C_POTION];
-        king.smoke = hero.smokeTurns; king.barrier = hero.barrier; king.barrierTurns = hero.barrierTurns;
-    }
+    if (!stopped)
+        kingRestoreSoloCheckpoint(king, kingCaptureHero(hero, king.curseMask, king.trapDamage));
     if (room == KingRoom::Throne && !queenFight && !stopped) {
         advanceKingRuler();
         return;
@@ -803,9 +822,9 @@ void Game::stepKingParty(bool defeated) {
         if (defeated) { ++king.invader; king.room = 0; king.hp = -1; king.rulerStage = 0; }
         else ++king.room;
     } else {
-        king.invaders[king.invader] = {defeated ? 0 : king.hp, king.mp, king.poison, king.poisonDmg,
-                                      king.burn, king.burnDmg, king.weak, king.sunder, king.smoke,
-                                      king.barrier, king.barrierTurns, king.curseMask, king.trapDamage, king.potions};
+        auto& invader = king.invaders[king.invader];
+        invader = kingSoloCheckpoint(king);
+        if (defeated) invader.hp = 0;
         int next = king.invader + 1;
         while (next < king.party && king.invaders[next].hp == 0) ++next;
         if (next == king.party) {
@@ -814,14 +833,7 @@ void Game::stepKingParty(bool defeated) {
             if (next < king.party) ++king.room;
         }
         king.invader = next;
-        if (next < king.party) {
-            const auto& v = king.invaders[next];
-            king.hp = v.hp; king.mp = v.mp;
-            king.poison = v.poison; king.poisonDmg = v.poisonDmg; king.burn = v.burn; king.burnDmg = v.burnDmg;
-            king.weak = v.weak; king.sunder = v.sunder; king.smoke = v.smoke; king.barrier = v.barrier;
-            king.barrierTurns = v.barrierTurns; king.curseMask = v.curseMask; king.trapDamage = v.trapDamage;
-            king.potions = v.potions;
-        }
+        if (next < king.party) kingRestoreSoloCheckpoint(king, king.invaders[next]);
     }
     saveKing();
     advanceKing();
@@ -2892,10 +2904,8 @@ void Game::loadKingParty() {
             }
             hero.hp = std::clamp(v.hp, 0, hero.maxHp);
             hero.mp = std::clamp(v.mp, 0, hero.maxMp);
-            hero.poisonTurns = v.poison; hero.poisonDmg = v.poisonDmg;
-            hero.burnTurns = v.burn; hero.burnDmg = v.burnDmg;
-            hero.weakTurns = v.weak; hero.sunderTurns = v.sunder;
-            hero.smokeTurns = v.smoke; hero.barrier = v.barrier; hero.barrierTurns = v.barrierTurns;
+            kingRestoreHeroAilments(hero, v);
+            kingRestoreHeroWard(hero, v);
             hero.cons[C_POTION] = std::clamp(v.potions, 0, king.potionLimit());
             member.hero = hero;
             classes[count++] = hero.cls;
