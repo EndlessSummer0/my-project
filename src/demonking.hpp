@@ -537,7 +537,7 @@ void Game::startInvasion() {
     king.showVictory = false;
     king.waveThreat = king.finalAssault ? 4 : kingThreat();
     king.waveLevel = kingLevelFor(king.waveThreat);
-    king.party = king.finalAssault ? 3 : kingParty();
+    king.party = kingParty();
     king.phase = KingPhase::Invasion;
     king.reviveAttempts = 0;
     king.rulerStage = king.curseExtra = 0;
@@ -1992,11 +1992,13 @@ int Game::kingThreat() const {
     return threat;
 }
 
+int kingBasePartySize(int threat) {
+    return threat >= 2 ? 3 : threat == 1 ? 2 : 1;
+}
+
 int Game::kingParty() const {
     if (kingFinalNext()) return 3;
-    const int threat = kingThreat();
-    const int size = threat >= 2 ? 3 : threat == 1 ? 2 : 1;
-    return std::max(1, size - (king.festival ? 1 : 0));
+    return std::max(1, kingBasePartySize(kingThreat()) - (king.festival ? 1 : 0));
 }
 
 int Game::kingLevelFor(int threat) const {
@@ -2259,8 +2261,9 @@ KingMemory Game::kingPreview(int index, int offset) const {
         return {0, cls, level + (serial == 10 && index == 2 ? 2 : 0), static_cast<int>((roll / 19u) % 5),
                 static_cast<int>((roll / 87u) % 3), 0, 0};
     }
-    const int extra = kingAdvanceLevels(king, serial, kingParty(), index);
-    const int partyPenalty = std::max(0, kingParty() - 1) * 2 + (kingParty() == 3 && king.difficulty == 2 ? 1 : 0);
+    const int party = kingParty();
+    const int extra = kingAdvanceLevels(king, serial, party, index);
+    const int partyPenalty = (party - 1) * 2 + (party == 3 && king.difficulty == 2 ? 1 : 0);
     if (offset == 1 && kingFinalNext()) {
         const int cls = static_cast<int>(kingClass(serial, index));
         return {0, cls, std::max(1, kingLevelFor(4) - partyPenalty) + (index == 2 ? 3 : 0), index == 2 ? KP_ZEALOT : KP_BRAVE, 0, 0, 0};
@@ -2269,12 +2272,12 @@ KingMemory Game::kingPreview(int index, int offset) const {
         auto remembered = king.memory.front();
         remembered.level = std::min(80, remembered.level + 1 + (serial / 2) % 2);
         if (partyPenalty) remembered.level = std::min(remembered.level, std::max(1, kingLevelFor(kingThreat()) - partyPenalty + 2));
-        if (offset == 1 && king.treasureMap && kingParty() == 1) remembered.personality = KP_GREEDY;
+        if (offset == 1 && king.treasureMap && party == 1) remembered.personality = KP_GREEDY;
         remembered.level += extra;
         return remembered;
     }
     const int cls = static_cast<int>(kingClass(serial, index));
-    const int personality = offset == 1 && king.treasureMap && index == kingParty() - 1 ? KP_GREEDY : (serial - 1 + index * 2) % 5;
+    const int personality = offset == 1 && king.treasureMap && index == party - 1 ? KP_GREEDY : (serial - 1 + index * 2) % 5;
     return {0, cls, std::max(1, kingLevelFor(kingThreat()) - partyPenalty) + extra, personality, (serial + cls + index) % 3, 0, 0};
 }
 
@@ -2749,7 +2752,8 @@ void Game::drawKingEvent() {
             const sf::FloatRect r{85.f, 95.f + i * 109.f, 630.f, 101.f};
             drawCard(window, r, false, true, heading);
             drawText(window, F("Invasion {0}", king.serial + i + 1), r.left + 12.f, r.top + 8.f, 15, heading);
-            const int party = i == 0 ? kingParty() : kingThreat() >= 2 ? 3 : kingThreat() == 1 ? 2 : 1;
+            // Later reports project the current threat without the one-wave festival.
+            const int party = i == 0 ? kingParty() : kingBasePartySize(kingThreat());
             for (int j = 0; j < party; ++j) {
                 const auto m = kingPreview(j, i + 1);
                 std::string line = F("{0} | Lv {1} | {2}", T(CLASSES[m.cls].name), m.level, T(KING_PERSONALITIES[m.personality]));
