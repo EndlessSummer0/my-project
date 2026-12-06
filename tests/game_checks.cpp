@@ -1302,7 +1302,27 @@ void checkKingDaily(Game& game) {
     assert(game.state == State::KingDaily && game.kingDailySlot);
     const int choice = game.kingDailyRecruit(0);
     const int recruited = game.profile.kingRecords[static_cast<int>(KING_RECRUITS[choice].kind)][0];
+    assert(writeFile(KING_DAILY_FILE, "unreadable bytes!"));
+    const auto readBytes = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto dailyFile = dataFile(KING_DAILY_FILE);
+    auto backup = dailyFile;
+    backup += ".unreadable.bak";
+    const int oldTries = game.profile.kingDailyTries;
+    game.openKingDaily();
+    assert(game.kingUnreadable);
+    game.kingActivate(W_KING_DAILY_RECRUIT);
+    game.kingActivate(W_KING_DAILY_BEGIN);
     game.startKingDaily(0);
+    assert(readBytes(dailyFile) == "unreadable bytes!" && game.profile.kingDailyTries == oldTries);
+    game.kingActivate(W_KING_DAILY_BACKUP);
+    assert(!game.kingUnreadable && readBytes(backup) == "unreadable bytes!");
+    assert(readBytes(dailyFile) == "unreadable bytes!");
+    game.kingActivate(W_KING_DAILY_RECRUIT);
+    assert(game.state == State::KingDaily && game.profile.kingDailyTries == oldTries);
+    game.kingActivate(W_KING_DAILY_BEGIN);
     assert(game.state == State::KingDungeon && game.king.dailyOfficial && game.kingGoal() == 10);
     assert(game.king.roster.front().recruit == choice && game.profile.kingDailyTries == 1);
     assert(game.profile.kingRecords[static_cast<int>(KING_RECRUITS[choice].kind)][0] == recruited + 1);

@@ -633,6 +633,8 @@ struct Game {
     void refreshKingBestiary();
     void drawKingBestiary();
     bool kingDailySlot = false;
+    int kingDailyChoiceIndex = -1;
+    bool backupKingDaily();
     void openKingDaily();
     void startKingDaily(int option);
     int kingDailyRecruit(int option) const;

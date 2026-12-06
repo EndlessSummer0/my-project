@@ -1080,6 +1080,11 @@ void Game::kingWidgets() {
             break;
         case State::KingDaily:
             addWidget(kingAction(0), W_KING_BACK);
+            if (kingUnreadable) {
+                addWidget(kingAction(4), W_KING_DAILY_BACKUP);
+                break;
+            }
+            if (kingDailyChoiceIndex >= 0) addWidget(kingAction(3), W_KING_DAILY_BEGIN);
             if (king.dailyDay == today()) addWidget(kingAction(4), W_KING_DAILY_RESUME);
             if (king.dailyDay != today() || (king.phase == KingPhase::Results && (king.lost || king.completed)))
                 for (int i = 0; i < 3; ++i) addWidget(kingDailyChoice(i), W_KING_DAILY_RECRUIT + i);
@@ -1152,12 +1157,22 @@ void Game::kingWidgets() {
 
 void Game::kingActivate(int id) {
     if (state == State::KingDaily && id != W_KING_BACK) {
+        if (kingUnreadable) {
+            if (id == W_KING_DAILY_BACKUP) backupKingDaily();
+            return;
+        }
+        if (id == W_KING_DAILY_BEGIN) {
+            startKingDaily(kingDailyChoiceIndex);
+            return;
+        }
         if (id == W_KING_DAILY_RESUME && king.dailyDay == today()) {
             if (king.phase == KingPhase::Invasion) advanceKing();
             else state = king.phase == KingPhase::Results ? State::KingResults : State::KingDungeon;
             focusId = -1;
-        } else if (id >= W_KING_DAILY_RECRUIT && id < W_KING_DAILY_RECRUIT + 3)
-            startKingDaily(id - W_KING_DAILY_RECRUIT);
+        } else if (id >= W_KING_DAILY_RECRUIT && id < W_KING_DAILY_RECRUIT + 3) {
+            kingDailyChoiceIndex = id - W_KING_DAILY_RECRUIT;
+            focusId = W_KING_DAILY_BEGIN;
+        }
         return;
     }
     if (state == State::KingBestiary) {
@@ -1299,7 +1314,7 @@ void Game::kingActivate(int id) {
         }
         if (!king.loot.empty()) return;
         if (king.dailyDay && (king.lost || king.completed)) {
-            if (id == W_KING_NEW || id == W_KING_NEXT) { state = State::KingDaily; focusId = -1; }
+            if (id == W_KING_NEW || id == W_KING_NEXT) { kingDailyChoiceIndex = -1; state = State::KingDaily; focusId = -1; }
             return;
         }
         if (id == W_KING_NEW && king.lost) {
@@ -1444,6 +1459,13 @@ void Game::drawKing() {
         drawBackdrop();
         const sf::Color title(205, 177, 248), copy(229, 215, 197);
         drawTitle(T("Daily Demon King"), 65.f, 32, title);
+        if (kingUnreadable) {
+            drawTextFit(window, T("The daily save cannot be read. Its contents are preserved."), 400.f, 154.f, 16, 730.f, copy, true);
+            drawTextFit(window, T("Create a backup before starting again."), 400.f, 194.f, 14, 730.f, copy, true);
+            drawButton(window, kingAction(0), T("Back"), focused(W_KING_BACK));
+            drawButton(window, kingAction(4), T("Back up save"), focused(W_KING_DAILY_BACKUP), true, "", 12);
+            return;
+        }
         const int day = today();
         const int tries = day == profile.kingDailyDay ? profile.kingDailyTries : 0;
         const int best = day == profile.kingDailyDay ? profile.kingDailyBest : 0;
@@ -1454,14 +1476,18 @@ void Game::drawKing() {
             for (int i = 0; i < 3; ++i) {
                 const auto r = kingDailyChoice(i);
                 const auto& recruit = KING_RECRUITS[kingDailyRecruit(i)];
-                drawCard(window, r, focused(W_KING_DAILY_RECRUIT + i), true, title);
-                drawText(window, T(ENEMIES[static_cast<int>(recruit.kind)].name), r.left + 13.f, r.top + 9.f, 17, title);
-                drawTextFit(window, T("Start with this defender"), r.left + 13.f, r.top + 34.f, 13, r.width - 26.f, copy);
+                const auto& stats = ENEMIES[static_cast<int>(recruit.kind)];
+                drawCard(window, r, focused(W_KING_DAILY_RECRUIT + i) || i == kingDailyChoiceIndex, true, title);
+                drawText(window, T(stats.name), r.left + 13.f, r.top + 9.f, 17, title);
+                drawTextFit(window, T(stats.ability), r.left + 13.f, r.top + 34.f, 13, r.width - 26.f, copy);
             }
         }
         drawButton(window, kingAction(0), T("Back"), focused(W_KING_BACK));
         if (king.dailyDay == day)
             drawButton(window, kingAction(4), T(king.phase == KingPhase::Results ? "Results" : "Continue"), focused(W_KING_DAILY_RESUME));
+        if (kingDailyChoiceIndex >= 0)
+            drawButton(window, kingAction(3), T(tries ? "Start practice attempt" : "Start official attempt"),
+                       focused(W_KING_DAILY_BEGIN), true, "", 11);
         return;
     }
     if (state == State::KingResults && king.dailyDay && (king.lost || king.completed)) {
@@ -3436,9 +3462,11 @@ void Game::openKingDaily() {
     kingActive = true;
     kingPreviousDifficulty = difficulty;
     kingUnreadable = kingSaveFailed = false;
+    kingDailyChoiceIndex = -1;
     resetKingParty();
     king = KingCampaign{};
-    if (loadKing() && king.dailyDay != today()) king = KingCampaign{};
+    if (!loadKing()) kingUnreadable = fileExists(KING_DAILY_FILE);
+    else if (king.dailyDay != today()) king = KingCampaign{};
     if (king.dailyDay == today() && king.dailyOfficial) {
         bool changed = profile.kingDailyDay != king.dailyDay || !profile.kingDailyTries;
         if (changed) {
@@ -3456,8 +3484,29 @@ void Game::openKingDaily() {
     focusId = -1;
 }
 
+bool Game::backupKingDaily() {
+    if (!kingDailySlot || !kingUnreadable) return false;
+    std::error_code ec;
+    auto original = dataFile(KING_DAILY_FILE);
+    if (!fs::exists(original, ec) && !ec) original = exeDir() / KING_DAILY_FILE;
+    auto backup = dataFile(KING_DAILY_FILE);
+    backup += ".unreadable.bak";
+    for (int suffix = 1; fs::exists(backup, ec) && !ec && suffix <= 100; ++suffix) {
+        backup = dataFile(KING_DAILY_FILE);
+        backup += ".unreadable.bak." + std::to_string(suffix);
+    }
+    if (ec || !fs::copy_file(original, backup, fs::copy_options::none, ec)) {
+        toast(T("Daily Demon King"), T("Could not back up the daily save."), sf::Color(225, 140, 150));
+        return false;
+    }
+    kingUnreadable = false;
+    focusId = W_KING_DAILY_RECRUIT;
+    toast(T("Daily Demon King"), T("Backup saved. Choose a defender to start again."), sf::Color(205, 177, 248));
+    return true;
+}
+
 void Game::startKingDaily(int option) {
-    if (option < 0 || option >= 3 || (king.dailyDay == today() && !(king.lost || king.completed))) return;
+    if (kingUnreadable || option < 0 || option >= 3 || (king.dailyDay == today() && !(king.lost || king.completed))) return;
     const int day = today();
     KingCampaign before = king;
     king = KingCampaign{};
@@ -3478,6 +3527,7 @@ void Game::startKingDaily(int option) {
     kingRecord(static_cast<int>(KING_RECRUITS[recruit].kind), 0);
     saveProfile();
     difficulty = king.difficulty;
+    kingDailyChoiceIndex = -1;
     kingSelected = 0;
     state = State::KingDungeon;
     focusId = -1;
