@@ -1228,6 +1228,43 @@ void checkHardDefense28(Game& g) {
     assert((kingWeightSlots(k, k.built, 2) == std::array<int, 3>{1, 1, 1}));
     assert(kingGuard(k, k.built) == 3);
     assert((kingWeightSlots(k, k.built, 4) == std::array<int, 3>{0, 0, 2}));
+    k.serial = 21;
+    k.wins = 20;
+    const auto disabledPreview = [&] {
+        const int level = g.kingPreview(0).level;
+        const auto slots = kingWeightSlots(k, k.built, 0);
+        k.shortRestriction = 0;
+        assert(g.kingPreview(0).level == level && kingWeightSlots(k, k.built, 0) == slots);
+        k.shortRestriction = 2;
+    };
+    for (int diff : {0, 1}) {
+        k.difficulty = diff;
+        assert(!k.defense28());
+        disabledPreview();
+    }
+    k.difficulty = 2;
+    k.dailyDay = 20261206;
+    assert(!k.defense28());
+    disabledPreview();
+    k.dailyDay = 0;
+    k.festival = true;
+    assert(g.kingParty() == 2 && kingAdvanceLevels(k, 22, 2, 0) == 0);
+    k.festival = false;
+    k.memory.push_back({4, 0, 6, KP_BRAVE, 0, 1, 0});
+    const int returningLevel = g.kingPreview(0).level;
+    k.shortRestriction = 0;
+    const int returningBase = g.kingPreview(0).level;
+    k.shortRestriction = 2;
+    assert(returningLevel == returningBase + 2);
+    k.trails[0].hero = g.kingPreview(0);
+    k.serial = 22;
+    k.party = 3;
+    g.kingRemember(k.trails[0]);
+    assert(k.memory.back().level == returningBase);
+    k.memory.clear();
+    k.trails = {};
+    k.serial = k.wins = 0;
+    k.party = 1;
     k.dp = 1000;
     g.kingSelected = 0;
     assert(g.kingRecruit(7) && g.kingRecruit(6) && g.kingRecruit(2));
