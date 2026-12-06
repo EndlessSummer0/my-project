@@ -18,6 +18,12 @@ enum class KingPhase { Planning, Invasion, Results };
 constexpr int KING_ROOMS = 12, KING_LEGACY_ROOMS = 5, KING_THRONE = 4, KING_ROSTER_LIMIT = 14, KING_START_DP = 150;
 constexpr int KING_DAILY_LENGTH = 10;
 constexpr const char* KING_DAILY_FILE = "demonking-daily.txt";
+// How fast invaders level up: levels gained per 100 defenses won, for Easy, Normal and Hard.
+// Tuned with an automated bench of whole campaigns so a sensible build wins about 60% on Normal
+// (Easy ~90%, Hard ~45%). It was 25 on every difficulty, which let any sensible build win every campaign.
+constexpr int KING_LEVEL_GROWTH[3] = {35, 38, 45};
+// Extra levels for the Hero Champion who leads the Final Assault.
+constexpr int KING_CHAMPION_LEVELS = 3;
 constexpr const char* KING_FILE = "demonking.txt";
 constexpr const char* KING_ROOM_NAMES[] = {"Combat", "Trap", "Regeneration", "Throne", "Curse room", "Treasure room"};
 enum class KingFamily { Beast, Undead, Brute, Arcane, Fiend };

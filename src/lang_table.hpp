@@ -248,6 +248,7 @@ const TrEntry TR_TABLE[] = {
     {"{0} kills x 30 DP + {1} defense bonus = {2} DP", {"{0} bajas x 30 PD + {1} de bonificación = {2} PD", "{0} derrotas x 30 PD + {1} de bônus = {2} PD", "{0} vaincus x 30 PD + {1} de bonus = {2} PD"}},
     {"New campaign", {"Nueva campaña", "Nova campanha", "Nouvelle campagne"}},
     {"{0} DP", {"{0} PD", "{0} PD", "{0} PD"}},
+    {"{0} / {1} DP", {"{0} / {1} PD", "{0} / {1} PD", "{0} / {1} PD"}},
     {"Heal one: {0} DP", {"Curar: {0} PD", "Curar: {0} PD", "Soigner : {0} PD"}},
     {"Entrance", {"Entrada", "Entrada", "Entrée"}},
     {"Room {0}", {"Sala {0}", "Sala {0}", "Salle {0}"}},
