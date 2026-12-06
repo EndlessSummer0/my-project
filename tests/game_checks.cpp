@@ -1254,6 +1254,96 @@ void checkKingBestiary(Game& game) {
     game.kingActivate(W_KING_BACK);
 }
 
+void checkKingPlanningRoundTrip(Game& game) {
+    struct Scenario { int difficulty, priorWave, wins, size; bool festival, returning, variant; };
+    const Scenario scenarios[] = {
+        {0, 1, 0, 1, false, true, false}, {1, 7, 2, 2, false, false, false},
+        {2, 21, 20, 3, false, true, true}, {2, 23, 20, 2, true, false, true},
+        {1, 29, 20, 3, false, false, false}, {2, 29, 20, 3, false, false, true},
+    };
+    const auto identity = [](const KingMemory& m) {
+        return std::make_tuple(m.id, m.cls, m.level, m.personality, m.name, m.room, m.type);
+    };
+    game.mode = MODE_DEMON_KING;
+    game.kingActive = true;
+    game.kingNewRule = KingRule::Roguelike;
+    for (const auto& scenario : scenarios) {
+        game.kingNewDifficulty = scenario.difficulty;
+        game.newKing();
+        auto& k = game.king;
+        k.shortRestriction = scenario.variant ? 2 : 0;
+        k.longRestriction = 3;
+        k.seed = 71517;
+        k.serial = scenario.priorWave;
+        k.wins = scenario.wins;
+        k.festival = scenario.festival;
+        k.treasureMap = scenario.returning;
+        if (scenario.returning) k.memory.push_back({9, 2, 5, KP_CAUTIOUS, 1, 0, static_cast<int>(KingRoom::Curse)});
+        assert(game.kingRecruit(2));
+        const int dp = k.dp;
+        const int party = game.kingParty();
+        assert(party == scenario.size);
+        std::array<KingMemory, 3> planned{};
+        for (int i = 0; i < party; ++i) planned[i] = game.kingPreview(i);
+        if (scenario.returning) assert(planned[0].id == 9);
+        if (scenario.priorWave == 29) assert(planned[2].personality == KP_ZEALOT);
+        const auto checkPlan = [&] {
+            assert(k.phase == KingPhase::Invasion && k.party == party &&
+                   k.serial == scenario.priorWave + 1 && k.dp == dp);
+            for (int i = 0; i < party; ++i) assert(identity(k.trails[i].hero) == identity(planned[i]));
+        };
+        game.startInvasion();
+        checkPlan();
+        game.enterKingRoom();
+        assert(game.state == State::Battle);
+        if (party == 1) {
+            assert(game.hero.cons[C_POTION] > 0);
+            game.useConsumable(C_POTION);
+            // The legacy solo path commits the remaining inventory when a room ends.
+            k.potions = game.hero.cons[C_POTION];
+            assert(game.hero.level == planned[0].level && static_cast<int>(game.hero.cls) == planned[0].cls);
+        } else {
+            for (int i = 0; i < party; ++i) {
+                auto& h = game.partyFighters[i].hero;
+                assert(h.level == planned[i].level && static_cast<int>(h.cls) == planned[i].cls);
+                if (h.cons[C_POTION]) --h.cons[C_POTION];
+            }
+        }
+        assert(game.saveKing());
+        const auto checkpoint = readKeyValues(KING_FILE);
+        assert(getInts(checkpoint, "invader").size() == 12 && getInts(checkpoint, "progress").size() == 14);
+        assert(getInts(checkpoint, "partyProgress").size() == (party == 1 ? 0 : 42));
+        assert(game.loadKing());
+        checkPlan();
+        if (party == 1) assert(k.potions == getInts(checkpoint, "progress")[8]);
+        else {
+            game.advanceKing();
+            const auto progress = getInts(checkpoint, "partyProgress");
+            for (int i = 0; i < party; ++i)
+                assert(game.partyFighters[i].hero.cons[C_POTION] == progress[i * 14 + 13]);
+        }
+    }
+
+    game.newKing();
+    game.king.dp = 500;
+    game.kingSelected = KING_THRONE;
+    assert(game.kingRecruit(0) && game.kingRecruit(0) && game.kingRecruit(0));
+    assert(game.kingRoomCapacity(0) == 3 && game.kingRoomCapacity(KING_THRONE) == 2);
+    assert(game.king.roster.back().room == -1 && game.loadKing());
+    assert(game.kingRoomCount(KING_THRONE) == 2 && game.king.roster.back().room == -1);
+    game.king.roster.back().room = KING_THRONE;
+    assert(game.saveKing());
+    const auto invalid = readKeyValues(KING_FILE);
+    assert(!game.loadKing());
+    game.openKing();
+    assert(game.kingUnreadable);
+    game.kingActivate(W_KING_BACK);
+    assert(readKeyValues(KING_FILE) == invalid);
+    game.newKing();
+    game.kingActive = false;
+    assert(game.loadRun());
+}
+
 void checkHardDefense28(Game& g) {
     g.mode = MODE_DEMON_KING;
     g.kingActive = true;
@@ -2198,12 +2288,63 @@ void checkKingParties(Game& game) {
     game.king.invader = 1;
     game.king.hp = 21;
     game.king.mp = 7;
+    game.king.poison = 2; game.king.poisonDmg = 3;
+    game.king.burn = 4; game.king.burnDmg = 5;
+    game.king.weak = 6; game.king.sunder = 7;
+    game.king.smoke = 8; game.king.barrier = 9; game.king.barrierTurns = 10;
+    game.king.curseMask = 3; game.king.trapDamage = 11; game.king.potions = 2;
     game.king.trails[0].result = 1;
     assert(game.saveKing() && game.loadKing());
     game.advanceKing();
     assert(game.king.grouped && game.king.invader == 1 && game.king.trails[0].result == 1);
     assert(game.partyFighters[1].hero.hp == 21 && game.partyFighters[1].hero.mp == 7);
+    const auto& restored = game.partyFighters[1].hero;
+    assert(restored.poisonTurns == 2 && restored.poisonDmg == 3 && restored.burnTurns == 4 && restored.burnDmg == 5);
+    assert(restored.weakTurns == 6 && restored.sunderTurns == 7 && restored.smokeTurns == 8);
+    assert(restored.barrier == 9 && restored.barrierTurns == 10 && restored.cons[C_POTION] == 2);
+    assert(game.king.invaders[1].curseMask == 3 && game.king.invaders[1].trapDamage == 11);
     assert(game.partyFighters[2].hero.hp == game.partyFighters[2].hero.maxHp);
+    // Reload after the throne guards fall, then continue into the Queen encounter.
+    game.newKing();
+    game.king.wins = 5;
+    game.king.seed = 71517;
+    game.king.command = true;
+    game.kingSelected = KING_THRONE;
+    assert(game.kingRecruit(0));
+    game.startInvasion();
+    game.enterKingRoom();
+    assert(game.state == State::KingTravel && game.king.room == 1);
+    const auto hallway = readKeyValues(KING_FILE);
+    assert(game.loadKing() && game.king.room == 1 && game.king.previous == 0);
+    game.advanceKing();
+    assert(game.saveKing() && readKeyValues(KING_FILE) == hallway);
+    while (game.state == State::KingTravel && game.king.room != KING_THRONE) game.enterKingRoom();
+    game.enterKingRoom();
+    assert(game.partyScene && game.foeCount() == 1 && !game.foes()[0].demonKing);
+    game.onFoeDeath(0, 0.f);
+    game.updateKing(BATTLE_INTRO_TIME + 0.1f);
+    assert(game.king.rulerStage == 1 && game.state == State::KingTravel);
+    const auto throne = readKeyValues(KING_FILE);
+    assert(game.loadKing() && game.king.room == KING_THRONE && game.king.rulerStage == 1);
+    game.advanceKing();
+    game.enterKingRoom();
+    assert(game.partyScene && game.foeCount() == 1 && game.foes()[0].demonKing);
+    assert(readKeyValues(KING_FILE).at("partyProgress") == throne.at("partyProgress"));
+    game.skipKing(true);
+    assert(game.kingWaiting());
+    const int target = game.partyDefenderTarget();
+    game.kingActivate(W_KING_TARGET + target);
+    const int cursor = game.partyCursor, action = game.partyAction;
+    const auto order = game.partyOrder;
+    assert(game.partyCommandTarget == target && game.saveKing() && game.loadKing());
+    game.advanceKing();
+    game.enterKingRoom();
+    game.skipKing(true);
+    assert(game.kingWaiting() && game.partyCommandTarget == target);
+    assert(game.partyCursor == cursor && game.partyAction == action && game.partyOrder == order);
+    game.kingActivate(W_KING_CONTROL);
+    game.skipKing(true);
+    assert(game.king.phase == KingPhase::Results);
     game.kingActive = false;
     assert(game.loadRun());
 }
@@ -2246,6 +2387,7 @@ int main() {
     checkKingParties(game);
     checkKingRoomRecoveryAndPerks(game);
     checkKingBestiary(game);
+    checkKingPlanningRoundTrip(game);
     checkHardDefense28(game);
     checkKingDaily(game);
     checkRenderResourceLifetime(game);
