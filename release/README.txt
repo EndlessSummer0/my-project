@@ -60,3 +60,13 @@ Demon King
   Downed defenders are marked as needing healing and free up their room slot.
   Daily Demon King has a date-seeded, 10-invasion challenge. The first attempt counts toward the daily record.
   The regular campaign uses demonking.txt. The daily uses demonking-daily.txt.
+
+Defense 28 preview (new Hard Demon King campaigns only)
+  From PowerShell in the extracted folder:
+    $env:DQ_HARD_DEFENSE = "28"
+    .\DungeonOfTheDemonQueen.exe
+  Test using a disposable Windows account. Create a new Hard campaign, play an
+  invasion, return to the menu, and use Open campaign to verify that it continues.
+  This cross-built preview still needs a native Windows playtest.
+  Daily now asks for confirmation before recording an attempt and safeguards unreadable saves.
+  Context tips can be disabled in Options.
