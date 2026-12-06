@@ -155,6 +155,7 @@ struct Settings {
     int speed = 1;                          // 0 slow, 1 normal, 2 fast
     bool shake = true;
     bool fullscreen = true;
+    bool contextTips = true;
     int lang = LANG_EN;
 };
 
@@ -164,7 +165,10 @@ struct ScoreEntry {
 };
 
 // Kept between runs: achievements, high scores and the last menu choices.
+enum ContextTip : unsigned { TipAttributes = 1, TipHeavy = 2, TipReserve = 4, TipCommand = 8 };
+
 struct Profile {
+    unsigned seenTips = 0;
     unsigned ach = 0;
     int eliteKills = 0;
     unsigned classWins = 0;
@@ -208,7 +212,7 @@ int digitOf(sf::Keyboard::Key k) {
 // Widget ids, grouped per screen.
 enum WidgetId {
     W_CLASS = 80, W_DIFF = 110, W_MODE, W_RELIC, W_CONTINUE, W_OPTIONS, W_RECORDS, W_QUIT,
-    W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_BACK,
+    W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_TIPS, W_OPT_BACK,
     W_REC_BACK = 300, W_REC_PAGE,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
     W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
@@ -382,6 +386,7 @@ struct Game {
         log.push_back(s);
         while (log.size() > 5) log.pop_front();
     }
+    void contextTip(ContextTip tip, const char* message);
     void toast(const std::string& title, const std::string& text, sf::Color col) {
         toasts.push_back(Toast{title, text, col, 0.f});
     }

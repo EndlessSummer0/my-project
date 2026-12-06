@@ -153,6 +153,9 @@ void Game::startBattle(int mobIdx) {
         e.intent = Intent::Attack;
         if (!st.boss) chooseIntent(i);
     }
+    if (kingActive) contextTip(TipCommand, "Command: choose a target and an attack. Watch: let the game direct your defenders.");
+    else if (std::any_of(foes().begin(), foes().end(), [](const Enemy& e) { return e.alive && e.intent == Intent::Heavy; }))
+        contextTip(TipHeavy, "Watch enemy intentions. Defend before a heavy hit.");
     targetIdx = firstAlive();
     shownHeroHp = ghostHeroHp = static_cast<float>(hero.hp);
     audio.playTrack(boss ? Track::Boss : Track::Battle);
@@ -1705,6 +1708,9 @@ void Game::endRound() {
     if (!kingActive) guardianRound();
     for (int i = 0; i < foeCount(); ++i)
         if (foes()[i].alive) chooseIntent(i);
+    if (!kingActive && !(profile.seenTips & TipHeavy) && std::any_of(foes().begin(), foes().end(),
+            [](const Enemy& e) { return e.alive && e.intent == Intent::Heavy; }))
+        contextTip(TipHeavy, "Watch enemy intentions. Defend before a heavy hit.");
     fixTarget();
 }
 

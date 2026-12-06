@@ -517,6 +517,7 @@ bool Game::kingRecruit(int recruit) {
     king.roster.push_back(unit);
     if (!kingCommit(std::move(before))) return false;
     kingRecord(static_cast<int>(KING_RECRUITS[recruit].kind), 0);
+    if (unit.room < 0) contextTip(TipReserve, "This defender is in reserve. Open a Combat room to assign it.");
     saveProfile();
     return true;
 }

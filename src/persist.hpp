@@ -152,6 +152,7 @@ void Game::loadSettings() {
     settings.shake = getInt(kv, "shake", settings.shake) != 0;
     settings.fullscreen = getInt(kv, "fullscreen", settings.fullscreen) != 0;
     settings.lang = std::clamp(getInt(kv, "lang", settings.lang), 0, LANG_COUNT - 1);
+    settings.contextTips = getInt(kv, "contextTips", 1) != 0;
     g_lang = settings.lang;
 }
 
@@ -159,11 +160,20 @@ void Game::saveSettings() const {
     std::ostringstream out;
     out << "music " << settings.music << "\nsfx " << settings.sfx << "\nspeed " << settings.speed << "\nshake "
         << settings.shake << "\nfullscreen " << settings.fullscreen << "\nlang " << settings.lang << "\n";
+    out << "contextTips " << settings.contextTips << '\n';
     writeFile(SETTINGS_FILE, out.str());
+}
+
+void Game::contextTip(ContextTip tip, const char* message) {
+    if (!settings.contextTips || (profile.seenTips & tip)) return;
+    profile.seenTips |= tip;
+    toast(T("Tip"), T(message), sf::Color(225, 198, 136));
+    saveProfile();
 }
 
 void Game::loadProfile() {
     const auto kv = readKeyValues(PROFILE_FILE);
+    profile.seenTips = static_cast<unsigned>(getInt(kv, "seenTips", 0)) & 15u;
     profile.ach = static_cast<unsigned>(getInt(kv, "ach", 0)) & ((1u << ACH_COUNT) - 1);
     profile.eliteKills = std::max(0, getInt(kv, "elites", 0));
     profile.classWins = static_cast<unsigned>(getInt(kv, "wins", 0)) & ((1u << CLASS_COUNT) - 1);
@@ -231,6 +241,7 @@ void Game::saveProfile() const {
     out << "kingDaily " << profile.kingDailyDay << ' ' << profile.kingDailyBest << ' ' << profile.kingDailyTries << '\n';
     out << "kingMedals " << profile.kingMedals << "\n";
     out << "demonKingBest " << profile.demonKingBest << "\n";
+    out << "seenTips " << profile.seenTips << '\n';
     writeFile(PROFILE_FILE, out.str());
 }
 

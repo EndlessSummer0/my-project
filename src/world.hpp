@@ -331,6 +331,7 @@ void Game::newRun(ClassType c) {
     addLog(F("You are a {0}. Good luck.", T(s.name)));
     audio.play(Sfx::Click);
     beginNode(NodeType::Fight, static_cast<int>(themeForDepth(0)));
+    contextTip(TipAttributes, "Spend your 4 starting attribute points in the character sheet.");
 }
 
 void Game::beginNode(NodeType type, int themeIdx) {

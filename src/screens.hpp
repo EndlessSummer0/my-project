@@ -7,7 +7,7 @@
 sf::FloatRect menuCard(int i) { return {44.f + (i % 3) * 240.f, 100.f + (i / 3) * 53.f, 232.f, 48.f}; }
 const sf::FloatRect MENU_SEL[3] = {{88.f, 318.f, 200.f, 34.f}, {300.f, 318.f, 200.f, 34.f}, {512.f, 318.f, 200.f, 34.f}};
 sf::FloatRect menuButton(int i) { return {88.f + i * 158.f, 362.f, 148.f, 34.f}; }
-sf::FloatRect optionRow(int i) { return {170.f, 112.f + i * 46.f, 460.f, 38.f}; }
+sf::FloatRect optionRow(int i) { return {170.f, 90.f + i * 42.f, 460.f, 38.f}; }
 sf::FloatRect optionArrow(int i, int direction) {
     const sf::FloatRect row = optionRow(i);
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
@@ -89,7 +89,7 @@ void Game::layoutWidgets() {
             addWidget(REC_BACK, W_HOME_BACK);
             break;
         case State::Options:
-            for (int i = 0; i < 6; ++i) addWidget(optionRow(i), W_OPT_LANG + i);
+            for (int i = 0; i < 7; ++i) addWidget(optionRow(i), W_OPT_LANG + i);
             addWidget(OPT_BACK, W_OPT_BACK);
             break;
         case State::Records:
@@ -207,7 +207,7 @@ const Widget* Game::widgetAt(sf::Vector2f p) const {
 void Game::onNav(int dx, int dy) {
     if (kingActive && kingNav(dx, dy)) return;
     keyboardNav = true;
-    if (state == State::Options && dx != 0 && focusId >= W_OPT_LANG && focusId <= W_OPT_DISPLAY) {
+    if (state == State::Options && dx != 0 && focusId >= W_OPT_LANG && focusId <= W_OPT_TIPS) {
         adjust(focusId, dx);
         return;
     }
@@ -323,6 +323,7 @@ void Game::adjust(int id, int d) {
         case W_OPT_SFX:     settings.sfx = std::clamp(settings.sfx + d * 10, 0, 100); break;
         case W_OPT_SPEED:   settings.speed = std::clamp(settings.speed + d, 0, 2); break;
         case W_OPT_SHAKE:   settings.shake = !settings.shake; break;
+        case W_OPT_TIPS:    settings.contextTips = !settings.contextTips; break;
         case W_OPT_DISPLAY: createWindow(!settings.fullscreen); break;
         default: return;
     }
@@ -374,7 +375,7 @@ void Game::activate(int id) {
         return;
     }
     if (id >= W_ITEM && id < W_ITEM + CONS_COUNT) { battleAction(id - W_ITEM + 1); return; }
-    if (id >= W_OPT_LANG && id <= W_OPT_DISPLAY) { adjust(id, 1); return; }
+    if (id >= W_OPT_LANG && id <= W_OPT_TIPS) { adjust(id, 1); return; }
     switch (id) {
         case W_DIFF:    // Hard steps through each unlocked curse level before moving on
             if (daily()) { audio.play(Sfx::Error); break; }
@@ -580,7 +581,7 @@ void Game::handleEvent(const sf::Event& ev) {
             if (ev.mouseButton.button != sf::Mouse::Left) break;
             if (w) {
                 const int id = w->id;
-                if (state == State::Options && id >= W_OPT_LANG && id <= W_OPT_DISPLAY) {
+                if (state == State::Options && id >= W_OPT_LANG && id <= W_OPT_TIPS) {
                     keyboardNav = false;
                     focusId = id;
                     const int row = id - W_OPT_LANG;
@@ -1828,16 +1829,17 @@ void Game::drawOptions() {
     else drawBackdrop();
     drawPanel(window, {150.f, 40.f, 500.f, 446.f});
     drawTitle(T("OPTIONS"), 52.f, 30, sf::Color(235, 190, 90));
-    const char* labels[6] = {"Language", "Music volume", "Sound volume", "Battle speed", "Screen shake", "Display"};
-    const std::string values[6] = {
+    const char* labels[7] = {"Language", "Music volume", "Sound volume", "Battle speed", "Screen shake", "Display", "Context tips"};
+    const std::string values[7] = {
         LANG_NAMES[settings.lang],
         std::to_string(settings.music) + "%",
         std::to_string(settings.sfx) + "%",
         T(SPEED_NAMES[settings.speed]),
         settings.shake ? T("On") : T("Off"),
-        settings.fullscreen ? T("Fullscreen") : T("Window")};
+        settings.fullscreen ? T("Fullscreen") : T("Window"),
+        settings.contextTips ? T("On") : T("Off")};
     const auto pointer = window.mapPixelToCoords(sf::Mouse::getPosition(window), gameView);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         const sf::FloatRect r = optionRow(i);
         const bool foc = focused(W_OPT_LANG + i);
         drawCard(window, r, foc);
