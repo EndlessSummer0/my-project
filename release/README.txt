@@ -17,6 +17,7 @@ Menu
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
   Records -> Hero builds: which attributes to raise for each class, with a tip for its skills.
   Heroes and monsters have painted attack, special, hurt and defeated poses in battle.
+  Hero attacks and skills move more smoothly: the frames between poses are sharp, with no ghost outlines.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
