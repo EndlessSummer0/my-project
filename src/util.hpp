@@ -346,6 +346,30 @@ int drawWrapped(sf::RenderTarget& t, const std::string& s, float x, float y, uns
     return lines;
 }
 
+// How many lines drawWrapped would use for this text.
+int wrappedLines(const std::string& s, unsigned size, float maxW) {
+    std::string line;
+    int lines = 0;
+    std::size_t i = 0;
+    while (i <= s.size()) {
+        const std::size_t j = std::min(s.find(' ', i), s.size());
+        const std::string word = s.substr(i, j - i);
+        const std::string tryLine = line.empty() ? word : line + " " + word;
+        if (!line.empty() && textWidth(tryLine, size) > maxW) { ++lines; line = word; }
+        else line = tryLine;
+        i = j + 1;
+    }
+    return lines + (line.empty() ? 0 : 1);
+}
+
+// Word-wraps text inside a box of maxW x maxH, using a smaller size (down to 9) when it would not fit.
+void drawWrappedFit(sf::RenderTarget& t, const std::string& s, float x, float y, unsigned size, float maxW, float maxH,
+                    sf::Color col) {
+    unsigned fs = size;
+    while (fs > 9 && wrappedLines(s, fs, maxW) * (fs + 2.f) > maxH) --fs;
+    drawWrapped(t, s, x, y, fs, maxW, fs + 2.f, col, std::max(1, static_cast<int>(maxH / (fs + 2.f))));
+}
+
 void drawPanel(sf::RenderTarget& t, sf::FloatRect r, sf::Color fill = sf::Color(28, 22, 26, 235),
                sf::Color border = sf::Color(150, 115, 65)) {
     sf::RectangleShape box({r.width, r.height});

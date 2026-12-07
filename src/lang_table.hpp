@@ -805,7 +805,7 @@ const TrEntry TR_TABLE[] = {
     {"Receive {0} gold immediately.", {"Recibe {0} de oro al instante.", "Receba {0} de ouro na hora.", "Recevez immédiatement {0} pièces d’or."}},
     {"Gain {0} attribute points immediately.", {"Gana {0} puntos de atributo al instante.", "Ganhe {0} pontos de atributo na hora.", "Gagnez immédiatement {0} points d’attribut."}},
     {"Defeat the next boss to restore max HP and gain an Epic weapon.", {"Recupera tus PV máximos y gana un arma épica al vencer al próximo jefe.", "Recupere a vida máxima e ganhe uma arma épica ao derrotar o próximo chefe.", "Récupérez vos PV max et gagnez une arme épique en battant le prochain boss."}},
-    {"Win Story on Infinite Escalation", {"Gana Historia en Escalada infinita", "Vença a História na Escalada infinita", "Gagnez en Histoire en Escalade infinie"}},
+    {"Win Story on Infinite Escalation", {"Gana Historia en Escalada infinita", "Vença a História na Escalada infinita", "Victoire en Escalade infinie"}},
     {"Class skills unlock on turn {0}.", {"Las habilidades de clase se habilitan en el turno {0}.", "As habilidades de classe são liberadas no turno {0}.", "Les techniques de classe se débloquent au tour {0}."}},
     {"Turn {0}", {"Turno {0}", "Turno {0}", "Tour {0}"}},
     {"Samurai", {"Samurái", "Samurai", "Samouraï"}},

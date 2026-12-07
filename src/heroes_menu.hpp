@@ -366,7 +366,7 @@ void Game::drawHeroesMenu() {
                 drawCard(window, r, focused(W_HH_AW_HERO + i) || i == awakenClass, open,
                          owned ? sf::Color(255, 210, 100) : i == awakenClass ? sf::Color(255, 215, 120) : sf::Color(150, 115, 65));
                 heroFigure(i, {r.left + 34.f, r.top + 50.f}, 1.25f, owned || i == awakenClass, false, !open);
-                drawTextFit(window, F("Awakened {0}", T(CLASSES[i].name)), r.left + 66.f, r.top + 8.f, 13, r.width - 72.f,
+                drawTextFit(window, std::string(T(CLASSES[i].name)), r.left + 66.f, r.top + 8.f, 15, r.width - 72.f,
                             owned ? sf::Color(255, 215, 110) : open ? sf::Color(230, 220, 205) : sf::Color(150, 145, 140));
                 const std::string status = owned ? std::string(T("Awakened")) : open ? F("{0} points", AWAKEN_COST) : std::string(T("Locked"));
                 drawTextFit(window, status, r.left + 66.f, r.top + 30.f, 12, r.width - 72.f,

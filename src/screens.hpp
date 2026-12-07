@@ -1879,7 +1879,7 @@ void Game::drawBestiary() {
         drawTextFit(window, T(BESTIARY_NOTES[i]), tx, r.top + 24.f, 11, tw, sf::Color(170, 160, 150));
         drawTextFit(window, F("Weak: {0}", elems(st.weak)) + "   " + F("Resists: {0}", elems(st.resist)), tx, r.top + 40.f, 11, tw,
                     sf::Color(150, 215, 160));
-        drawWrapped(window, T(BESTIARY_TACTICS[i]), tx, r.top + 57.f, 12, tw, 14.f, sf::Color(225, 212, 190), 4);
+        drawWrappedFit(window, T(BESTIARY_TACTICS[i]), tx, r.top + 56.f, 12, tw, r.height - 58.f, sf::Color(225, 212, 190));
     }
 }
 
@@ -1938,7 +1938,7 @@ void Game::drawBuildTips() {
         std::string stats = std::string(T(ATTR_SHORT[b.first])) + " > " + T(ATTR_SHORT[b.second]);
         if (b.third != ATTR_COUNT) stats += std::string(" > ") + T(ATTR_SHORT[b.third]);
         drawTextFit(window, F("Raise: {0}", stats), tx, r.top + 25.f, 12, tw, sf::Color(140, 220, 150));
-        drawWrapped(window, T(BUILD_GUIDES[i]), tx, r.top + 43.f, 12, tw, 14.f, sf::Color(205, 195, 180), 5);
+        drawWrappedFit(window, T(BUILD_GUIDES[i]), tx, r.top + 43.f, 12, tw, r.height - 45.f, sf::Color(205, 195, 180));
     }
 }
 
