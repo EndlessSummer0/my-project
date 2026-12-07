@@ -31,10 +31,14 @@ enum ArtIcon {
 enum ArtFx { FXA_ARROW, FXA_VENOM, FXA_FIREBALL, FXA_ICE, FXA_ORB, FXA_DAGGER, FXA_EXPLOSION, FXA_SMOKE, FXA_SHIELD, FXA_RING, FXA_COUNT };
 enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_BLACKSMITH, ART_PROP_COUNT };
 
-constexpr int HERO_FRAMES = 6;
+constexpr int HERO_FRAMES = 7;
 constexpr int WALK_FRAMES = 6;
 constexpr int POSE_INBETWEENS = 4;
-enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT, HF_FOCUS, HF_GUARD };
+enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT, HF_FOCUS, HF_GUARD, HF_DEFEATED };
+// Painted monster battle poses (mon_<kind>_attack ...), for the 12 base monsters.
+// They face left, towards the hero, and are shown as painted.
+enum MonsterPose { MP_NONE = -1, MP_ATTACK, MP_SPECIAL, MP_HURT, MP_DEFEATED, MP_COUNT };
+constexpr int POSED_MONSTERS = 12;
 
 struct Art {
     static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
@@ -46,6 +50,8 @@ struct Art {
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
     ArtPic monster[ENEMY_KINDS];   // mini-bosses without their own picture use their base monster's
+    ArtPic monPose[POSED_MONSTERS][MP_COUNT];   // only the kinds in the current battle are loaded
+    unsigned posesLoaded = 0;                   // bit per monster kind
     ArtPic prop[ART_PROP_COUNT];
     static constexpr int SMITH_FRAMES = 22;   // Blacksmith hammer animation (smith_0..21)
     ArtPic smith[SMITH_FRAMES];
@@ -90,6 +96,12 @@ struct Art {
         const ArtPic& p = monster[static_cast<int>(baseEnemy(k))];
         return on() && p.ok ? &p : nullptr;
     }
+    const ArtPic* monsterPosePic(EnemyKind k, int pose) const {
+        const int id = static_cast<int>(k);
+        if (pose < 0 || pose >= MP_COUNT || id < 0 || id >= POSED_MONSTERS) return nullptr;
+        const ArtPic& p = monPose[id][pose];
+        return on() && p.ok ? &p : nullptr;
+    }
     const ArtPic* smithPic(int i) const { return on() && smith[i].ok ? &smith[i] : nullptr; }
     const ArtPic* propPic(int i) const { return on() && prop[i].ok ? &prop[i] : nullptr; }
     const ArtPic* iconPic(int i) const { return on() && i >= 0 && i < ICON_COUNT && icon[i].ok ? &icon[i] : nullptr; }
@@ -113,7 +125,7 @@ struct Art {
 
     // Finds where a picture with this name belongs.
     ArtPic* slot(const std::string& n) {
-        static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard"};
+        static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
         static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
                                                      "ogre", "golem", "dragon", "demon", "queen", "mimic",
                                                      "slime_king", "bone_lord", "swamp_matriarch", "lich",
@@ -138,6 +150,9 @@ struct Art {
                         return &transition[c][f - 1][i];
         }
         for (int i = 0; i < ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
+        for (int i = 0; i < POSED_MONSTERS; ++i)
+            for (int f = 0; f < MP_COUNT; ++f)
+                if (n == std::string("mon_") + MON[i] + "_" + MON_POSE[f]) return &monPose[i][f];
         for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
         for (int i = 0; i < SMITH_FRAMES; ++i) if (n == "smith_" + std::to_string(i)) return &smith[i];
         for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
@@ -160,6 +175,35 @@ struct Art {
         return true;
     }
 #endif
+    static constexpr const char* MON_POSE[MP_COUNT] = {"attack", "special", "hurt", "defeated"};
+    static bool monsterPoseName(std::string_view name) {
+        if (name.rfind("mon_", 0) != 0) return false;
+        for (const char* pose : MON_POSE) {
+            const std::string_view tail = pose;
+            if (name.size() > tail.size() + 1 && name.substr(name.size() - tail.size()) == tail &&
+                name[name.size() - tail.size() - 1] == '_') return true;
+        }
+        return false;
+    }
+    // Loads the battle poses of these monster kinds (bit per kind) and frees the others.
+    void loadMonsterPoses(unsigned kinds) {
+        if (!on()) kinds = 0;
+        for (int i = 0; i < POSED_MONSTERS; ++i)
+            if ((posesLoaded >> i & 1u) && !(kinds >> i & 1u))
+                for (auto& pic : monPose[i]) pic = ArtPic{};
+#ifdef DUNGEON_EMBED_ART
+        const unsigned fresh = kinds & ~posesLoaded;
+        if (fresh)
+            for (const auto& blob : ART_BLOBS) {
+                if (!monsterPoseName(blob.name)) continue;
+                ArtPic* pic = slot(blob.name);
+                const int id = pic ? static_cast<int>((pic - &monPose[0][0]) / MP_COUNT) : -1;
+                if (id >= 0 && id < POSED_MONSTERS && (fresh >> id & 1u)) loadPic(blob);
+            }
+#endif
+        posesLoaded = kinds;
+    }
+
     // Pictures only the class being played needs (its action poses, the
     // in-between frames and the extra walk steps). The menu needs only the idle
     // and walk pictures of every class, so the rest is loaded per run.
@@ -238,7 +282,8 @@ struct Art {
 #ifdef DUNGEON_EMBED_ART
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (!classOnly(name) && name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0) count += loadPic(blob);
+            if (!classOnly(name) && name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 && !monsterPoseName(name))
+                count += loadPic(blob);
         }
 #endif
         loaded = count > 0;

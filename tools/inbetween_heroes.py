@@ -34,8 +34,11 @@ def read_pose(name, manifest):
 def motion(a, b):
     def gray(pose):
         # Keep silhouettes visible to the matching pass, even for dark clothing.
-        return (cv2.cvtColor(pose[:, :, :3], cv2.COLOR_BGR2GRAY) * 150
-                + pose[:, :, 3] * 105).astype(np.uint8)
+        # Half see-through glow and light rays are left out of the matching, so the
+        # figure is not stretched towards them (it made the Paladin's head swell).
+        solid = (pose[:, :, 3] > 0.5).astype(np.float32)
+        return ((cv2.cvtColor(pose[:, :, :3], cv2.COLOR_BGR2GRAY) * 150
+                 + pose[:, :, 3] * 105) * solid).astype(np.uint8)
 
     first, second = gray(a), gray(b)
     return FLOW.calc(first, second, None), FLOW.calc(second, first, None)
@@ -69,6 +72,8 @@ def save(name, img):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("classes", nargs="*", metavar="CLASS")
+    parser.add_argument("--poses", nargs="+", default=None,
+                        help="only remake these poses' in-betweens (and leave the walk steps alone)")
     args = parser.parse_args()
     classes = args.classes or CLASSES
     if any(cls not in CLASSES for cls in classes):
@@ -82,14 +87,16 @@ def main():
             manifest[name] = tuple(map(float, values))
     generated = []
     for cls in classes:
-        lines = [line for line in lines
-                 if not line.startswith((f"step_{cls}_", f"pose_{cls}_"))]
-        walk = [read_pose(f"walk_{cls}_{i}", manifest) for i in range(6)]
-        for i, a in enumerate(walk):
-            b = walk[(i + 1) % len(walk)]
-            generated.append(save(f"step_{cls}_{i}", inbetween(a, b, *motion(a, b), 0.5)))
+        poses = args.poses or ("attack", "skill", "hurt", "focus", "guard")
+        drop = tuple(f"pose_{cls}_{pose}_" for pose in poses) + (() if args.poses else (f"step_{cls}_",))
+        lines = [line for line in lines if not line.startswith(drop)]
+        if not args.poses:
+            walk = [read_pose(f"walk_{cls}_{i}", manifest) for i in range(6)]
+            for i, a in enumerate(walk):
+                b = walk[(i + 1) % len(walk)]
+                generated.append(save(f"step_{cls}_{i}", inbetween(a, b, *motion(a, b), 0.5)))
         idle = read_pose(f"hero_{cls}_idle", manifest)
-        for pose in ("attack", "skill", "hurt", "focus", "guard"):
+        for pose in poses:
             name = f"hero_{cls}_{pose}"
             if name not in manifest:
                 continue

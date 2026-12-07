@@ -400,7 +400,7 @@ void Game::activate(int id) {
         case W_QUIT:      window.close(); break;
         case W_OPT_BACK:  state = optionsFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_REC_BACK:  state = State::Menu; recPage = 0; focusId = -1; audio.play(Sfx::Click); break;
-        case W_REC_PAGE:  recPage = (recPage + 1) % 3; audio.play(Sfx::Click); break;
+        case W_REC_PAGE:  recPage = (recPage + 1) % 4; audio.play(Sfx::Click); break;
         case W_P_RESUME:  state = pausedFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_P_OPTIONS: openOptions(State::Paused); break;
         case W_P_MENU:    audio.play(Sfx::Click); returnToMenu(); break;
@@ -1251,8 +1251,9 @@ void Game::drawBattleStage() {
                                          1.2f, 1.2f, randFloat(8.f, 16.f), 0.f, 1.f, sf::Color(150, 150, 165, 90), false});
         const float pp = heroPose != Pose::Idle ? clamp01(heroPoseT / heroPoseDur) : 0.f;
         g_heroSkillPose = heroPoseSkill;
-        drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging(), heroPose, pp, heroSkillIndex);
-        g_heroSkillPose = false;
+        g_heroDefeated = result == BattleResult::Lost && hero.hp <= 0;
+        drawHeroSprite(window, rs, hero.cls, 0.f, false, time, heroRaging() && !g_heroDefeated, g_heroDefeated ? Pose::Idle : heroPose, pp, heroSkillIndex);
+        g_heroSkillPose = g_heroDefeated = false;
         g_flash = 0.f;
         g_alpha = 1.f;
     }
@@ -1275,10 +1276,29 @@ void Game::drawBattleStage() {
         const float deathF = e.death > 0.f ? clamp01(e.death) : 0.f;
         g_flash = e.flash > 0.f ? e.flash * 4.f : deathF * 1.5f;
         g_alpha = 1.f - deathF;
+        const bool posedDeath = deathF > 0.f && !e.mirror && g_art.monsterPosePic(baseEnemy(e.kind), MP_DEFEATED) &&
+                                !(miniBoss(e.kind) && g_art.ownMonsterPic(e.kind));
+        if (posedDeath) {   // show the defeated painting for a moment, then let it fade
+            g_flash = std::max(0.f, 1.f - deathF * 4.f) * 0.8f;
+            g_alpha = deathF < 0.45f ? 1.f : 1.f - (deathF - 0.45f) / 0.55f;
+        }
         const float s = foeScale(i);
+        // Painted battle pose: defeated while dying, hurt while knocked back, attack or
+        // special in the middle of an action.
+        int monPose = MP_NONE;
+        if (!e.mirror) {
+            const float act = e.actionMotion > 0.f ? 1.f - e.actionMotion / e.actionDuration : -1.f;
+            if (deathF > 0.f) monPose = MP_DEFEATED;
+            else if (e.knock > 3.f) monPose = MP_HURT;
+            else if (act >= 0.12f && act <= 0.9f) monPose = monsterActionPose(e.animatedIntent);
+            if (!g_art.monsterPosePic(baseEnemy(e.kind), monPose) ||
+                (miniBoss(e.kind) && g_art.ownMonsterPic(e.kind))) monPose = MP_NONE;
+        }
         RS rs;
-        // death: the monster tips over and sinks while dissolving
-        rs.transform.translate(ep + sf::Vector2f(0.f, deathF * 10.f * s / 3.f)).rotate(deathF * 25.f).scale(-s * (1.f + deathF * 0.15f), s * (1.f - deathF * 0.35f));
+        if (monPose == MP_DEFEATED)   // the painted defeated pose just sinks a little while dissolving
+            rs.transform.translate(ep + sf::Vector2f(0.f, deathF * 4.f * s / 3.f)).scale(-s, s);
+        else   // death: the monster tips over and sinks while dissolving
+            rs.transform.translate(ep + sf::Vector2f(0.f, deathF * 10.f * s / 3.f)).rotate(deathF * 25.f).scale(-s * (1.f + deathF * 0.15f), s * (1.f - deathF * 0.35f));
         if (e.elite >= 0 && deathF <= 0.f) {
             const float p = 0.5f + 0.5f * std::sin(time * 5.f);
             const sf::Color glow = e.cursed ? sf::Color(180, 80, 255) : sf::Color(255, 200, 60);
@@ -1311,8 +1331,8 @@ void Game::drawBattleStage() {
             g_heroSkillPose = false;
         } else {
             drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
-                            lungePhase * 2.f * PI, e.lunge > 0.f ? 0.7f * std::sin(lungePhase * PI) : 0.f,
-                            sf::Color::White);
+                            lungePhase * 2.f * PI, e.lunge > 0.f && monPose == MP_NONE ? 0.7f * std::sin(lungePhase * PI) : 0.f,
+                            sf::Color::White, monPose);
         }
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
@@ -1904,12 +1924,55 @@ void Game::drawBestiary() {
     }
 }
 
+// Hero builds: for every class, the attributes to raise and a short tip on its skills and perks.
+struct BuildTip { Attr first, second, third; const char* tip; };
+const BuildTip BUILD_TIPS[CLASS_COUNT] = {
+    {STR, CON, ATTR_COUNT, "Shield Bash makes Power Strike stun. Defend before heavy hits."},
+    {DEX, CON, ATTR_COUNT, "Venom Arrow first, then Volley. Hunter's Mark hurts poisoned foes more."},
+    {STR, CON, ATTR_COUNT, "Low HP gives Rage. Bloodlust heals with Frenzy; Undying saves you once."},
+    {INT, CON, ATTR_COUNT, "Fireball for groups. Frost Lance freezes big hitters."},
+    {DEX, CON, ATTR_COUNT, "Poison or stun first: Backstab hits them for 2.5x. Smoke Bomb saves you."},
+    {INT, STR, CON, "Divine Shield first: Holy Smite then hits 1.9x and heals you."},
+    {DEX, CON, ATTR_COUNT, "Still Mind, then Iaijutsu, for a sure critical. Precision adds crit."},
+    {STR, CON, ATTR_COUNT, "Pierces armor: great on tough foes. Sweeping Lance clears groups."},
+    {STR, INT, CON, "Runic Ward first: Arcane Edge hits 1.95x with a barrier."},
+    {DEX, CON, ATTR_COUNT, "Attack for Tiger, Defend for Crane. Flowing Counter punishes big hits."},
+    {INT, CON, ATTR_COUNT, "Grave Touch marks foes for Bones. Skeletons grow with Magic Power."},
+    {STR, CON, ATTR_COUNT, "Attack builds Strike runes, Defend builds Guard runes. Spend them in pairs."},
+};
+
+void Game::drawBuildTips() {
+    drawTitle(T("HERO BUILDS"), 22.f, 28, sf::Color(235, 190, 90));
+    drawTextFit(window, F("{0} attribute points per level. Skill upgrades at levels 3, 6 and 9.", POINTS_PER_LEVEL), WIN_W / 2.f, 58.f, 13, 680.f,
+                sf::Color(200, 190, 170), true);
+    for (int i = 0; i < CLASS_COUNT; ++i) {
+        const ClassStats& c = CLASSES[i];
+        const BuildTip& b = BUILD_TIPS[i];
+        const bool open = classUnlocked(i);
+        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + (i / 3) * 95.f, 234.f, 89.f);
+        drawCard(window, r, false, open, open ? c.color : sf::Color(80, 70, 60));
+        RS rs;
+        rs.transform.translate(r.left + 34.f, r.top + 44.f).scale(1.05f, 1.05f);
+        if (!open) g_alpha = 0.45f;
+        drawHeroSprite(window, rs, static_cast<ClassType>(i), 0.f, false, time + i);
+        g_alpha = 1.f;
+        const float tx = r.left + 70.f, tw = r.width - 78.f;
+        drawTextFit(window, T(c.name), tx, r.top + 4.f, 14, tw, open ? c.color : sf::Color(150, 140, 130));
+        std::string stats = std::string(T(ATTR_SHORT[b.first])) + " > " + T(ATTR_SHORT[b.second]);
+        if (b.third != ATTR_COUNT) stats += std::string(" > ") + T(ATTR_SHORT[b.third]);
+        drawTextFit(window, F("Raise: {0}", stats), tx, r.top + 23.f, 11, tw, sf::Color(140, 220, 150));
+        drawWrapped(window, T(b.tip), tx, r.top + 38.f, 10, tw, 11.5f, sf::Color(195, 185, 170), 4);
+    }
+}
+
 void Game::drawRecords() {
     drawBackdrop();
     drawPanel(window, {30.f, 14.f, 740.f, 498.f});
-    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : recPage == 1 ? T("Area bosses") : T("Records"), focused(W_REC_PAGE));
+    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : recPage == 1 ? T("Area bosses") : recPage == 2 ? T("Hero builds") : T("Records"),
+               focused(W_REC_PAGE));
     if (recPage > 0) {
-        drawBestiary();
+        if (recPage == 3) drawBuildTips();
+        else drawBestiary();
         drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
         return;
     }
@@ -2683,13 +2746,19 @@ void Game::drawToasts(float) {
     const float k = std::min(in, out);
     // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.
     const float need = std::max(textWidth(t.title, 15), textWidth(t.text, 12)) + 24.f;
-    const float w = std::min(std::max(280.f, need), std::min(440.f, viewRect.width - 20.f)), h = 54.f;
-    // In battle the enemy info box (with its next move) fills the top right, so drop below it.
-    const float top = state == State::Battle ? 126.f : 10.f;
-    const float x = viewRect.left + viewRect.width - (w + 10.f) * k, y = std::max(top, viewRect.top + top);
+    const bool battle = state == State::Battle;
+    const float w = std::min(std::max(280.f, need), std::min(battle ? 430.f : 440.f, viewRect.width - 20.f));
+    const bool wrap = textWidth(t.text, 12) > w - 24.f;   // long translations wrap onto two lines
+    const float h = wrap ? 68.f : 54.f;
+    // In battle the enemy info box fills the top right and the monsters stand below it, so the
+    // toast slides in at the top left, under the turn banner and above the hero.
+    const float x = battle ? std::max(0.f, viewRect.left) + 10.f - (w + 10.f) * (1.f - k)
+                           : viewRect.left + viewRect.width - (w + 10.f) * k;
+    const float y = battle ? 62.f : std::max(10.f, viewRect.top + 10.f);
     drawPanel(window, {x, y, w, h}, sf::Color(30, 24, 20, 240), t.col);
     drawTextFit(window, t.title, x + 12.f, y + 6.f, 15, w - 24.f, t.col);
-    drawTextFit(window, t.text, x + 12.f, y + 28.f, 12, w - 24.f, sf::Color(225, 220, 210));
+    if (wrap) drawWrapped(window, t.text, x + 12.f, y + 27.f, 12, w - 24.f, 15.f, sf::Color(225, 220, 210), 2);
+    else drawTextFit(window, t.text, x + 12.f, y + 28.f, 12, w - 24.f, sf::Color(225, 220, 210));
 }
 
 void Game::drawOverlays() {
@@ -2736,6 +2805,7 @@ void Game::draw() {
     if (state == State::Menu) {
         g_art.unloadBackground();
         g_art.unloadHeroMotion();
+        g_art.loadMonsterPoses(0);
     }
     window.clear(sf::Color(18, 14, 16));
     window.setView(gameView);
