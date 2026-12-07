@@ -1,5 +1,8 @@
 # Awakened heroes: art prompts
 
+The full, newer version (5 poses, plus all monsters, mini-bosses and bosses) is the Word file
+`docs/Awakened_Art_Prompts.docx`. Use that one; this page keeps the first draft and the Demon King ideas.
+
 Right now an awakened hero uses its normal pictures with a golden glow drawn by the game.
 When you want real awakened art, use the prompts below. One hero at a time works best.
 
@@ -11,7 +14,7 @@ Rules for every picture (same as before):
 - Send each finished picture in a **new message** (pictures sent in the middle of my turn are not saved).
 
 Upload the hero's current idle picture with the prompt (they are in `art/game/`, for example
-`hero_swordsman.png`), so ChatGPT keeps the same face, body and colours.
+`hero_swordsman_idle.png`), so ChatGPT keeps the same face, body and colours.
 
 ## 1. Prompt for one awakened hero (4 poses)
 

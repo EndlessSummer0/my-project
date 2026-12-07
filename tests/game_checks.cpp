@@ -2505,10 +2505,12 @@ void checkNewBosses(Game& game) {
     game.foes()[0].shadowHits = 3;
     game.hero.crit = 0;
     game.hero.firstHit = true;
-    assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, false, true) > 0);   // no sure crit, so it is not dodged
+    assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, false, true) > 0);   // cursed: no opening bonus, no crit, not dodged
     game.hero.critCurseTurns = 0;
     game.hero.firstHit = true;
+    game.hero.crit = 100 - ROGUE_OPENING_CRIT;   // the opening Stab's +30% makes this a sure crit
     assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, false, true) == 0);  // the opening Stab crit is dodged
+    game.hero.crit = 0;
 
     // Great Goblin Shaman: Evil Eye weakens once, without damage, and never stacks
     game.foes().assign(1, game.makeEnemy(EnemyKind::GoblinElder, false, ELITE_NONE));

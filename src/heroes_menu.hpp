@@ -352,8 +352,11 @@ void Game::drawHeroesMenu() {
             else if (focusId == W_HH_AWAKE_TOGGLE) tip = T("Awakened heroes: +3 to every attribute, 20% more damage, skills ready 1 turn sooner.");
             else if (daily() && !classPlayable(fc)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
             else if (!classPlayable(fc)) tip = classUnlockHint(fc);
+            else if (fc == sel && awake)
+                tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + " " + F("(Awakened: {0})", T(AWAKEN_SKILLS[fc][0])) + ".  " +
+                      T(c.skills[1].name) + ": " + T(c.skills[1].desc) + " " + F("(Awakened: {0})", T(AWAKEN_SKILLS[fc][1])) + ".";
             else tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " + T(c.skills[1].desc) + ".";
-            drawWrapped(window, tip, 28.f, 434.f, 13, 744.f, 16.f, sf::Color(200, 190, 175), 3);
+            drawWrappedFit(window, tip, 28.f, 434.f, 13, 744.f, 50.f, sf::Color(200, 190, 175));
             return;
         }
         case HS_AWAKEN: {
@@ -374,9 +377,11 @@ void Game::drawHeroesMenu() {
             }
             const int a = std::clamp(awakenClass, 0, CLASS_COUNT - 1);
             const bool owned = profile.awakened >> a & 1u;
-            drawWrapped(window, F("Awakened {0}: +{1} to every attribute, 20% more damage, skills ready 1 turn sooner, and starting stats can be upgraded up to +{2}.",
-                                  T(CLASSES[a].name), AWAKEN_ATTR_BONUS, AWAKEN_UPGRADE_MAX),
-                        28.f, 386.f, 13, 530.f, 16.f, sf::Color(220, 205, 180), 4);
+            drawWrappedFit(window, F("Awakened {0}: +{1} to every attribute, 20% more damage, skills ready 1 turn sooner, and starting stats can be upgraded up to +{2}.",
+                                     T(CLASSES[a].name), AWAKEN_ATTR_BONUS, AWAKEN_UPGRADE_MAX) + "  " +
+                               T(CLASSES[a].skills[0].name) + ": " + T(AWAKEN_SKILLS[a][0]) + ".  " +
+                               T(CLASSES[a].skills[1].name) + ": " + T(AWAKEN_SKILLS[a][1]) + ".",
+                           28.f, 384.f, 13, 530.f, 76.f, sf::Color(220, 205, 180));
             drawButton(window, HH_BUY, owned ? T("Awakened") : F("Awaken ({0})", AWAKEN_COST), focused(W_HH_BUY),
                        !owned && classUnlocked(a) && profile.blessing >= AWAKEN_COST, "", 15);
             drawButton(window, HH_BACK_BOTTOM, T("Main Menu"), focused(W_HH_BACK));

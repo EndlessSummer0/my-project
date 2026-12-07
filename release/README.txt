@@ -18,6 +18,8 @@ Heroes Mode menu
   Blessing points: win Story on Hard with a curse. The higher the score and the curse, the more you get.
   Hero Awakening: spend 300 Blessing points to awaken a hero: +3 to every attribute, 20% more damage,
     skills ready one turn sooner and a golden glow. Turn it on or off on the hero screen.
+    Each skill also gets stronger: for example Power Strike always stuns, Fireball burns every foe,
+    Iaijutsu cuts twice. The Hero Awakening screen lists both skills for each hero.
   Upgrade Heroes: spend Blessing points to raise a hero's starting attributes
     (up to +5 each, or +10 for awakened heroes). They apply to every run except the Daily.
   Achievements: 60 for Heroes Mode (some for beating a boss with a certain hero) and 24 medals
