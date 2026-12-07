@@ -2736,8 +2736,9 @@ void checkAwakenedEncounters(Game& g) {
         g_art.loadAwakenedEnemies(1u << id, 1u << id);
         const bool magma = id == MAGMA_POSES;
         const auto type = magma ? EnemyKind::Dragon : static_cast<EnemyKind>(id);
-        for (int pose = 0; pose < MP_COUNT; ++pose)
+        for (int pose = MP_ATTACK; pose <= MP_IDLE; ++pose)
             assert(g_art.enemyAwakenedPic(type, magma, pose));
+        assert(!g_art.enemyAwakenedPic(type, magma, MP_FX)); // Existing combat effects are drawn separately.
     }
     assert((g_art.awakeEnemyIdle & kinds) == 1u << MAGMA_POSES);
     g_art.loadAwakenedEnemies(0, 0);
