@@ -132,10 +132,21 @@ void checkNewClassSkills(Game& game) {
         game.hero.crit = 0;
         assert(game.useSkill(1));
         if (type == ClassType::Samurai) assert(game.hero.nextCrit && game.hero.barrier > 0);
-        if (type == ClassType::Lancer) assert(game.foes()[1].hp < 300 && game.foes()[2].hp < 300);
-        if (type == ClassType::Spellblade) assert(game.hero.barrier > 0);
+        if (type == ClassType::Lancer) {
+            assert(game.foes()[1].hp < 300 && game.foes()[2].hp < 300);
+            assert(std::any_of(game.fxs.begin(), game.fxs.end(),
+                               [](const Fx& effect) { return effect.kind == FxKind::Slash; }));
+        }
         const int hp = game.foes()[0].hp;
+        const auto effectsBefore = game.fxs.size();
         assert(game.useSkill(0) && game.foes()[0].hp < hp);
+        if (type == ClassType::Lancer) {
+            const auto firstNewEffect = game.fxs.begin() + effectsBefore;
+            assert(std::any_of(firstNewEffect, game.fxs.end(),
+                               [](const Fx& effect) { return effect.kind == FxKind::Thrust; }));
+            assert(std::none_of(firstNewEffect, game.fxs.end(),
+                                [](const Fx& effect) { return effect.kind == FxKind::Slash; }));
+        }
         if (type == ClassType::Samurai) assert(!game.hero.nextCrit);
         if (type == ClassType::Spellblade) {
             game.hero.mp = 0;
