@@ -118,6 +118,8 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 
 Note: `build.py` is out of date (it wipes `art/game/` and doesn't know the later pictures), so don't run it as is. Later single pictures were added on their own: `art/tools/add_part3.py` handles the part 3 pictures in `art/source/part3/` (prompts in `art/ART_PROMPTS_3.md`) and only replaces its own manifest lines.
 
+**Sprite editor bridge.** The user edits art in "Taller de Sprites v3", an offline HTML editor they sent (not in the repo). `python3 art/tools/taller.py export <hero|monster|all> [pose]` writes editor projects to `art/taller/` (git-ignored): `hero <cls> <pose>` = idle, the 4 in-betweens, the pose; `monster <kind>` = idle + 4 poses. All frames are lined up on the feet, with the pivot on the feet, at the sharpest frame's scale. `taller.py import <file>` takes the editor's animation ZIP, atlas ZIP or project JSON, uses the project name to know which pictures they are, and writes back only the changed frames, each at its own picture's size. The frame count must stay the same. Frame times and events are not used by the game yet. Then rebuild `art_data.hpp`.
+
 ## Building
 
 ### Linux (for testing)
