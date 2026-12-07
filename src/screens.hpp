@@ -2214,6 +2214,17 @@ void Game::drawPerkChoice() {
         g_heroSkillPose = false;
         drawWrapped(window, T(p.desc), r.left + 18.f, r.top + 145.f, 14, r.width - 36.f, 18.f, sf::Color(215, 210, 200), 4);
     }
+    if (hero.awakened && !kingActive) {   // the awakened hero also gets this tier's bonus perk, no choice needed
+        const AwakePerkDef& ap = AWAKE_PERKS[static_cast<int>(hero.cls)][perkTier];
+        sf::RectangleShape plate({720.f, 28.f});
+        plate.setPosition(WIN_W / 2.f - 360.f, 397.f);
+        plate.setFillColor(sf::Color(20, 14, 10, 230));
+        plate.setOutlineThickness(1.f);
+        plate.setOutlineColor(sf::Color(200, 160, 80));
+        window.draw(plate);
+        drawTextFit(window, F("Awakened bonus: {0} - {1}", T(ap.name), T(AWAKE_PERK_DESCS[ap.kind])), WIN_W / 2.f, 402.f, 16, 700.f,
+                    sf::Color(255, 215, 110), true);
+    }
 }
 
 // Little symbols for the map's room types.

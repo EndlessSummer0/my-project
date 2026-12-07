@@ -20,6 +20,8 @@ Heroes Mode menu
     skills ready one turn sooner and a golden glow. Turn it on or off on the hero screen.
     Each skill also gets stronger: for example Power Strike always stuns, Fireball burns every foe,
     Iaijutsu cuts twice. The Hero Awakening screen lists both skills for each hero.
+    At levels 3, 6 and 9 an awakened hero also gets a bonus perk on top of the normal choice
+    (for example more HP, a shield at the start of every battle, or stronger skills).
   Upgrade Heroes: spend Blessing points to raise a hero's starting attributes
     (up to +5 each, or +10 for awakened heroes). They apply to every run except the Daily.
   Achievements: 60 for Heroes Mode (some for beating a boss with a certain hero) and 24 medals

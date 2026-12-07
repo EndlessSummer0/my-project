@@ -177,6 +177,16 @@ void Game::deriveStats(Hero& h) {
         case ClassType::Paladin:   if (perk(2, 0)) { g[ST_ATK] += 6; g[ST_MAG] += 6; } break;
         default: break;
     }
+    {   // awakened bonus perks (levels 3, 6, 9)
+        auto ap = [&](AwakePerk k) { return awakePerkCount(h.awakened, static_cast<int>(h.cls), h.level, k); };
+        g[ST_HP] += 30 * ap(AP_HP);
+        g[ST_ATK] += 6 * ap(AP_POWER);
+        g[ST_MAG] += 6 * ap(AP_POWER);
+        g[ST_DEF] += 5 * ap(AP_GUARD);
+        g[ST_RES] += 5 * ap(AP_GUARD);
+        g[ST_CRIT] += 10 * ap(AP_CRIT);
+        g[ST_DODGE] += 8 * ap(AP_DODGE);
+    }
     const int* a = h.attr;
     h.maxHp = c.baseHp + 8 * a[CON] + 5 * (h.level - 1) + g[ST_HP];
     if (h.bloodOath) h.maxHp -= bloodOathHpCost(h.maxHp, h.bloodOathRarity);
@@ -1467,6 +1477,9 @@ void Game::choosePerk(int c) {
     hero.perk[perkTier] = c;
     recalcStats();
     addLog(F("New skill upgrade: {0}", T(info().perks[perkTier][c].name)));
+    if (hero.awakened && !kingActive)
+        addLog(F("Awakened bonus: {0} - {1}", T(AWAKE_PERKS[static_cast<int>(hero.cls)][perkTier].name),
+                 T(AWAKE_PERK_DESCS[AWAKE_PERKS[static_cast<int>(hero.cls)][perkTier].kind])));
     audio.play(Sfx::LevelUp, 60.f);
     burst(hero.pos, 40, sf::Color(255, 220, 100), 30.f, 140.f, 1.5f, 3.f, 1.f, -40.f, true);
     if (perkPending()) openPerkChoice();

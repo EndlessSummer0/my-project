@@ -376,6 +376,8 @@ struct Game {
     int shopPrice(int i) const;
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
+    int awakePerk(AwakePerk k) const { return kingActive ? 0 : awakePerkCount(hero.awakened, static_cast<int>(hero.cls), hero.level, k); }
+    bool skillCasting = false;          // true while useSkill runs (for the awakened "Skills deal more" perk)
     float spd() const { return SPEED_MUL[settings.speed]; }
     bool legacyHeroRoute = false;
     int bossSpacing() const { return legacyHeroRoute ? LEGACY_BOSS_SPACING : BOSS_SPACING; }

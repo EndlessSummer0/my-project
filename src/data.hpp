@@ -262,6 +262,34 @@ const char* const AWAKEN_SKILLS[12][2] = {
     {"The skeleton stays 2 more turns", "Bigger shield"},
     {"Counts one extra rune", "Bigger shield"},
 };
+// Awakened heroes also get one fixed bonus perk at each perk level (3, 6, 9), on top of their choice.
+enum AwakePerk { AP_HP, AP_POWER, AP_GUARD, AP_CRIT, AP_DODGE, AP_REGEN, AP_SHIELD, AP_LIFESTEAL, AP_SKILL, AP_COUNT };
+const char* const AWAKE_PERK_DESCS[AP_COUNT] = {
+    "+30 max HP", "+6 attack and +6 magic power", "+5 defense and +5 magic resist", "+10% crit chance", "+8% dodge",
+    "+3 stamina or mana every round", "Start every battle with a shield of 15% max HP",
+    "Heal 10% of the damage you deal", "Skills deal 15% more damage"};
+struct AwakePerkDef { const char* name; AwakePerk kind; };
+const AwakePerkDef AWAKE_PERKS[12][3] = {
+    {{"Knight's Resolve", AP_GUARD}, {"Blessed Blade", AP_SKILL}, {"Steel Heart", AP_SHIELD}},
+    {{"Hawk's Gaze", AP_CRIT}, {"Wind Step", AP_DODGE}, {"Hail of Light", AP_SKILL}},
+    {{"Thick Blood", AP_HP}, {"Blood Hunger", AP_LIFESTEAL}, {"Titan Strength", AP_POWER}},
+    {{"Mana Spring", AP_REGEN}, {"Arcane Mind", AP_POWER}, {"Mana Shell", AP_SHIELD}},
+    {{"Shadow Dance", AP_DODGE}, {"Killer Instinct", AP_CRIT}, {"Poisoned Edge", AP_SKILL}},
+    {{"Holy Armor", AP_GUARD}, {"Light's Mercy", AP_LIFESTEAL}, {"Aegis of Dawn", AP_SHIELD}},
+    {{"Focused Breath", AP_REGEN}, {"Way of the Blade", AP_CRIT}, {"Perfect Cut", AP_SKILL}},
+    {{"Iron Wall", AP_GUARD}, {"Piercing Will", AP_POWER}, {"Dragoon's Heart", AP_HP}},
+    {{"Arcane Flow", AP_REGEN}, {"Runic Skin", AP_SHIELD}, {"Spell Fury", AP_SKILL}},
+    {{"Inner Peace", AP_REGEN}, {"Iron Body", AP_HP}, {"Hundred Fists", AP_LIFESTEAL}},
+    {{"Grave Pact", AP_LIFESTEAL}, {"Dark Lore", AP_POWER}, {"Bone Armor", AP_SHIELD}},
+    {{"Stone Skin", AP_GUARD}, {"Rune Mastery", AP_SKILL}, {"Forge Heart", AP_HP}},
+};
+// Does this hero have the awakened bonus of this kind (awakened and past the matching perk level)?
+inline int awakePerkCount(bool awakened, int cls, int level, AwakePerk kind) {
+    if (!awakened || cls < 0 || cls >= 12) return 0;
+    int n = 0;
+    for (int t = 0; t < 3; ++t) if (level >= PERK_LEVELS[t] && AWAKE_PERKS[cls][t].kind == kind) ++n;
+    return n;
+}
 constexpr int LATE_CLASS_CURSE = 5;       // a Story win on Hard at this curse unlocks the last three classes
 constexpr int ROGUE_OPENING_CRIT = 30;     // opening Stab and Shadowstep: extra crit chance, in %
 constexpr int UPGRADE_MAX = 5;            // starting stat upgrades per attribute, normal heroes
