@@ -15,18 +15,19 @@ OUT = 'ink'               # outline colour
 LINE = 7
 
 pal = {
-    'ink': '#1a0c18',
-    'skin': '#9c88b4', 'skin2': '#5a4774', 'skinlit': '#c8b6da',
-    'hair': '#3a2142', 'hair2': '#140a18',
-    'horn': '#4e4258', 'horn2': '#140e18', 'hornlit': '#8a7c96',
-    'steel': '#5e5478', 'steel2': '#241d33', 'steellit': '#8d82aa', 'steelhi': '#d2c8ea',
-    'gold': '#f4cd5a', 'gold2': '#a5651c', 'goldhi': '#fff0a8',
-    'red': '#c4242e', 'red2': '#4c0a1a', 'redlit': '#e85a4a',
-    'eye': '#ff3a26', 'eyeglow': '#ff4a2a66', 'core': '#ffe0b0',
-    'gem': '#ff3a3a', 'gem2': '#7a0a1a',
-    'blade': '#5a5070', 'blade2': '#221b2e', 'rune': '#ff4630', 'runeglow': '#ff3a2055',
-    'smear': '#ff4a2ab0', 'smear2': '#ff9a4a00', 'smearcore': '#ffd9a0f0', 'smearcore2': '#ffb07000',
-    'leather': '#3a2420', 'leather2': '#1a0e0e',
+    # colours taken from the Demon Queen's sprite so the two read as a pair
+    'ink': '#240416',
+    'skin': '#c9afd2', 'skin2': '#7a5a8c', 'skinlit': '#efe0f4',
+    'hair': '#4b1d41', 'hair2': '#1c0618',
+    'horn': '#5c2a58', 'horn2': '#1e0a1c', 'hornlit': '#8f5486',
+    'steel': '#6c244d', 'steel2': '#2c0a28', 'steellit': '#97456f', 'steelhi': '#d79ab4',
+    'gold': '#f7cc62', 'gold2': '#b0671e', 'goldhi': '#fff2b8',
+    'red': '#aa2b67', 'red2': '#4b0d30', 'redlit': '#d4588a',
+    'eye': '#ff3a5a', 'eyeglow': '#ff3a6a66', 'core': '#ffe0ea',
+    'gem': '#ff2f63', 'gem2': '#7a0a2e',
+    'blade': '#5e3a62', 'blade2': '#22101f', 'rune': '#ff4a7a', 'runeglow': '#ff3a6a55',
+    'smear': '#ff4a8ab0', 'smear2': '#ff9ac000', 'smearcore': '#ffe0f0f0', 'smearcore2': '#ffb0d000',
+    'leather': '#4b1d41', 'leather2': '#1c0618',
     'shade': '#0a061033',
 }
 
@@ -103,11 +104,11 @@ cape_folds = [
 cape_light = [poly([(-30, 2), (-6, 0), (-10, 40), (-22, 90), (-30, 60)], 'redlit', 'red'),
               poly([(44, 6), (54, 18), (70, 60), (62, 62)], 'redlit', 'red')]
 part('capa', L_BACK, (HIP[0] + 4, HIP[1] - 92),
-     [outlined(cape_outer, 'red', 'red2'), poly(cape_lining, '#7a1424', 'red2')] + cape_folds + cape_light)
+     [outlined(cape_outer, 'red', 'red2'), poly(cape_lining, '#5f153a', 'red2')] + cape_folds + cape_light)
 
 # ---------------- legs ----------------
 def leg(dark):
-    st, st2 = ('steel', 'steel2') if not dark else ('#3e3554', '#140f1c')
+    st, st2 = ('steel', 'steel2') if not dark else ('#4b1d41', '#1c0618')
     g, g2 = ('gold', 'gold2') if not dark else ('#b8913c', '#6a4012')
     return [
         outlined([(-18, -6), (18, -6), (14, 46), (-20, 46)], st, st2),                  # thigh plate
@@ -151,7 +152,7 @@ torso = [
     outlined([(-16, 6), (12, 6), (14, 30), (8, 44), (3, 34), (-2, 48), (-7, 36), (-12, 44), (-17, 30)], 'red', 'red2'),
     # faulds (side plates)
     outlined([(-40, 4), (-20, 4), (-23, 28), (-42, 24)], 'steel', 'steel2'),
-    outlined([(18, 4), (38, 4), (40, 24), (21, 28)], '#3e3554', '#140f1c'),
+    outlined([(18, 4), (38, 4), (40, 24), (21, 28)], '#4b1d41', '#1c0618'),
     poly([(-41, 20), (-23, 24), (-23, 28), (-42, 24)], 'gold', 'gold2'),
     poly([(14, -84), (40, -88), (36, -60), (26, -32), (22, -8), (10, -8), (16, -40)], '#0c081266'),   # shadow side
     poly([(-30, -24), (24, -24), (22, -14), (-30, -14)], '#0c081255'),                              # under the rib band
@@ -161,10 +162,10 @@ part('torso', L_BODY, HIP, torso)
 
 # ---------------- back arm (behind the body) ----------------
 arm_back = [
-    outlined([(-11, 0), (11, 0), (9, 36), (-9, 36)], '#3e3554', '#140f1c'),
-    outlined([(-11, 36), (11, 36), (10, 62), (-10, 62)], '#3e3554', '#140f1c'),
+    outlined([(-11, 0), (11, 0), (9, 36), (-9, 36)], '#4b1d41', '#1c0618'),
+    outlined([(-11, 36), (11, 36), (10, 62), (-10, 62)], '#4b1d41', '#1c0618'),
     poly([(-11, 38), (11, 38), (11, 44), (-11, 44)], '#b8913c', '#6a4012'),
-    ell(0, 68, 11, 10, '#3e3554', '#140f1c', OUT, LINE),
+    ell(0, 68, 11, 10, '#4b1d41', '#1c0618', OUT, LINE),
 ]
 part('brazo_tras', L_BACK, (30, -80), arm_back, parent='torso')
 
@@ -296,6 +297,18 @@ poses = {
     'derrota': {'ms': 760, 'still': 1, 'keys': [{'t': 0, 'parts': hidden}, {'t': 1, 'parts': hidden}]},
 }
 
+# Gold rim on every armour plate and on the cape, like the Queen's trim: the same outline drawn
+# again with a thin gold line on top of the dark one.
+RIMMED = {'steel', '#4b1d41', 'red'}
+for p in parts:
+    out = []
+    for sh in p['shapes']:
+        out.append(sh)
+        if sh.get('stroke') == OUT and sh['fill'] in RIMMED and sh['kind'] == 'poly':
+            rim = dict(sh, stroke='gold', line=2.6)
+            out.append(rim)
+    p['shapes'] = out
+
 recipe = {'format': 'taller-personaje-v1', 'id': 'demon-king', 'name': 'Demon King', 'width': W, 'height': H,
           'pivot': list(FOOT), 'layers': ['Back', 'Body', 'Front arm and sword', 'Shoulder and head', 'Effects'],
           'palette': pal, 'parts': parts, 'poses': poses}
@@ -304,9 +317,9 @@ print('parts', len(parts), 'shapes', sum(len(p['shapes']) for p in parts))
 
 # ---------------- v2 recipe for Taller de Sprites v5.6.1: same shapes, with materials and light ----------------
 MATERIAL = {}
-for k in ('steel', 'steel2', 'steellit', 'steelhi', 'blade', 'blade2', '#3e3554', '#140f1c', 'gold', 'gold2', 'goldhi'):
+for k in ('steel', 'steel2', 'steellit', 'steelhi', 'blade', 'blade2', '#4b1d41', '#1c0618', 'gold', 'gold2', 'goldhi'):
     MATERIAL[k] = 'metal'
-for k in ('red', 'red2', 'redlit', '#7a1424', 'hair', 'hair2', 'leather', 'leather2'):
+for k in ('red', 'red2', 'redlit', '#5f153a', 'hair', 'hair2', 'leather', 'leather2'):
     MATERIAL[k] = 'tela'
 for k in ('skin', 'skin2', 'skinlit', '#f2ead8'):
     MATERIAL[k] = 'piel'
