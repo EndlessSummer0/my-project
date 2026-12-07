@@ -20,6 +20,7 @@ struct Hero {
     int level = 1, xp = 0, xpNext = 20, statPoints = 0, spentPoints = 0;
     int attr[ATTR_COUNT] = {};
     int perk[PERK_TIERS] = {-1, -1, -1};     // chosen option per tier, -1 = not chosen yet
+    int aperk[PERK_TIERS] = {-1, -1, -1};    // awakened perk chosen per tier (awakened heroes only), -1 = not chosen yet
     int bonus[STAT_COUNT] = {};              // permanent bonuses (relic, dragon heart...)
     Item equip[SLOT_COUNT];
     std::vector<Item> bag;
@@ -328,6 +329,7 @@ struct Game {
     int pending[ATTR_COUNT] = {0, 0, 0, 0};
     bool charLevelUp = false;
     int perkTier = 0;                    // tier being chosen on the perk screen
+    bool perkAwake = false;              // the perk screen shows the awakened choice for perkTier
 
     // effects and messages
     float time = 0.f;
@@ -376,8 +378,20 @@ struct Game {
     int shopPrice(int i) const;
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
     bool hasPerk(int tier, int choice) const { return hero.perk[tier] == choice; }
-    int awakePerk(AwakePerk k) const { return kingActive ? 0 : awakePerkCount(hero.awakened, static_cast<int>(hero.cls), hero.level, k); }
-    bool skillCasting = false;          // true while useSkill runs (for the awakened "Skills deal more" perk)
+    int awakePerk(AwakePerk k) const { return kingActive ? 0 : awakePerkCount(hero.awakened, static_cast<int>(hero.cls), hero.level, hero.aperk, k); }
+    bool awakeActive() const { return hero.awakened && !kingActive; }
+    bool awakePerkPending(int t) const { return awakeActive() && hero.level >= PERK_LEVELS[t] && hero.aperk[t] < 0; }
+    std::string awakePerkText(int t, int c) const;   // "Name - what it does" for awakened perk option c of tier t
+    int skillCost(int i) const { return awakePerk(AP_CHEAP) > 0 ? info().skills[i].cost * 7 / 10 : info().skills[i].cost; }
+    int skillCooldown(int i) const {
+        const int cd = info().skills[i].cooldown;
+        if (!awakeActive()) return cd;
+        return std::max(1, cd - 1 - awakePerk(i == 0 ? AP_CD1 : AP_CD2));
+    }
+    bool skillCasting = false;          // true while useSkill runs (for the awakened skill perks)
+    int castingSkill = -1;              // which skill useSkill is running
+    bool basicCasting = false;          // true while basicAttack runs (awakened "Basic attacks" perk)
+    bool openerReady = false;           // awakened "first hit" perk not used yet this battle
     float spd() const { return SPEED_MUL[settings.speed]; }
     bool legacyHeroRoute = false;
     int bossSpacing() const { return legacyHeroRoute ? LEGACY_BOSS_SPACING : BOSS_SPACING; }
@@ -525,7 +539,9 @@ struct Game {
 
     // ----- battle (battle.hpp) -----
     static constexpr int FIRST_SKILL_TURN = 3;
-    int firstSkillTurn() const { return FIRST_SKILL_TURN + (currentTrial(AltarTrial::Hourglass) ? 1 : 0); }
+    int firstSkillTurn() const {
+        return std::max(1, FIRST_SKILL_TURN + (currentTrial(AltarTrial::Hourglass) ? 1 : 0) - (awakePerk(AP_EARLY) > 0 ? 1 : 0));
+    }
     bool skillsLocked() const { return turnCount < firstSkillTurn() - 1; }
     void startBattle(int mobIdx);
     bool busy() const { return battleIntro > 0.f || actTimer > 0.f || !actQueue.empty() || endTimer > 0.f; }

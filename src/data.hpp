@@ -262,32 +262,54 @@ const char* const AWAKEN_SKILLS[12][2] = {
     {"The skeleton stays 2 more turns", "Bigger shield"},
     {"Counts one extra rune", "Bigger shield"},
 };
-// Awakened heroes also get one fixed bonus perk at each perk level (3, 6, 9), on top of their choice.
-enum AwakePerk { AP_HP, AP_POWER, AP_GUARD, AP_CRIT, AP_DODGE, AP_REGEN, AP_SHIELD, AP_LIFESTEAL, AP_SKILL, AP_COUNT };
+// Awakened heroes also pick one awakened perk at each perk level (3, 6, 9), after the normal choice:
+// option 0 is a stat perk, option 1 changes how the hero fights. Kinds marked {0} name one of the class skills.
+enum AwakePerk { AP_HP, AP_POWER, AP_GUARD, AP_CRIT, AP_DODGE, AP_REGEN, AP_SHIELD, AP_LIFESTEAL, AP_SKILL,
+                 AP_SKILL1, AP_SKILL2, AP_CD1, AP_CD2, AP_CHEAP, AP_EXECUTE, AP_OPENER, AP_BASIC, AP_THORNS, AP_KILLHEAL,
+                 AP_CRITDMG, AP_EARLY, AP_COUNT };
 const char* const AWAKE_PERK_DESCS[AP_COUNT] = {
     "+30 max HP", "+6 attack and +6 magic power", "+5 defense and +5 magic resist", "+10% crit chance", "+8% dodge",
     "+3 stamina or mana every round", "Start every battle with a shield of 15% max HP",
-    "Heal 10% of the damage you deal", "Skills deal 15% more damage"};
+    "Heal 10% of the damage you deal", "Skills deal 15% more damage",
+    "{0} deals 30% more damage", "{0} deals 30% more damage", "{0} recharges 1 turn faster", "{0} recharges 1 turn faster",
+    "Skills cost 30% less", "Deal 30% more damage to foes under 30% HP", "Your first hit in every battle deals 50% more",
+    "Basic attacks deal 25% more damage", "Foes that hurt you take 20% of that damage back",
+    "Heal 8% max HP whenever a foe falls", "Critical hits deal 30% more damage", "Class skills unlock one turn sooner"};
+// Which class skill a kind names in its text ({0}), or -1.
+inline int awakePerkSkill(AwakePerk k) { return k == AP_SKILL1 || k == AP_CD1 ? 0 : k == AP_SKILL2 || k == AP_CD2 ? 1 : -1; }
 struct AwakePerkDef { const char* name; AwakePerk kind; };
-const AwakePerkDef AWAKE_PERKS[12][3] = {
-    {{"Knight's Resolve", AP_GUARD}, {"Blessed Blade", AP_SKILL}, {"Steel Heart", AP_SHIELD}},
-    {{"Hawk's Gaze", AP_CRIT}, {"Wind Step", AP_DODGE}, {"Hail of Light", AP_SKILL}},
-    {{"Thick Blood", AP_HP}, {"Blood Hunger", AP_LIFESTEAL}, {"Titan Strength", AP_POWER}},
-    {{"Mana Spring", AP_REGEN}, {"Arcane Mind", AP_POWER}, {"Mana Shell", AP_SHIELD}},
-    {{"Shadow Dance", AP_DODGE}, {"Killer Instinct", AP_CRIT}, {"Poisoned Edge", AP_SKILL}},
-    {{"Holy Armor", AP_GUARD}, {"Light's Mercy", AP_LIFESTEAL}, {"Aegis of Dawn", AP_SHIELD}},
-    {{"Focused Breath", AP_REGEN}, {"Way of the Blade", AP_CRIT}, {"Perfect Cut", AP_SKILL}},
-    {{"Iron Wall", AP_GUARD}, {"Piercing Will", AP_POWER}, {"Dragoon's Heart", AP_HP}},
-    {{"Arcane Flow", AP_REGEN}, {"Runic Skin", AP_SHIELD}, {"Spell Fury", AP_SKILL}},
-    {{"Inner Peace", AP_REGEN}, {"Iron Body", AP_HP}, {"Hundred Fists", AP_LIFESTEAL}},
-    {{"Grave Pact", AP_LIFESTEAL}, {"Dark Lore", AP_POWER}, {"Bone Armor", AP_SHIELD}},
-    {{"Stone Skin", AP_GUARD}, {"Rune Mastery", AP_SKILL}, {"Forge Heart", AP_HP}},
+const AwakePerkDef AWAKE_PERKS[12][3][2] = {
+    {{{"Knight's Resolve", AP_GUARD}, {"Crushing Blow", AP_SKILL1}}, {{"Blessed Blade", AP_SKILL}, {"Battle Breath", AP_CD2}},
+     {{"Steel Heart", AP_SHIELD}, {"Headsman", AP_EXECUTE}}},
+    {{{"Hawk's Gaze", AP_CRIT}, {"Quick Draw", AP_EARLY}}, {{"Wind Step", AP_DODGE}, {"Barbed Volley", AP_SKILL1}},
+     {{"Hail of Light", AP_SKILL}, {"Deadeye", AP_CRITDMG}}},
+    {{{"Thick Blood", AP_HP}, {"Carnage", AP_KILLHEAL}}, {{"Blood Hunger", AP_LIFESTEAL}, {"Endless Rage", AP_CD1}},
+     {{"Titan Strength", AP_POWER}, {"Thorned Hide", AP_THORNS}}},
+    {{{"Mana Spring", AP_REGEN}, {"Fire Mastery", AP_SKILL1}}, {{"Arcane Mind", AP_POWER}, {"Ice Mastery", AP_SKILL2}},
+     {{"Mana Shell", AP_SHIELD}, {"Clear Mind", AP_CHEAP}}},
+    {{{"Shadow Dance", AP_DODGE}, {"Ambush", AP_OPENER}}, {{"Killer Instinct", AP_CRIT}, {"Cutthroat", AP_EXECUTE}},
+     {{"Poisoned Edge", AP_SKILL}, {"Smoke Master", AP_CD2}}},
+    {{{"Holy Armor", AP_GUARD}, {"Retribution", AP_THORNS}}, {{"Light's Mercy", AP_LIFESTEAL}, {"Holy Fervor", AP_SKILL1}},
+     {{"Aegis of Dawn", AP_SHIELD}, {"Swift Prayer", AP_CD2}}},
+    {{{"Focused Breath", AP_REGEN}, {"Swift Draw", AP_EARLY}}, {{"Way of the Blade", AP_CRIT}, {"Bushido", AP_CRITDMG}},
+     {{"Perfect Cut", AP_SKILL}, {"Final Cut", AP_EXECUTE}}},
+    {{{"Iron Wall", AP_GUARD}, {"Charge", AP_OPENER}}, {{"Piercing Will", AP_POWER}, {"Wide Arc", AP_SKILL2}},
+     {{"Dragoon's Heart", AP_HP}, {"Impaler", AP_SKILL1}}},
+    {{{"Arcane Flow", AP_REGEN}, {"Mana Blade", AP_BASIC}}, {{"Runic Skin", AP_SHIELD}, {"Arcane Surge", AP_SKILL1}},
+     {{"Spell Fury", AP_SKILL}, {"Ward Weaver", AP_CD2}}},
+    {{{"Inner Peace", AP_REGEN}, {"Iron Fist", AP_BASIC}}, {{"Iron Body", AP_HP}, {"Dragon Palm", AP_SKILL1}},
+     {{"Hundred Fists", AP_LIFESTEAL}, {"Mirror Stance", AP_THORNS}}},
+    {{{"Grave Pact", AP_LIFESTEAL}, {"Soul Harvest", AP_KILLHEAL}}, {{"Dark Lore", AP_POWER}, {"Bone Rush", AP_CD1}},
+     {{"Bone Armor", AP_SHIELD}, {"Death Mark", AP_EXECUTE}}},
+    {{{"Stone Skin", AP_GUARD}, {"Rune Hammer", AP_BASIC}}, {{"Rune Mastery", AP_SKILL}, {"Rune Overload", AP_SKILL1}},
+     {{"Forge Heart", AP_HP}, {"Quick Etching", AP_CHEAP}}},
 };
-// Does this hero have the awakened bonus of this kind (awakened and past the matching perk level)?
-inline int awakePerkCount(bool awakened, int cls, int level, AwakePerk kind) {
+// How many awakened perks of this kind the hero has picked (awakened, past the perk level, option chosen).
+inline int awakePerkCount(bool awakened, int cls, int level, const int* choice, AwakePerk kind) {
     if (!awakened || cls < 0 || cls >= 12) return 0;
     int n = 0;
-    for (int t = 0; t < 3; ++t) if (level >= PERK_LEVELS[t] && AWAKE_PERKS[cls][t].kind == kind) ++n;
+    for (int t = 0; t < 3; ++t)
+        if (level >= PERK_LEVELS[t] && choice[t] >= 0 && choice[t] < 2 && AWAKE_PERKS[cls][t][choice[t]].kind == kind) ++n;
     return n;
 }
 constexpr int LATE_CLASS_CURSE = 5;       // a Story win on Hard at this curse unlocks the last three classes

@@ -177,8 +177,8 @@ void Game::deriveStats(Hero& h) {
         case ClassType::Paladin:   if (perk(2, 0)) { g[ST_ATK] += 6; g[ST_MAG] += 6; } break;
         default: break;
     }
-    {   // awakened bonus perks (levels 3, 6, 9)
-        auto ap = [&](AwakePerk k) { return awakePerkCount(h.awakened, static_cast<int>(h.cls), h.level, k); };
+    {   // awakened perks (levels 3, 6, 9)
+        auto ap = [&](AwakePerk k) { return awakePerkCount(h.awakened, static_cast<int>(h.cls), h.level, h.aperk, k); };
         g[ST_HP] += 30 * ap(AP_HP);
         g[ST_ATK] += 6 * ap(AP_POWER);
         g[ST_MAG] += 6 * ap(AP_POWER);
@@ -798,6 +798,10 @@ void Game::updateExploring(float dt) {
     claimAltarReward();
     if (hero.altarPrizeDepth >= 0) {
         openAltarPrize();
+        return;
+    }
+    if (!kingActive && perkPending()) {   // e.g. an awakened hero from an older save that has no awakened perks yet
+        openPerkChoice();
         return;
     }
     using K = sf::Keyboard;
@@ -1461,25 +1465,38 @@ void Game::closeCharacter(bool apply) {
 
 bool Game::perkPending() const {
     for (int t = 0; t < PERK_TIERS; ++t)
-        if (hero.level >= PERK_LEVELS[t] && hero.perk[t] < 0) return true;
+        if ((hero.level >= PERK_LEVELS[t] && hero.perk[t] < 0) || awakePerkPending(t)) return true;
     return false;
 }
 
+// Tier by tier: first the normal perk, then (awakened heroes) that tier's awakened perk.
 void Game::openPerkChoice() {
-    for (int t = 0; t < PERK_TIERS; ++t)
-        if (hero.level >= PERK_LEVELS[t] && hero.perk[t] < 0) { perkTier = t; break; }
+    for (int t = 0; t < PERK_TIERS; ++t) {
+        if (hero.level >= PERK_LEVELS[t] && hero.perk[t] < 0) { perkTier = t; perkAwake = false; break; }
+        if (awakePerkPending(t)) { perkTier = t; perkAwake = true; break; }
+    }
     focusId = -1;
     state = State::PerkChoice;
     audio.play(Sfx::Unlock, 60.f);
 }
 
+std::string Game::awakePerkText(int t, int c) const {
+    const AwakePerkDef& ap = AWAKE_PERKS[static_cast<int>(hero.cls)][t][c];
+    const int sk = awakePerkSkill(ap.kind);
+    const std::string desc = sk >= 0 ? F(AWAKE_PERK_DESCS[ap.kind], T(info().skills[sk].name)) : std::string(T(AWAKE_PERK_DESCS[ap.kind]));
+    return std::string(T(ap.name)) + " - " + desc;
+}
+
 void Game::choosePerk(int c) {
-    hero.perk[perkTier] = c;
+    if (perkAwake) {
+        hero.aperk[perkTier] = c;
+        addLog(F("Awakened perk: {0}", awakePerkText(perkTier, c)));
+    } else {
+        hero.perk[perkTier] = c;
+        addLog(F("New skill upgrade: {0}", T(info().perks[perkTier][c].name)));
+    }
+    perkAwake = false;
     recalcStats();
-    addLog(F("New skill upgrade: {0}", T(info().perks[perkTier][c].name)));
-    if (hero.awakened && !kingActive)
-        addLog(F("Awakened bonus: {0} - {1}", T(AWAKE_PERKS[static_cast<int>(hero.cls)][perkTier].name),
-                 T(AWAKE_PERK_DESCS[AWAKE_PERKS[static_cast<int>(hero.cls)][perkTier].kind])));
     audio.play(Sfx::LevelUp, 60.f);
     burst(hero.pos, 40, sf::Color(255, 220, 100), 30.f, 140.f, 1.5f, 3.f, 1.f, -40.f, true);
     if (perkPending()) openPerkChoice();

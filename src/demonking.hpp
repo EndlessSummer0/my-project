@@ -1053,7 +1053,7 @@ void Game::tickKing() {
     int choice = 1;
     if (!skillsLocked()) {
         for (int slot : {1, 0}) {
-            if (hero.skillCd[slot] || hero.mp < info().skills[slot].cost) continue;
+            if (hero.skillCd[slot] || hero.mp < skillCost(slot)) continue;
             if (slot == 1 && (king.waveThreat <= 1 ? turnCount % 3 != 0 : hero.hp * 3 > hero.maxHp * 2 && foeCount() == 1)) continue;
             choice = 2 + slot;
             break;
@@ -3258,7 +3258,7 @@ void Game::playPartyTurn(int move) {
         } else {
             int choice = 1;
             if (!skillsLocked()) for (int slot : {1, 0}) {
-                if (!hero.skillCd[slot] && hero.mp >= info().skills[slot].cost) { choice = 2 + slot; break; }
+                if (!hero.skillCd[slot] && hero.mp >= skillCost(slot)) { choice = 2 + slot; break; }
             }
             battleAction(choice);
             if (turnCount == partyRound && choice != 1) battleAction(1);

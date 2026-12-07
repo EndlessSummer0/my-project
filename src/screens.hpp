@@ -1568,7 +1568,7 @@ void Game::drawBattleButtons(float y0) {
     for (int i = 0; i < 2; ++i)
         if (focused(W_ACT + i + 1)) {
             const SkillDef& sk = info().skills[i];
-            tip = std::string(T(sk.name)) + ": " + T(sk.desc) + "  " + F("({0} {1}, cooldown {2})", sk.cost, T(resName()), sk.cooldown);
+            tip = std::string(T(sk.name)) + ": " + T(sk.desc) + "  " + F("({0} {1}, cooldown {2})", skillCost(i), T(resName()), skillCooldown(i));
         }
     if (skillsLocked()) tip = F("Class skills unlock on turn {0}.", firstSkillTurn());
     if (itemMenu) tip = T("Using an item takes your turn. Esc: back");
@@ -1602,9 +1602,9 @@ void Game::drawBattleButtons(float y0) {
         if (skillsLocked()) return F("wait {0}", firstSkillTurn() - 1 - turnCount);
         if (hero.skillCd[i] > 0) return F("wait {0}", hero.skillCd[i]);
         if (!extraSkillCostMet(i)) return std::string(T(classCombat.skeletonTurns > 0 ? "Skeleton active" : "Need Bone"));
-        return std::to_string(info().skills[i].cost) + " " + T(resName());
+        return std::to_string(skillCost(i)) + " " + T(resName());
     };
-    auto skillOk = [&](int i) { return !skillsLocked() && hero.skillCd[i] == 0 && hero.mp >= info().skills[i].cost && extraSkillCostMet(i); };
+    auto skillOk = [&](int i) { return !skillsLocked() && hero.skillCd[i] == 0 && hero.mp >= skillCost(i) && extraSkillCostMet(i); };
     int items = 0;
     for (int c : hero.cons) items += c;
     const std::string labels[BATTLE_BUTTONS] = {
@@ -2167,19 +2167,21 @@ void Game::drawCharacter() {
             const SkillDef& sk = info().skills[i];
             const float y = 89.f + i * 48.f;
             drawText(window, T(sk.name), 60.f, y, 15, sf::Color(255, 215, 140));
-            drawText(window, F("({0} {1}, cooldown {2})", sk.cost, T(resName()), sk.cooldown), 62.f + textWidth(T(sk.name), 15) + 8.f,
+            drawText(window, F("({0} {1}, cooldown {2})", skillCost(i), T(resName()), skillCooldown(i)), 62.f + textWidth(T(sk.name), 15) + 8.f,
                      y + 2.f, 11, sf::Color(170, 165, 155));
             drawWrapped(window, T(sk.desc), 60.f, y + 20.f, 12, 680.f, 13.f, sf::Color(215, 210, 200), 2);
         }
         for (int t = 0; t < PERK_TIERS; ++t) {
             const std::string lvl = F("Level {0}", PERK_LEVELS[t]);
             drawText(window, lvl, 60.f, perkViewRect(t, 0).top - 14.f, 11, sf::Color(200, 170, 110));
-            if (hero.awakened && !kingActive) {   // the free awakened perk for this tier, next to the level label
-                const AwakePerkDef& ap = AWAKE_PERKS[static_cast<int>(hero.cls)][t];
+            if (awakeActive()) {   // this tier's awakened perk (or the two options), next to the level label
                 const float ax = 60.f + textWidth(lvl, 11) + 14.f;
-                drawTextFit(window, F("Awakened bonus: {0} - {1}", T(ap.name), T(AWAKE_PERK_DESCS[ap.kind])), ax,
-                            perkViewRect(t, 0).top - 14.f, 11, 740.f - ax,
-                            hero.level >= PERK_LEVELS[t] ? sf::Color(255, 215, 110) : sf::Color(150, 130, 90));
+                const int ch = hero.aperk[t];
+                const std::string line = ch >= 0 ? F("Awakened perk: {0}", awakePerkText(t, ch))
+                                                 : F("Awakened perk: {0} or {1}", T(AWAKE_PERKS[static_cast<int>(hero.cls)][t][0].name),
+                                                     T(AWAKE_PERKS[static_cast<int>(hero.cls)][t][1].name));
+                drawTextFit(window, line, ax, perkViewRect(t, 0).top - 14.f, 11, 740.f - ax,
+                            ch >= 0 ? sf::Color(255, 215, 110) : sf::Color(150, 130, 90));
             }
             for (int c = 0; c < 2; ++c) {
                 const sf::FloatRect r = perkViewRect(t, c);
@@ -2204,34 +2206,47 @@ void Game::drawPerkChoice() {
     drawExploration();
     drawHUD();
     dimScreen(170);
-    drawTitle(T("SKILL UPGRADE"), 60.f, 32, sf::Color(255, 210, 90));
-    drawText(window, F("Level {0}: choose one upgrade. The choice is permanent.", PERK_LEVELS[perkTier]), WIN_W / 2.f, 110.f, 15,
-             sf::Color(210, 200, 185), true);
+    if (perkAwake) {   // the awakened perk for this tier, picked after the normal one
+        drawTitle(T("AWAKENED PERK"), 60.f, 32, sf::Color(255, 225, 120));
+        drawText(window, F("Level {0}: your awakened power grows. Choose one perk.", PERK_LEVELS[perkTier]), WIN_W / 2.f, 110.f, 15,
+                 sf::Color(230, 215, 170), true);
+    } else {
+        drawTitle(T("SKILL UPGRADE"), 60.f, 32, sf::Color(255, 210, 90));
+        drawText(window, F("Level {0}: choose one upgrade. The choice is permanent.", PERK_LEVELS[perkTier]), WIN_W / 2.f, 110.f, 15,
+                 sf::Color(210, 200, 185), true);
+    }
     for (int c = 0; c < 2; ++c) {
         const sf::FloatRect r = perkCard(c);
         const bool foc = focused(W_PERK + c);
-        drawCard(window, r, foc, true, sf::Color(200, 160, 80));
-        const PerkDef& p = info().perks[perkTier][c];
+        drawCard(window, r, foc, true, perkAwake ? sf::Color(255, 215, 110) : sf::Color(200, 160, 80));
+        std::string name, desc;
+        if (perkAwake) {
+            const std::string full = awakePerkText(perkTier, c);
+            const std::size_t cut = full.find(" - ");
+            name = full.substr(0, cut);
+            desc = cut == std::string::npos ? std::string() : full.substr(cut + 3);
+        } else {
+            name = T(info().perks[perkTier][c].name);
+            desc = T(info().perks[perkTier][c].desc);
+        }
         RS rs;
         rs.transform.translate(r.left + r.width / 2.f, r.top + 60.f).scale(1.6f, 1.6f);
         g_heroSkillPose = c == 1;
         drawHeroSprite(window, rs, hero.cls, 0.f, false, time + c, false, c == 0 ? Pose::Swing : Pose::Cast,
                        foc ? std::fmod(time, 1.f) : 0.f);
-        drawTextFit(window, std::to_string(c + 1) + ") " + T(p.name), r.left + r.width / 2.f, r.top + 110.f, 20, r.width - 20.f,
+        drawTextFit(window, std::to_string(c + 1) + ") " + name, r.left + r.width / 2.f, r.top + 110.f, 20, r.width - 20.f,
                     foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         g_heroSkillPose = false;
-        drawWrapped(window, T(p.desc), r.left + 18.f, r.top + 145.f, 14, r.width - 36.f, 18.f, sf::Color(215, 210, 200), 4);
+        drawWrapped(window, desc, r.left + 18.f, r.top + 145.f, 14, r.width - 36.f, 18.f, sf::Color(215, 210, 200), 4);
     }
-    if (hero.awakened && !kingActive) {   // the awakened hero also gets this tier's bonus perk, no choice needed
-        const AwakePerkDef& ap = AWAKE_PERKS[static_cast<int>(hero.cls)][perkTier];
+    if (!perkAwake && awakePerkPending(perkTier)) {   // tell awakened heroes a second pick follows
         sf::RectangleShape plate({720.f, 28.f});
         plate.setPosition(WIN_W / 2.f - 360.f, 397.f);
         plate.setFillColor(sf::Color(20, 14, 10, 230));
         plate.setOutlineThickness(1.f);
         plate.setOutlineColor(sf::Color(200, 160, 80));
         window.draw(plate);
-        drawTextFit(window, F("Awakened bonus: {0} - {1}", T(ap.name), T(AWAKE_PERK_DESCS[ap.kind])), WIN_W / 2.f, 402.f, 16, 700.f,
-                    sf::Color(255, 215, 110), true);
+        drawTextFit(window, T("Next: choose your awakened perk."), WIN_W / 2.f, 402.f, 16, 700.f, sf::Color(255, 215, 110), true);
     }
 }
 
