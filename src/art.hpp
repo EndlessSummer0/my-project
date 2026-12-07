@@ -37,8 +37,16 @@ constexpr int POSE_INBETWEENS = 4;
 enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT, HF_FOCUS, HF_GUARD, HF_DEFEATED };
 // Painted monster battle poses (mon_<kind>_attack ...), for the 12 base monsters.
 // They face left, towards the hero, and are shown as painted.
-enum MonsterPose { MP_NONE = -1, MP_ATTACK, MP_SPECIAL, MP_HURT, MP_DEFEATED, MP_COUNT };
-constexpr int POSED_MONSTERS = 12;
+enum MonsterPose { MP_NONE = -1, MP_ATTACK, MP_SPECIAL, MP_HURT, MP_DEFEATED, MP_IDLE, MP_COUNT };   // MP_IDLE: only the Magma form
+// Pose sets: the 12 base monsters, then the bosses with their own poses and the Red Dragon's Magma form.
+constexpr int POSED_MONSTERS = 17, MAGMA_POSES = 16;
+bool ownPoseKind(EnemyKind k) { return static_cast<int>(k) >= static_cast<int>(EnemyKind::VampireLord); }
+// Which pose set an enemy uses (alt = second form).
+int monsterPoseSlot(EnemyKind k, bool alt = false) {
+    if (ownPoseKind(k)) return BASE_ENEMY_KINDS + static_cast<int>(k) - static_cast<int>(EnemyKind::VampireLord);
+    if (k == EnemyKind::Dragon && alt) return MAGMA_POSES;
+    return static_cast<int>(baseEnemy(k));
+}
 
 struct Art {
     static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
@@ -96,11 +104,18 @@ struct Art {
         const ArtPic& p = monster[static_cast<int>(baseEnemy(k))];
         return on() && p.ok ? &p : nullptr;
     }
-    const ArtPic* monsterPosePic(EnemyKind k, int pose) const {
-        const int id = static_cast<int>(k);
-        if (pose < 0 || pose >= MP_COUNT || id < 0 || id >= POSED_MONSTERS) return nullptr;
-        const ArtPic& p = monPose[id][pose];
+    const ArtPic* posePic(int slot, int pose) const {
+        if (pose < 0 || pose >= MP_COUNT || slot < 0 || slot >= POSED_MONSTERS) return nullptr;
+        const ArtPic& p = monPose[slot][pose];
         return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* monsterPosePic(EnemyKind k, int pose) const { return posePic(monsterPoseSlot(k), pose); }
+    // The painted pose an enemy shows in battle. Older mini-bosses with their own
+    // picture have no poses; the Magma form falls back to the Dragon's poses.
+    const ArtPic* foePosePic(EnemyKind k, bool alt, int pose) const {
+        if (miniBoss(k) && !ownPoseKind(k) && ownMonsterPic(k)) return nullptr;
+        if (const ArtPic* p = posePic(monsterPoseSlot(k, alt), pose)) return p;
+        return k == EnemyKind::Dragon && alt && pose != MP_IDLE ? posePic(monsterPoseSlot(k), pose) : nullptr;
     }
     const ArtPic* smithPic(int i) const { return on() && smith[i].ok ? &smith[i] : nullptr; }
     const ArtPic* propPic(int i) const { return on() && prop[i].ok ? &prop[i] : nullptr; }
@@ -129,7 +144,11 @@ struct Art {
         static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
                                                      "ogre", "golem", "dragon", "demon", "queen", "mimic",
                                                      "slime_king", "bone_lord", "swamp_matriarch", "lich",
-                                                     "ogre_chief", "forge_titan", "pit_lord"};
+                                                     "ogre_chief", "forge_titan", "pit_lord",
+                                                     "vampire_lord", "goblin_elder", "mimic_king", "demon_king"};
+        static const char* const POSE_SET[POSED_MONSTERS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
+                                                             "ogre", "golem", "dragon", "demon", "queen", "mimic",
+                                                             "vampire_lord", "goblin_elder", "mimic_king", "demon_king", "dragon_magma"};
         static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
         static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                      "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
@@ -152,7 +171,7 @@ struct Art {
         for (int i = 0; i < ENEMY_KINDS; ++i) if (n == std::string("mon_") + MON[i]) return &monster[i];
         for (int i = 0; i < POSED_MONSTERS; ++i)
             for (int f = 0; f < MP_COUNT; ++f)
-                if (n == std::string("mon_") + MON[i] + "_" + MON_POSE[f]) return &monPose[i][f];
+                if (n == std::string("mon_") + POSE_SET[i] + "_" + MON_POSE[f]) return &monPose[i][f];
         for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
         for (int i = 0; i < SMITH_FRAMES; ++i) if (n == "smith_" + std::to_string(i)) return &smith[i];
         for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
@@ -175,7 +194,7 @@ struct Art {
         return true;
     }
 #endif
-    static constexpr const char* MON_POSE[MP_COUNT] = {"attack", "special", "hurt", "defeated"};
+    static constexpr const char* MON_POSE[MP_COUNT] = {"attack", "special", "hurt", "defeated", "idle"};
     static bool monsterPoseName(std::string_view name) {
         if (name.rfind("mon_", 0) != 0) return false;
         for (const char* pose : MON_POSE) {

@@ -35,6 +35,7 @@ struct Hero {
     int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0, sunderTurns = 0;
     int smokeTurns = 0, barrier = 0, barrierTurns = 0;
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
+    int critCurseTurns = 0;    // Vampire Lord's curse on a Rogue: -25% crit chance, no sure crits
     int kills = 0;
     bool bloodOath = false;
     int bloodOathRarity = 1;  // rarity of the bargain, sets the HP cost and the weapon
@@ -65,6 +66,8 @@ struct Enemy {
     int shieldTurns = 0, phaseTurns = 0;
     int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0;
     bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
+    int shadowHits = 0;        // Vampire Lord's Blade Shadow: hero actions left in which crits miss it
+    bool summoned = false;     // the Queen has called the Demon King
     // battle animation
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
@@ -458,6 +461,9 @@ struct Game {
     void buildMysteryFight();
     Enemy makeGuardianAdd(EnemyKind boss);
     void guardianRound();
+    void demonKingArrives();
+    bool chooseBossIntent(int fi);
+    int guardianPartner() const { return foeCount() > 1 && foes()[1].kind == EnemyKind::GoblinElder && foes()[0].kind != EnemyKind::GoblinElder ? 1 : 0; }
     void drawMystery();
     void drawBlacksmith();
     int altarTradeHp() const { return std::max(1, hero.maxHp * CRIMSON_TRADE_HP_PERCENT / 100); }

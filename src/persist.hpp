@@ -184,10 +184,16 @@ void Game::loadProfile() {
     // Migrate older profiles using any retained Story wins and the Hard achievement.
     if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
     const auto records = getInts(kv, "kingRecords");
-    std::size_t kingRecordIndex = 0;
-    for (auto& entry : profile.kingRecords) for (int& value : entry) {
-        value = kingRecordIndex < records.size() ? std::clamp(records[kingRecordIndex], 0, 100000000) : 0;
-        ++kingRecordIndex;
+    // Monsters come first, then the hero classes. Profiles saved with fewer monster
+    // kinds (19 before the Vampire Lord and friends) keep their hero rows.
+    const int savedKinds = static_cast<int>(records.size()) / 3 - CLASS_COUNT;
+    const int monsterRows = savedKinds > 0 && savedKinds < ENEMY_KINDS ? savedKinds : ENEMY_KINDS;
+    for (int row = 0; row < static_cast<int>(profile.kingRecords.size()); ++row) {
+        const int from = row < ENEMY_KINDS ? (row < monsterRows ? row : -1) : row - ENEMY_KINDS + monsterRows;
+        for (int c = 0; c < 3; ++c) {
+            const std::size_t at = static_cast<std::size_t>(from) * 3 + c;
+            profile.kingRecords[row][c] = from >= 0 && at < records.size() ? std::clamp(records[at], 0, 100000000) : 0;
+        }
     }
     const auto kingDaily = getInts(kv, "kingDaily");
     profile.kingDailyDay = kingDaily.size() == 3 ? kingDaily[0] : 0;
@@ -459,7 +465,8 @@ bool Game::loadRun() {
     if (guardian.size() == 2 && nodeType == NodeType::Boss && !mobs.empty() && miniBoss(mobs.front().squad.front().kind)) {
         auto& squad = mobs.front().squad;
         const EnemyKind kind = squad.front().kind;
-        const int limit = kind == EnemyKind::SlimeKing ? 3 : kind == EnemyKind::PitLord || kind == EnemyKind::BoneLord ? 2 : 1;
+        const int partner = squad.size() > 1 && squad[1].kind == EnemyKind::GoblinElder ? 1 : 0;
+        const int limit = (kind == EnemyKind::SlimeKing ? 3 : kind == EnemyKind::PitLord || kind == EnemyKind::BoneLord ? 2 : 1) + partner;
         squad.front().turn = std::clamp(guardian[1], 0, 99999);
         while (static_cast<int>(squad.size()) < std::clamp(guardian[0], 1, limit))
             squad.push_back(makeGuardianAdd(kind));

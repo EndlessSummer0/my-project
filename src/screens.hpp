@@ -1276,8 +1276,7 @@ void Game::drawBattleStage() {
         const float deathF = e.death > 0.f ? clamp01(e.death) : 0.f;
         g_flash = e.flash > 0.f ? e.flash * 4.f : deathF * 1.5f;
         g_alpha = 1.f - deathF;
-        const bool posedDeath = deathF > 0.f && !e.mirror && g_art.monsterPosePic(baseEnemy(e.kind), MP_DEFEATED) &&
-                                !(miniBoss(e.kind) && g_art.ownMonsterPic(e.kind));
+        const bool posedDeath = deathF > 0.f && !e.mirror && g_art.foePosePic(e.kind, altForm(e), MP_DEFEATED);
         if (posedDeath) {   // show the defeated painting for a moment, then let it fade
             g_flash = std::max(0.f, 1.f - deathF * 4.f) * 0.8f;
             g_alpha = deathF < 0.45f ? 1.f : 1.f - (deathF - 0.45f) / 0.55f;
@@ -1290,9 +1289,8 @@ void Game::drawBattleStage() {
             const float act = e.actionMotion > 0.f ? 1.f - e.actionMotion / e.actionDuration : -1.f;
             if (deathF > 0.f) monPose = MP_DEFEATED;
             else if (e.knock > 3.f) monPose = MP_HURT;
-            else if (act >= 0.12f && act <= 0.9f) monPose = monsterActionPose(e.animatedIntent);
-            if (!g_art.monsterPosePic(baseEnemy(e.kind), monPose) ||
-                (miniBoss(e.kind) && g_art.ownMonsterPic(e.kind))) monPose = MP_NONE;
+            else if (act >= 0.12f && act <= 0.9f) monPose = monsterActionPose(e.animatedIntent, e.kind);
+            if (!g_art.foePosePic(e.kind, altForm(e), monPose)) monPose = MP_NONE;
         }
         RS rs;
         if (monPose == MP_DEFEATED)   // the painted defeated pose just sinks a little while dissolving
@@ -1456,9 +1454,10 @@ void Game::drawFoePlate(const Enemy& e) {
     if (e.elite >= 0) drawStatusIcon(ix, iy, T(ELITE_NAMES[e.elite]), 0, sf::Color(255, 210, 90));
     if (e.graveMarked) drawStatusIcon(ix, iy, T("MARKED"), 0, sf::Color(175, 150, 205));
     if (e.lastStand) drawStatusIcon(ix, iy, T("LAST STAND"), 0, sf::Color(235, 125, 115));
-    if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? T("AIRBORNE") : T("ENRAGED"), 0, sf::Color(255, 80, 70));
+    if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? T("MAGMA FORM") : T("ENRAGED"), 0, sf::Color(255, 80, 70));
     if (e.shieldTurns > 0) drawStatusIcon(ix, iy, "+DEF", e.shieldTurns, sf::Color(230, 225, 200));
     if (e.phaseTurns > 0) drawStatusIcon(ix, iy, T("PHASED"), e.phaseTurns, sf::Color(150, 210, 255));
+    if (e.shadowHits > 0) drawStatusIcon(ix, iy, T("SHADOW"), e.shadowHits, sf::Color(235, 90, 120));
     if (e.poisonTurns > 0) drawStatusIcon(ix, iy, T("POISON"), e.poisonTurns, sf::Color(150, 255, 90));
     if (e.burnTurns > 0) drawStatusIcon(ix, iy, T("BURN"), e.burnTurns, sf::Color(255, 150, 60));
     if (e.weakTurns > 0) drawStatusIcon(ix, iy, T("WEAK"), e.weakTurns, sf::Color(255, 170, 90));
@@ -1631,6 +1630,7 @@ void Game::drawHUD() {
         if (hero.poisonTurns > 0) drawStatusIcon(ix, iy, T("POISON"), hero.poisonTurns, sf::Color(150, 255, 90));
         if (hero.burnTurns > 0)   drawStatusIcon(ix, iy, T("BURN"), hero.burnTurns, sf::Color(255, 150, 60));
         if (hero.weakTurns > 0)   drawStatusIcon(ix, iy, T("WEAK"), hero.weakTurns, sf::Color(200, 130, 255));
+        if (hero.critCurseTurns > 0) drawStatusIcon(ix, iy, T("CRIT CURSED"), hero.critCurseTurns, sf::Color(235, 90, 120));
         if (hero.sunderTurns > 0) drawStatusIcon(ix, iy, T("ARMOR -50%"), hero.sunderTurns, sf::Color(255, 180, 90));
         if (hero.cls == ClassType::MartialArtist)
             drawStatusIcon(ix, iy, T(classCombat.crane ? "CRANE" : "TIGER"), 0, info().color);

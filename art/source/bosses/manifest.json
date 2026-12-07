@@ -1,0 +1,177 @@
+[
+  {
+    "personaje": "Rey Demonio",
+    "rol": "Jefe final",
+    "pose": "Espera",
+    "habilidad": null,
+    "archivo": "01_Rey_Demonio/01_Rey_Demonio_Espera.png"
+  },
+  {
+    "personaje": "Rey Demonio",
+    "rol": "Jefe final",
+    "pose": "Ataque",
+    "habilidad": "Tajo del Abismo",
+    "archivo": "01_Rey_Demonio/02_Rey_Demonio_Ataque_v2.png"
+  },
+  {
+    "personaje": "Rey Demonio",
+    "rol": "Jefe final",
+    "pose": "Especial",
+    "habilidad": "Corona de Ruina",
+    "archivo": "01_Rey_Demonio/03_Rey_Demonio_Corona.png"
+  },
+  {
+    "personaje": "Rey Demonio",
+    "rol": "Jefe final",
+    "pose": "Herido",
+    "habilidad": null,
+    "archivo": "01_Rey_Demonio/04_Rey_Demonio_Herido.png"
+  },
+  {
+    "personaje": "Rey Demonio",
+    "rol": "Jefe final",
+    "pose": "Derrotado",
+    "habilidad": null,
+    "archivo": "01_Rey_Demonio/05_Rey_Demonio_Derrotado.png"
+  },
+  {
+    "personaje": "Señor Vampiro",
+    "rol": "Minijefe",
+    "pose": "Espera",
+    "habilidad": null,
+    "archivo": "02_Senor_Vampiro/01_Senor_Vampiro_Espera.png"
+  },
+  {
+    "personaje": "Señor Vampiro",
+    "rol": "Minijefe",
+    "pose": "Ataque",
+    "habilidad": "Estocada Carmesí",
+    "archivo": "02_Senor_Vampiro/02_Senor_Vampiro_Ataque_v2.png"
+  },
+  {
+    "personaje": "Señor Vampiro",
+    "rol": "Minijefe",
+    "pose": "Especial",
+    "habilidad": "Festín de Sangre",
+    "archivo": "02_Senor_Vampiro/03_Vampiro_Festin.png"
+  },
+  {
+    "personaje": "Señor Vampiro",
+    "rol": "Minijefe",
+    "pose": "Herido",
+    "habilidad": null,
+    "archivo": "02_Senor_Vampiro/04_Senor_Vampiro_Herido.png"
+  },
+  {
+    "personaje": "Señor Vampiro",
+    "rol": "Minijefe",
+    "pose": "Derrotado",
+    "habilidad": null,
+    "archivo": "02_Senor_Vampiro/05_Senor_Vampiro_Derrotado.png"
+  },
+  {
+    "personaje": "Chamán Goblin",
+    "rol": "Minijefe",
+    "pose": "Espera",
+    "habilidad": null,
+    "archivo": "03_Chaman_Goblin/01_Chaman_Goblin_Espera.png"
+  },
+  {
+    "personaje": "Chamán Goblin",
+    "rol": "Minijefe",
+    "pose": "Ataque",
+    "habilidad": "Golpe de Tótem",
+    "archivo": "03_Chaman_Goblin/02_Chaman_Goblin_Ataque_v2.png"
+  },
+  {
+    "personaje": "Chamán Goblin",
+    "rol": "Minijefe",
+    "pose": "Especial",
+    "habilidad": "Tótem del Mal de Ojo",
+    "archivo": "03_Chaman_Goblin/03_Chaman_Mal_de_Ojo.png"
+  },
+  {
+    "personaje": "Chamán Goblin",
+    "rol": "Minijefe",
+    "pose": "Herido",
+    "habilidad": null,
+    "archivo": "03_Chaman_Goblin/04_Chaman_Goblin_Herido.png"
+  },
+  {
+    "personaje": "Chamán Goblin",
+    "rol": "Minijefe",
+    "pose": "Derrotado",
+    "habilidad": null,
+    "archivo": "03_Chaman_Goblin/05_Chaman_Goblin_Derrotado.png"
+  },
+  {
+    "personaje": "Rey Mímico",
+    "rol": "Minijefe",
+    "pose": "Espera",
+    "habilidad": null,
+    "archivo": "04_Rey_Mimico/01_Rey_Mimico_Espera.png"
+  },
+  {
+    "personaje": "Rey Mímico",
+    "rol": "Minijefe",
+    "pose": "Ataque",
+    "habilidad": "Mordida del Cofre",
+    "archivo": "04_Rey_Mimico/02_Rey_Mimico_Ataque_v2.png"
+  },
+  {
+    "personaje": "Rey Mímico",
+    "rol": "Minijefe",
+    "pose": "Especial",
+    "habilidad": "Caparazón Dorado",
+    "archivo": "04_Rey_Mimico/03_Mimico_Caparazon.png"
+  },
+  {
+    "personaje": "Rey Mímico",
+    "rol": "Minijefe",
+    "pose": "Herido",
+    "habilidad": null,
+    "archivo": "04_Rey_Mimico/04_Rey_Mimico_Herido.png"
+  },
+  {
+    "personaje": "Rey Mímico",
+    "rol": "Minijefe",
+    "pose": "Derrotado",
+    "habilidad": null,
+    "archivo": "04_Rey_Mimico/05_Rey_Mimico_Derrotado.png"
+  },
+  {
+    "personaje": "Dragón Rojo · Fase Magma",
+    "rol": "Segunda forma",
+    "pose": "Espera",
+    "habilidad": null,
+    "archivo": "05_Dragon_Magma/01_Dragon_Rojo_Fase_Magma.png"
+  },
+  {
+    "personaje": "Dragón Rojo · Fase Magma",
+    "rol": "Segunda forma",
+    "pose": "Ataque",
+    "habilidad": "Barrenazo de Escoria",
+    "archivo": "05_Dragon_Magma/02_Dragon_Barrenazo.png"
+  },
+  {
+    "personaje": "Dragón Rojo · Fase Magma",
+    "rol": "Segunda forma",
+    "pose": "Especial",
+    "habilidad": "Aliento de Magma",
+    "archivo": "05_Dragon_Magma/03_Dragon_Aliento.png"
+  },
+  {
+    "personaje": "Dragón Rojo · Fase Magma",
+    "rol": "Segunda forma",
+    "pose": "Herido",
+    "habilidad": null,
+    "archivo": "05_Dragon_Magma/04_Dragon_Magma_Herido.png"
+  },
+  {
+    "personaje": "Dragón Rojo · Fase Magma",
+    "rol": "Segunda forma",
+    "pose": "Derrotado",
+    "habilidad": null,
+    "archivo": "05_Dragon_Magma/05_Dragon_Magma_Derrotado.png"
+  }
+]

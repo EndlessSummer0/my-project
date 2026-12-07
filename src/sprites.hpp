@@ -441,7 +441,11 @@ void drawEnemyStride(sf::RenderTarget& target, const ArtPic& pic, RS rs, EnemyKi
 // Idle motion for the pictures: breathing, hovering, squishing. alt = the
 // monster's second form (wraith phased, golem hardened, dragon flying, queen enraged).
 // Which painted battle pose an enemy shows for an action (MP_ATTACK or MP_SPECIAL).
-int monsterActionPose(Intent intent) {
+int monsterActionPose(Intent intent, EnemyKind kind = EnemyKind::Slime) {
+    // Some bosses were painted the other way round: the Vampire Lord's feast is his
+    // special picture, the Mimic King's and Demon King's warned blows are their attacks.
+    if (kind == EnemyKind::VampireLord && intent == Intent::Drain) return MP_SPECIAL;
+    if ((kind == EnemyKind::MimicKing || kind == EnemyKind::DemonKing) && intent == Intent::Heavy) return MP_ATTACK;
     switch (intent) {
         case Intent::Attack: case Intent::Flurry: case Intent::Sunder: case Intent::Drain: return MP_ATTACK;
         default: return MP_SPECIAL;
@@ -457,23 +461,29 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
     const sf::Color miniColor = mini ? ENEMIES[static_cast<int>(k)].deathColor : sf::Color::White;
     if (mini) rs.transform.scale(1.42f, 1.42f);
     const ArtPic* p = g_art.monsterPic(k);
+    // The Red Dragon's second form is the painted Magma Dragon: it stays on the ground.
+    const ArtPic* magma = k == EnemyKind::Dragon && alt ? g_art.posePic(MAGMA_POSES, MP_IDLE) : nullptr;
+    if (magma) { p = magma; alt = false; }
+    const ArtPic* posed = g_art.foePosePic(k, alt || magma, pose);
     k = baseEnemy(k);
     if (!p) return false;
     // A painted battle pose (attack, special, hurt, defeated): already facing the hero.
-    if (const ArtPic* posed = ownPic ? nullptr : g_art.monsterPosePic(k, pose)) {
+    if (posed) {
         float y = 0.f;
         sf::Color col = mini ? miniColor : sf::Color::White;
-        if (pose != MP_DEFEATED) {
-            if (k == EnemyKind::Bat) y = std::sin(time * 5.f) * 2.f;
-            if (k == EnemyKind::Wraith) y = std::sin(time * 2.2f) * 2.f;
-            if (k == EnemyKind::Dragon && alt) y = -14.f;
-        }
-        if (k == EnemyKind::Wraith) col.a = alt && pose != MP_DEFEATED ? 110 : 235;
-        if (k == EnemyKind::Golem && alt) col = sf::Color(170, 190, 255);
-        if (k == EnemyKind::Queen && alt && pose != MP_DEFEATED) {
-            const float pl = 0.5f + 0.5f * std::sin(time * 6.f);
-            t.draw(circ(26.f + pl * 3.f, sf::Color(255, 40, 60, u8((50 + 40 * pl) * g_alpha)), {0.f, -6.f}), RS(sf::BlendAdd).transform * rs.transform);
-            col = sf::Color(255, 190, 190);
+        if (!ownPic) {
+            if (pose != MP_DEFEATED) {
+                if (k == EnemyKind::Bat) y = std::sin(time * 5.f) * 2.f;
+                if (k == EnemyKind::Wraith) y = std::sin(time * 2.2f) * 2.f;
+                if (k == EnemyKind::Dragon && alt) y = -14.f;
+            }
+            if (k == EnemyKind::Wraith) col.a = alt && pose != MP_DEFEATED ? 110 : 235;
+            if (k == EnemyKind::Golem && alt) col = sf::Color(170, 190, 255);
+            if (k == EnemyKind::Queen && alt && pose != MP_DEFEATED) {
+                const float pl = 0.5f + 0.5f * std::sin(time * 6.f);
+                t.draw(circ(26.f + pl * 3.f, sf::Color(255, 40, 60, u8((50 + 40 * pl) * g_alpha)), {0.f, -6.f}), RS(sf::BlendAdd).transform * rs.transform);
+                col = sf::Color(255, 190, 190);
+            }
         }
         drawPic(t, *posed, rs, {0.f, y}, -1.f, 1.f, col * tintColor);
         return true;

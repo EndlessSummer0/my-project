@@ -21,6 +21,12 @@ Menu
   Demon King: more hero groups attack in late invasions (2 from invasion 6, 3 from 12, 4 from 20,
     5 from 28, 6 in the last one). Between groups your defenders get back half their HP.
     Invading heroes drink potions (20% HP each, it takes their turn), and Regeneration rooms heal them 40%.
+  New bosses: the Vampire Lord and the Mimic King join the depth 18 mini-bosses, and the
+    Great Goblin Shaman joins the depth 6 ones. On depth 18 the Shaman always comes along.
+    After his Blood Feast the Vampire Lord dodges every critical hit for 3 turns
+    (against a Rogue it also lowers crit chance and blocks sure crits).
+  At half health the Red Dragon turns into the Magma Dragon: it heals 20% and gets 20% stronger.
+  At half health the Demon Queen calls the Demon King: he heals her and they fight together.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
@@ -55,7 +61,7 @@ Demon King
   Store up to 12 captured items in the Vault. Equip one item per defender through Gear.
   Match defender families for room bonuses. Some invasions end with an event choice.
   Heroes and Demon King have separate achievement tabs.
-  The Demon Queen guards the Throne after its defenders.
+  The Demon Queen and the Demon King guard the Throne after its defenders.
   Upgrade rooms up to level 3 and face the Final Assault on invasion 30.
   Invaders now grow stronger faster as you win, more so on Hard. Expect to lose some campaigns.
   Choose 1x, 2x, or 4x speed. Skip stops for any required Command input.
