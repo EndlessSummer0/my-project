@@ -146,12 +146,14 @@ const ClassStats CLASSES[CLASS_COUNT] = {
 };
 
 // ---------- Monsters ----------
-enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic, SlimeKing, BoneLord, Matriarch, Lich, OgreChief, ForgeTitan, PitLord };
-constexpr int BASE_ENEMY_KINDS = 12, ENEMY_KINDS = 19;
+enum class EnemyKind { Slime, Bat, Skeleton, Lizard, Shaman, Wraith, Ogre, Golem, Dragon, Demon, Queen, Mimic, SlimeKing, BoneLord, Matriarch, Lich, OgreChief, ForgeTitan, PitLord,
+                       VampireLord, GoblinElder, MimicKing, DemonKing };   // only append: saves count kills by index
+constexpr int BASE_ENEMY_KINDS = 12, ENEMY_KINDS = 23;
 bool miniBoss(EnemyKind k) { return static_cast<int>(k) >= BASE_ENEMY_KINDS; }
 EnemyKind baseEnemy(EnemyKind k) {
     constexpr EnemyKind bases[] = {EnemyKind::Slime, EnemyKind::Skeleton, EnemyKind::Lizard, EnemyKind::Wraith,
-                                   EnemyKind::Ogre, EnemyKind::Golem, EnemyKind::Demon};
+                                   EnemyKind::Ogre, EnemyKind::Golem, EnemyKind::Demon,
+                                   EnemyKind::Skeleton, EnemyKind::Shaman, EnemyKind::Mimic, EnemyKind::Demon};
     return miniBoss(k) ? bases[static_cast<int>(k) - BASE_ENEMY_KINDS] : k;
 }
 
@@ -199,6 +201,14 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
     {"Ogre Chief", 230, 32, 6, 3, 70, 66, 0, false, true, false, "Heavy blow", {255, 135, 95}, bit(E_FROST), 0, 9},
     {"Forge Titan", 232, 33, 11, 7, 70, 66, 0, false, true, false, "Quake", {255, 150, 85}, bit(E_ARCANE), bit(E_PHYS), 9},
     {"Pit Lord", 225, 35, 8, 12, 70, 66, 0, true, true, false, "Dark Hellfire", {255, 85, 145}, bit(E_HOLY), bit(E_FIRE), 9},
+    {"Vampire Lord", 215, 34, 7, 10, 70, 66, 5, false, true, false, "Crimson Thrust, Blood Feast, then dodges critical hits", {200, 40, 70},
+     bit(E_HOLY) | bit(E_FIRE), bit(E_DARK) | bit(E_POISON), 9},
+    {"Great Goblin Shaman", 108, 20, 3, 8, 40, 40, 0, false, true, false, "Totem Strike, Evil Eye Totem (weakens you)", {150, 210, 110},
+     bit(E_FIRE), bit(E_POISON), 3},
+    {"Mimic King", 230, 33, 9, 5, 72, 110, 0, false, true, false, "Chest Bite (telegraphed), Golden Shell (+DEF)", {235, 185, 70},
+     bit(E_FIRE), bit(E_POISON), 9},
+    {"Demon King", 300, 34, 9, 8, 0, 0, 0, false, true, false, "Abyss Cleave (telegraphed), Crown of Ruin", {170, 60, 200},
+     bit(E_HOLY), bit(E_DARK), 12},
 };
 
 // Elite monsters are tougher, have one extra trait and drop better loot.
@@ -266,6 +276,8 @@ const char* const BESTIARY_NOTES[ENEMY_KINDS] = {
     "The crown is probably edible.", "Never misses a skeleton crew meeting.",
     "Treats venom as a family recipe.", "Dead for centuries. Still paying rent.",
     "Settles disputes with a club.", "Forged to last. Hates warranties.", "Runs a very warm office.",
+    "Only drinks on special occasions. Every fight is one.", "Reads your future. It is short.",
+    "The richest chest in the dungeon. Also the hungriest.", "Came back for the Queen. Brought a bigger sword.",
 };
 
 // ---------- Rooms ----------

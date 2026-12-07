@@ -471,8 +471,10 @@ Enemy Game::makeGuardianAdd(EnemyKind boss) {
 // Story has a boss every six depths in new runs and every four depths in legacy saves.
 // Each run picks which mini-boss guards those depths from its seed. Queen means "no mini-boss here".
 EnemyKind areaGuardian(int depth, unsigned seed, int spacing = BOSS_SPACING) {
-    static const EnemyKind early[] = {EnemyKind::SlimeKing, EnemyKind::BoneLord, EnemyKind::Matriarch, EnemyKind::Lich};
-    static const EnemyKind late[] = {EnemyKind::OgreChief, EnemyKind::ForgeTitan, EnemyKind::PitLord};
+    static const EnemyKind early[] = {EnemyKind::SlimeKing, EnemyKind::BoneLord, EnemyKind::Matriarch, EnemyKind::Lich,
+                                      EnemyKind::GoblinElder};
+    static const EnemyKind late[] = {EnemyKind::OgreChief, EnemyKind::ForgeTitan, EnemyKind::PitLord,
+                                     EnemyKind::VampireLord, EnemyKind::MimicKing};
     const unsigned pick = (seed / 13u) ^ (seed >> 17);
     if (depth == spacing) return early[pick % std::size(early)];
     if (depth == 3 * spacing) return late[pick % std::size(late)];
@@ -492,6 +494,9 @@ void Game::spawnMobs() {
         Mob m;
         const int count = k == EnemyKind::Dragon && hero.altarTrial == AltarTrial::Dragons ? 3 : 1;
         for (int i = 0; i < count; ++i) m.squad.push_back(makeEnemy(k, false, ELITE_NONE));
+        // The second mini-boss always brings the Great Goblin Shaman along.
+        if (!endless() && miniBoss(k) && depth == 3 * bossSpacing() && k != EnemyKind::GoblinElder)
+            m.squad.push_back(makeEnemy(EnemyKind::GoblinElder, true, ELITE_NONE));
         if (k == EnemyKind::Queen && hero.altarTrial == AltarTrial::Court) {
             m.squad.push_back(makeEnemy(EnemyKind::Shaman, false, ELITE_NONE));
             m.squad.push_back(makeEnemy(EnemyKind::Golem, false, ELITE_NONE));

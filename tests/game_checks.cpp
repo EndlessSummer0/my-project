@@ -1061,13 +1061,13 @@ void checkAreaUpdate(Game& game) {
     std::vector<std::pair<int, unsigned>> guardians;      // depth, a seed that picks a new kind
     {
         std::vector<EnemyKind> seen;
-        for (unsigned seed = 1; seed < 4000 && seen.size() < 7; seed += 2)
+        for (unsigned seed = 1; seed < 4000 && seen.size() < 10; seed += 2)
             for (int depth : {MINI_BOSS_EARLY_DEPTH, MINI_BOSS_LATE_DEPTH}) {
                 const EnemyKind k = areaGuardian(depth, seed);
                 assert(miniBoss(k));
                 if (std::find(seen.begin(), seen.end(), k) == seen.end()) { seen.push_back(k); guardians.push_back({depth, seed}); }
             }
-        assert(seen.size() == 7);
+        assert(seen.size() == 10);
     }
     for (const auto& [depth, seed] : guardians) {
         game.runSeed = seed;
@@ -1075,6 +1075,11 @@ void checkAreaUpdate(Game& game) {
         game.beginNode(NodeType::Boss, static_cast<int>(game.themeForDepth(depth)));
         const auto kind = game.mobs.front().squad.front().kind;
         assert(kind == areaGuardian(depth, seed));
+        // the second mini-boss always comes with the Great Goblin Shaman
+        const bool paired = depth == MINI_BOSS_LATE_DEPTH;
+        assert(game.mobs.front().squad.size() == (paired ? 2u : 1u));
+        if (paired) assert(game.mobs.front().squad[1].kind == EnemyKind::GoblinElder && game.mobs.front().squad[1].follower);
+        if (paired) assert(game.loadRun() && game.mobs.front().squad.size() == 2u);
         assert(miniBoss(kind) && game.loadRun() && game.mobs.front().squad.front().kind == kind);
         game.startBattle(0);
         game.battleIntro = 0.f;
@@ -1979,7 +1984,10 @@ void checkKingPartFive(Game& game) {
     game.finishKingBattle();
     assert(game.king.rulerStage == 1 && game.state == State::KingTravel);
     game.enterKingRoom();
-    assert(game.foeCount() == 1 && game.foes()[0].kind == EnemyKind::Queen);
+    // the Demon King stands at the Queen's side, rested for every throne fight
+    assert(game.foeCount() == 2 && game.foes()[0].kind == EnemyKind::Queen && game.foes()[0].demonKing);
+    assert(game.foes()[1].kind == EnemyKind::DemonKing && !game.foes()[1].demonKing && game.foes()[1].hp == game.foes()[1].maxHp);
+    assert(game.foes()[1].maxHp == game.foes()[0].maxHp * 60 / 100);
     assert(game.foeName(game.foes()[0]) == "Demon Queen");
     assert(game.foes()[0].hp == queenHp);
     game.foes()[0].hp -= 3;
@@ -2355,7 +2363,7 @@ void checkKingParties(Game& game) {
     assert(game.loadKing() && game.king.room == KING_THRONE && game.king.rulerStage == 1);
     game.advanceKing();
     game.enterKingRoom();
-    assert(game.partyScene && game.foeCount() == 1 && game.foes()[0].demonKing);
+    assert(game.partyScene && game.foeCount() == 2 && game.foes()[0].demonKing && game.foes()[1].kind == EnemyKind::DemonKing);
     assert(readKeyValues(KING_FILE).at("partyProgress") == throne.at("partyProgress"));
     game.skipKing(true);
     assert(game.kingWaiting());
@@ -2384,7 +2392,7 @@ void checkMonsterPoses(Game& game) {
     game.foes()[1] = game.makeEnemy(EnemyKind::Bat, false, ELITE_NONE);
     game.foes()[2] = game.makeEnemy(EnemyKind::Lich, false, ELITE_NONE);   // a mini-boss uses its base kind's poses
     game.startBattle(0);
-    for (int pose = MP_ATTACK; pose < MP_COUNT; ++pose) {
+    for (int pose = MP_ATTACK; pose < MP_IDLE; ++pose) {
         assert(g_art.monsterPosePic(EnemyKind::Golem, pose));
         assert(g_art.monsterPosePic(EnemyKind::Bat, pose));
         assert(g_art.monsterPosePic(baseEnemy(EnemyKind::Lich), pose));
@@ -2394,8 +2402,191 @@ void checkMonsterPoses(Game& game) {
     game.returnToMenu();
     game.draw();
     for (int k = 0; k < POSED_MONSTERS; ++k)
-        for (int pose = MP_ATTACK; pose < MP_COUNT; ++pose) assert(!g_art.monsterPosePic(static_cast<EnemyKind>(k), pose));
+        for (int pose = MP_ATTACK; pose < MP_COUNT; ++pose) assert(!g_art.posePic(k, pose));
     assert(monsterActionPose(Intent::Attack) == MP_ATTACK && monsterActionPose(Intent::Fire) == MP_SPECIAL);
+}
+
+// The five new bosses: poses, the Vampire Lord's Blade Shadow and Rogue curse, the
+// Magma Dragon, the Demon King joining the Queen, and old Demon King records.
+void checkNewBosses(Game& game) {
+    game.startFromMenu(0);
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    // own poses for every new boss, and the Magma form's pictures with the Dragon
+    game.foes().assign(1, game.makeEnemy(EnemyKind::VampireLord, false, ELITE_NONE));
+    game.foes().push_back(game.makeEnemy(EnemyKind::GoblinElder, true, ELITE_NONE));
+    game.foes().push_back(game.makeEnemy(EnemyKind::Dragon, false, ELITE_NONE));
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    for (int pose = MP_ATTACK; pose < MP_IDLE; ++pose) {
+        assert(g_art.foePosePic(EnemyKind::VampireLord, false, pose) && g_art.foePosePic(EnemyKind::GoblinElder, false, pose));
+        assert(g_art.foePosePic(EnemyKind::Dragon, true, pose) != g_art.foePosePic(EnemyKind::Dragon, false, pose));
+        assert(!g_art.foePosePic(EnemyKind::MimicKing, false, pose));
+        assert(!g_art.foePosePic(EnemyKind::SlimeKing, false, pose));   // older mini-bosses keep one painting
+    }
+    assert(g_art.posePic(MAGMA_POSES, MP_IDLE));
+    for (int k = static_cast<int>(EnemyKind::VampireLord); k < ENEMY_KINDS; ++k)
+        assert(g_art.ownMonsterPic(static_cast<EnemyKind>(k)));
+    game.draw();
+
+    // Vampire Lord: Blood Feast heals by the damage dealt and starts Blade Shadow
+    game.newRun(ClassType::Swordsman);
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    game.foes().assign(1, game.makeEnemy(EnemyKind::VampireLord, false, ELITE_NONE));
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    auto& vamp = game.foes()[0];
+    assert(vamp.intent == Intent::Attack && vamp.shadowHits == 0);
+    game.chooseIntent(0);
+    assert(vamp.intent == Intent::Attack);     // the first turn is always the thrust
+    vamp.turn = 1;
+    vamp.cd[1] = 0;       // a round has passed
+    game.chooseIntent(0);
+    assert(vamp.intent == Intent::Drain);
+    vamp.hp = vamp.maxHp / 2;
+    const int hpBefore = game.hero.hp;
+    game.hero.barrier = 0;
+    game.enemyAct(0);
+    assert(vamp.shadowHits == 3 && vamp.cd[1] == 5);
+    assert(vamp.hp - game.foes()[0].maxHp / 2 == hpBefore - game.hero.hp);
+    assert(game.hero.critCurseTurns == 0);     // only a Rogue is cursed
+    game.chooseIntent(0);
+    assert(vamp.intent == Intent::Attack);
+    // crits deal nothing, normal hits work
+    game.hero.nextCrit = true;
+    const int vampHp = vamp.hp;
+    assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, false, true) == 0 && vamp.hp == vampHp);
+    assert(game.heroHit(0, 1.f, E_ARCANE, 0.f, false, true, true) >= 0);
+    game.hero.crit = 0;
+    game.hero.nextCrit = false;
+    assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, true, true) > 0);
+    // a shielded feast still starts the shadow
+    vamp.shadowHits = 0;
+    vamp.intent = Intent::Drain;
+    game.hero.barrier = 100000;
+    game.enemyAct(0);
+    assert(vamp.shadowHits == 3);
+    game.hero.barrier = 0;
+    // three hero actions, then crits land again
+    vamp.hp = vamp.maxHp;
+    for (int i = 0; i < 3; ++i) {
+        assert(game.foes()[0].shadowHits == 3 - i);
+        game.actQueue.clear();
+        game.actTimer = -1.f;
+        game.battleAction(4);     // defend
+    }
+    assert(game.foes()[0].shadowHits == 0);
+
+    // Rogue: the feast curses crits for 3 turns and removes the sure opening crit
+    game.newRun(ClassType::Rogue);
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    game.foes().assign(1, game.makeEnemy(EnemyKind::VampireLord, false, ELITE_NONE));
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    game.foes()[0].intent = Intent::Drain;
+    game.enemyAct(0);
+    assert(game.hero.critCurseTurns == 3);
+    game.foes()[0].shadowHits = 3;
+    game.hero.crit = 0;
+    game.hero.firstHit = true;
+    assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, false, true) > 0);   // no sure crit, so it is not dodged
+    game.hero.critCurseTurns = 0;
+    game.hero.firstHit = true;
+    assert(game.heroHit(0, 1.f, E_PHYS, 0.f, false, false, true) == 0);  // the opening Stab crit is dodged
+
+    // Great Goblin Shaman: Evil Eye weakens once, without damage, and never stacks
+    game.foes().assign(1, game.makeEnemy(EnemyKind::GoblinElder, false, ELITE_NONE));
+    game.startBattle(0);
+    auto& elder = game.foes()[0];
+    elder.turn = 1;
+    elder.cd[1] = 0;
+    game.hero.weakTurns = 0;
+    game.chooseIntent(0);
+    assert(elder.intent == Intent::Curse);
+    const int hpCurse = game.hero.hp;
+    game.enemyAct(0);
+    assert(game.hero.weakTurns > 0 && game.hero.hp == hpCurse);
+    elder.cd[1] = 0;
+    game.chooseIntent(0);
+    assert(elder.intent == Intent::Attack);
+
+    // Mimic King: warned Chest Bite, then the Golden Shell (no gold is stolen)
+    game.foes().assign(1, game.makeEnemy(EnemyKind::MimicKing, false, ELITE_NONE));
+    game.startBattle(0);
+    auto& mk = game.foes()[0];
+    mk.turn = 1;
+    game.chooseIntent(0);
+    assert(mk.intent == Intent::Heavy);
+    game.hero.gold = 500;
+    game.enemyAct(0);
+    assert(game.hero.gold == 500);
+    mk.turn = 2;
+    game.chooseIntent(0);
+    assert(mk.intent == Intent::Shield);
+    game.enemyAct(0);
+    assert(mk.shieldTurns > 0);
+
+    // Red Dragon at half health: Magma form heals 20% and gains 20% stats, and stays reachable
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Dragon, false, ELITE_NONE));
+    game.startBattle(0);
+    auto& dragon = game.foes()[0];
+    dragon.hp = dragon.maxHp / 2;
+    const int atk = dragon.atk, def = dragon.def, mr = dragon.mr;
+    game.chooseIntent(0);
+    assert(dragon.intent == Intent::Fly);
+    game.enemyAct(0);
+    assert(dragon.phase2 && dragon.hp == dragon.maxHp / 2 + dragon.maxHp / 5);
+    assert(dragon.atk == atk + atk / 5 && dragon.def == def + def / 5 && dragon.mr == mr + mr / 5);
+    assert(game.enemyEvasion(dragon) == ENEMIES[static_cast<int>(EnemyKind::Dragon)].dodge);
+
+    // Demon Queen at half health: the Demon King joins and heals her
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
+    game.startBattle(0);
+    assert(g_art.foePosePic(EnemyKind::DemonKing, false, MP_ATTACK));
+    game.foes()[0].hp = game.foes()[0].maxHp / 2;
+    game.chooseIntent(0);
+    assert(game.foes()[0].intent == Intent::Fly);
+    game.enemyAct(0);
+    assert(game.foeCount() == 2 && game.foes()[1].kind == EnemyKind::DemonKing && game.foes()[1].alive);
+    assert(game.foes()[0].hp == game.foes()[0].maxHp / 2 + game.foes()[0].maxHp / 4 && game.foes()[0].summoned);
+    assert(game.battleStartHp.size() == 2u);
+    game.demonKingArrives();
+    assert(game.foeCount() == 2);      // only once
+    // a full court: he waits for a free place
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
+    game.foes().push_back(game.makeEnemy(EnemyKind::Shaman, false, ELITE_NONE));
+    game.foes().push_back(game.makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
+    game.startBattle(0);
+    game.foes()[0].hp = game.foes()[0].maxHp / 2;
+    game.foes()[0].intent = Intent::Fly;
+    game.enemyAct(0);
+    assert(game.foeCount() == 3 && !game.foes()[0].summoned);
+    game.foes()[2].alive = false;
+    game.foes()[2].hp = 0;
+    game.foes()[2].death = 1.f;
+    game.hero.hp = game.hero.maxHp;
+    game.endRound();
+    assert(game.foes()[2].kind == EnemyKind::DemonKing && game.foes()[2].alive && game.foes()[0].summoned);
+    game.draw();
+
+    // Demon King mode records saved before the new monsters keep the hero rows
+    const Profile keep = game.profile;
+    {
+        std::string line = "kingRecords";
+        for (int row = 0; row < 19 + CLASS_COUNT; ++row)
+            for (int c = 0; c < 3; ++c) line += ' ' + std::to_string(row * 3 + c + 1);
+        writeFile(PROFILE_FILE, line + "\n");
+    }
+    game.loadProfile();
+    assert(game.profile.kingRecords[0][0] == 1 && game.profile.kingRecords[18][2] == 18 * 3 + 3);
+    assert(game.profile.kingRecords[19][0] == 0 && game.profile.kingRecords[22][2] == 0);
+    assert(game.profile.kingRecords[ENEMY_KINDS][0] == 19 * 3 + 1);
+    assert(game.profile.kingRecords[ENEMY_KINDS + CLASS_COUNT - 1][2] == (19 + CLASS_COUNT) * 3);
+    game.profile = keep;
+    game.saveProfile();
+    game.returnToMenu();
 }
 
 int main() {
@@ -2416,6 +2607,7 @@ int main() {
     checkClassUnlocks(game);
     checkNewClassSkills(game);
     checkMonsterPoses(game);
+    checkNewBosses(game);
     checkEscalationHeroSkills(game);
     checkOpeningSkillLock(game);
     checkMotionCycles(game);

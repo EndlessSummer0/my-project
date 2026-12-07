@@ -138,6 +138,7 @@ void Game::startBattle(int mobIdx) {
     }
     hero.undyingUsed = hero.layUsed = hero.nextCrit = false;
     hero.firstHit = true;
+    hero.critCurseTurns = 0;
     bool boss = false;
     for (int i = 0; i < foeCount(); ++i) {
         Enemy& e = foes()[i];
@@ -145,7 +146,8 @@ void Game::startBattle(int mobIdx) {
         const EnemyStats& st = statsOf(e);
         boss = boss || st.boss;
         e.shieldTurns = e.phaseTurns = e.poisonTurns = e.burnTurns = e.weakTurns = 0;
-        e.stunned = e.frozen = e.graveMarked = false;
+        e.stunned = e.frozen = e.graveMarked = e.summoned = false;
+        e.shadowHits = 0;
         e.flash = e.lunge = e.knock = e.death = e.actionMotion = 0.f;
         e.hitDelay = -1.f;
         e.shownHp = e.ghostHp = static_cast<float>(e.hp);
@@ -159,8 +161,11 @@ void Game::startBattle(int mobIdx) {
     // Battle poses of the monsters in this fight (the others are freed).
     unsigned poseKinds = 0;
     for (int i = 0; i < foeCount(); ++i) {
-        const int base = static_cast<int>(baseEnemy(foes()[i].kind));
-        if (base < POSED_MONSTERS) poseKinds |= 1u << base;
+        const EnemyKind kind = foes()[i].kind;
+        poseKinds |= 1u << monsterPoseSlot(kind);
+        if (kind == EnemyKind::Dragon) poseKinds |= 1u << MAGMA_POSES;              // its second form
+        if (kind == EnemyKind::Queen && !kingActive)                                 // the Demon King joins her
+            poseKinds |= 1u << monsterPoseSlot(EnemyKind::DemonKing);
     }
     g_art.loadMonsterPoses(poseKinds);
     targetIdx = firstAlive();
@@ -214,7 +219,7 @@ int Game::effMr(const Enemy& e) const { return e.mr; }
 
 // Chance that a weapon attack misses (bats are evasive, a flying dragon is hard to reach).
 int Game::enemyEvasion(const Enemy& e) const {
-    return statsOf(e).dodge + e.dodgeBonus + (e.kind == EnemyKind::Dragon && e.phase2 ? 25 : 0);
+    return statsOf(e).dodge + e.dodgeBonus;
 }
 
 float Game::elemMul(const Enemy& e, Elem el) const {
@@ -237,9 +242,17 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     }
     bool crit = false;
     if (canCrit) {
-        crit = hero.nextCrit || (hero.cls == ClassType::Rogue && hero.firstHit && mult == 1.f) || chance(hero.crit);
+        // The Vampire Lord's curse on a Rogue: no sure crits and a quarter less crit chance.
+        const bool cursedRogue = hero.cls == ClassType::Rogue && hero.critCurseTurns > 0;
+        crit = (!cursedRogue && (hero.nextCrit || (hero.cls == ClassType::Rogue && hero.firstHit && mult == 1.f))) ||
+               chance(cursedRogue ? hero.crit * 3 / 4 : hero.crit);
         hero.nextCrit = false;
         hero.firstHit = false;
+    }
+    if (crit && e.shadowHits > 0) {   // Blade Shadow: the Vampire Lord slips every critical hit
+        floatText(p, T("CRIT DODGED"), sf::Color(235, 90, 120), 20, delay);
+        if (sound) playLater(Sfx::Dodge, delay + 0.05f);
+        return 0;
     }
     float a = (magic ? heroSpellPower() : heroAttackPower()) * mult + flat;
     if (crit) a *= heroCritMultiplier(magic);
@@ -894,6 +907,8 @@ void Game::battleAction(int choice) {
     }
     if (!acted) return;
     ++turnCount;
+    for (Enemy& f : foes()) if (f.shadowHits > 0) --f.shadowHits;
+    if (hero.critCurseTurns > 0) --hero.critCurseTurns;
     for (int i = 0; i < foeCount(); ++i) killCheck(i, 0.35f + extraDelay);
     if (!allFoesDead()) {
         fixTarget();
@@ -1043,8 +1058,9 @@ float Game::heavyMult(const Enemy& e) const {
         case EnemyKind::Skeleton: return 1.9f;
         case EnemyKind::Ogre:     return 2.5f;
         case EnemyKind::Golem:    return 2.3f;
-        case EnemyKind::Mimic:    return 2.2f;
+        case EnemyKind::Mimic:    return e.kind == EnemyKind::MimicKing ? 2.f : 2.2f;
         case EnemyKind::Dragon:   return e.phase2 ? 2.6f : 2.3f;
+        case EnemyKind::Demon:    return 2.1f;
         default:                  return 2.2f;
     }
 }
@@ -1055,13 +1071,42 @@ const char* Game::heavyName(const Enemy& e) const {
         case EnemyKind::Skeleton: return T("Bone Crusher");
         case EnemyKind::Ogre:     return T("Club Smash");
         case EnemyKind::Golem:    return T("Quake");
-        case EnemyKind::Dragon:   return T("Fire Breath");
-        case EnemyKind::Mimic:    return T("Chomp");
+        case EnemyKind::Dragon:   return T(e.phase2 ? "Magma Breath" : "Fire Breath");
+        case EnemyKind::Mimic:    return T(e.kind == EnemyKind::MimicKing ? "Chest Bite" : "Chomp");
+        case EnemyKind::Demon:    return T("Abyss Cleave");
         default:                  return T("Dark Hellfire");
     }
 }
 
 // ---------- Enemy turns ----------
+// The newer bosses follow fixed patterns, so the player can learn them.
+bool Game::chooseBossIntent(int fi) {
+    Enemy& e = foes()[fi];
+    switch (e.kind) {
+        case EnemyKind::VampireLord:   // Crimson Thrust, and Blood Feast whenever it is ready
+            e.intent = e.turn > 0 && e.cd[1] == 0 ? Intent::Drain : Intent::Attack;
+            return true;
+        case EnemyKind::GoblinElder: { // Totem Strike; the Evil Eye Totem when the hero is not weakened
+            bool taken = false;
+            for (int j = 0; j < fi; ++j) taken = taken || (foes()[j].alive && foes()[j].intent == Intent::Curse);
+            e.intent = e.turn > 0 && e.cd[1] == 0 && hero.weakTurns == 0 && !taken ? Intent::Curse : Intent::Attack;
+            return true;
+        }
+        case EnemyKind::MimicKing:     // bite, Chest Bite (warned), Golden Shell
+            e.intent = e.turn % 3 == 1 ? Intent::Heavy : e.turn % 3 == 2 && e.shieldTurns == 0 ? Intent::Shield : Intent::Attack;
+            if (e.intent == Intent::Heavy) addLog(T("The Mimic King throws its lid open... (Defend!)"));
+            break;
+        case EnemyKind::DemonKing:     // sword, Crown of Ruin, Abyss Cleave (warned)
+            e.intent = e.turn % 3 == 1 ? Intent::Fire : e.turn % 3 == 2 ? Intent::Heavy : Intent::Attack;
+            if (e.intent == Intent::Heavy) addLog(T("The Demon King raises his sword high... (Defend!)"));
+            break;
+        default:
+            return false;
+    }
+    if (e.intent == Intent::Heavy) audio.play(Sfx::Charge, 60.f);
+    return true;
+}
+
 // Picks what the enemy does next turn. The choice is shown to the player so they can react.
 void Game::chooseIntent(int fi) {
     Enemy& e = foes()[fi];
@@ -1086,6 +1131,7 @@ void Game::chooseIntent(int fi) {
         e.intent = e.turn % 2 == 0 ? Intent::Shield : Intent::Heavy;
         return;
     }
+    if (chooseBossIntent(fi)) return;
     const bool easy = difficulty == 0;
     const bool advanced = difficulty >= 2;
     const bool physicalHero = hero.cls != ClassType::Mage && hero.cls != ClassType::Necromancer;
@@ -1208,6 +1254,7 @@ void Game::chooseIntent(int fi) {
             case EnemyKind::Skeleton: addLog(T("The Skeleton winds up a heavy blow...")); break;
             case EnemyKind::Dragon:   addLog(T("The Dragon draws a deep breath... (Defend!)")); break;
             case EnemyKind::Mimic:    addLog(T("The Mimic opens its jaws wide... (Defend!)")); break;
+            case EnemyKind::Demon:    addLog(T("The Demon King raises his sword high... (Defend!)")); break;
             default:                  addLog(T("The Queen gathers dark fire... (Defend!)")); break;
         }
         audio.play(Sfx::Charge, 60.f);
@@ -1241,20 +1288,23 @@ std::string Game::intentText(const Enemy& e, sf::Color& col, bool shortForm) con
             return F("Mend wounds: {0}", foeName(foes()[std::clamp(e.healTarget, 0, foeCount() - 1)]));
         case Intent::Shield:
             col = sf::Color(230, 225, 200);
-            return shortForm ? T("+DEF") : (e.kind == EnemyKind::Golem ? T("Harden (+8 DEF)") : T("Bone Shield (+8 DEF)"));
+            return shortForm ? T("+DEF") : (e.kind == EnemyKind::Golem ? T("Harden (+8 DEF)")
+                                         : e.kind == EnemyKind::MimicKing ? T("Golden Shell (+8 DEF)") : T("Bone Shield (+8 DEF)"));
         case Intent::Poison:
             col = sf::Color(150, 255, 90);
             return shortForm ? F("{0}+PSN", n(0.8f, false)) : F("Venom Bite ~{0} +poison", n(0.8f, false));
         case Intent::Fire:
             col = sf::Color(255, 150, 60);
-            return shortForm ? F("{0}+BRN", n(1.3f, true)) : F("Hellfire ~{0} +burn", n(1.3f, true));
+            return shortForm ? F("{0}+BRN", n(1.3f, true))
+                             : F(e.kind == EnemyKind::DemonKing ? "Crown of Ruin ~{0} +burn" : "Hellfire ~{0} +burn", n(1.3f, true));
         case Intent::Curse:
             col = sf::Color(200, 130, 255);
-            return shortForm ? T("HEX") : T("Hex: weaken you");
+            return shortForm ? T("HEX") : T(e.kind == EnemyKind::GoblinElder ? "Evil Eye Totem: weaken you" : "Hex: weaken you");
         case Intent::Drain: {
             col = sf::Color(255, 90, 120);
             const bool phys = e.kind == EnemyKind::Bat || e.kind == EnemyKind::Mimic;
-            return shortForm ? F("DRAIN {0}", n(phys ? 0.9f : 1.f, !phys)) : F("Life Drain ~{0}", n(phys ? 0.9f : 1.f, !phys));
+            return shortForm ? F("DRAIN {0}", n(phys ? 0.9f : 1.f, !phys))
+                             : F(e.kind == EnemyKind::VampireLord ? "Blood Feast ~{0}" : "Life Drain ~{0}", n(phys ? 0.9f : 1.f, !phys));
         }
         case Intent::Phase:
             col = sf::Color(150, 210, 255);
@@ -1265,14 +1315,14 @@ std::string Game::intentText(const Enemy& e, sf::Color& col, bool shortForm) con
             col = sf::Color(255, 180, 90);
             const bool slime = e.kind == EnemyKind::Slime;
             const std::string d = n(slime ? 0.7f : 1.2f, false);
-            return shortForm ? F("{0}-DEF", d) : F(slime ? "Acid ~{0} -DEF" : "Tail Sweep ~{0} -DEF", d);
+            return shortForm ? F("{0}-DEF", d) : F(slime ? "Acid ~{0} -DEF" : e.phase2 ? "Slag Drill ~{0} -DEF" : "Tail Sweep ~{0} -DEF", d);
         }
         case Intent::Pact:
             col = sf::Color(255, 80, 80);
             return shortForm ? T("+ATK") : T("Dark Pact (+ATK)");
         case Intent::Fly:
             col = sf::Color(255, 80, 80);
-            return shortForm ? T("!!!") : (e.kind == EnemyKind::Dragon ? T("Take flight!") : T("ASCEND!"));
+            return shortForm ? T("!!!") : (e.kind == EnemyKind::Dragon ? T("Magma form!") : T("ASCEND!"));
     }
     return "";
 }
@@ -1284,8 +1334,14 @@ void meleeFx(Game& g, EnemyKind k) {
         case EnemyKind::Bat: case EnemyKind::Lizard: case EnemyKind::Demon: case EnemyKind::Dragon:
             g.fx(FxKind::Claw, p, sf::Color(255, 230, 230), 0.3f, 0.12f, 1.f, randFloat(-15.f, 15.f));
             break;
-        case EnemyKind::Slime: case EnemyKind::Mimic:
+        case EnemyKind::Slime: case EnemyKind::Mimic: case EnemyKind::MimicKing:
             g.fx(FxKind::Bite, p, sf::Color(255, 255, 255), 0.3f, 0.1f, 1.f);
+            break;
+        case EnemyKind::VampireLord:   // Crimson Thrust: a straight line along the blade
+            g.fx(FxKind::Slash, p, sf::Color(255, 80, 110), 0.3f, 0.12f, 1.2f, 180.f);
+            break;
+        case EnemyKind::GoblinElder:   // Totem Strike
+            g.fx(FxKind::Impact, p, sf::Color(220, 255, 170), 0.3f, 0.1f, 1.1f);
             break;
         default:
             g.fx(FxKind::Slash, p, sf::Color(255, 235, 220), 0.3f, 0.12f, 1.f, 150.f);
@@ -1401,11 +1457,12 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             addLog(std::string(heavyName(e)) + "!");
             if (!mag) {
                 e.lunge = e.kind == EnemyKind::Golem ? 0.f : 0.35f;
-                audio.play(e.kind == EnemyKind::Mimic ? Sfx::Chomp : Sfx::Smash);
+                const bool bite = baseEnemy(e.kind) == EnemyKind::Mimic;
+                audio.play(bite ? Sfx::Chomp : Sfx::Smash);
                 fx(FxKind::Impact, heroEffectOrigin(), sf::Color(255, 220, 160), 0.35f, 0.1f, 1.3f);
                 if (e.kind == EnemyKind::Golem)
                     fx(FxKind::Ring, heroEffectOrigin() + sf::Vector2f(0, 50), sf::Color(200, 170, 130), 0.55f, 0.1f, 2.4f);
-                else if (e.kind == EnemyKind::Mimic)
+                else if (bite)
                     fx(FxKind::Bite, heroEffectOrigin(), sf::Color(255, 190, 140), 0.35f, 0.1f, 1.6f);
                 else
                     fx(FxKind::Slash, heroEffectOrigin(), sf::Color(255, 215, 160), 0.35f, 0.1f, 1.6f, -65.f);
@@ -1445,8 +1502,11 @@ void Game::enemyAct(int fi, bool projectileImpact) {
         case Intent::Shield:
             e.shieldTurns = 3;
             fx(FxKind::Bubble, base, sf::Color(230, 225, 200), 0.55f, 0.f, foeScale(fi) / 3.f);
-            addLog(e.kind == EnemyKind::Golem ? F("{0}'s stone skin hardens! (+8 DEF)", name) : F("{0} raises a Bone Shield! (+8 DEF)", name));
-            floatText(overEnemy, e.kind == EnemyKind::Golem ? T("HARDEN") : T("BONE SHIELD"), sf::Color(230, 225, 200), 18);
+            addLog(e.kind == EnemyKind::Golem ? F("{0}'s stone skin hardens! (+8 DEF)", name)
+                 : e.kind == EnemyKind::MimicKing ? F("{0} shuts its Golden Shell! (+8 DEF)", name)
+                 : F("{0} raises a Bone Shield! (+8 DEF)", name));
+            floatText(overEnemy, e.kind == EnemyKind::Golem ? T("HARDEN") : e.kind == EnemyKind::MimicKing ? T("GOLDEN SHELL") : T("BONE SHIELD"),
+                      sf::Color(230, 225, 200), 18);
             audio.play(Sfx::Shield);
             e.cd[0] = 5;
             break;
@@ -1464,7 +1524,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             e.cd[0] = 4;
             break;
         case Intent::Fire:
-            addLog(T("Hellfire Bolt!"));
+            addLog(e.kind == EnemyKind::DemonKing ? T("Crown of Ruin!") : T("Hellfire Bolt!"));
             if (damageHero(enemyDamage(e, 1.3f, true), true, fi, true)) {
                 hero.burnTurns = 2;
                 hero.burnDmg = 6;
@@ -1474,7 +1534,9 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             break;
         case Intent::Curse:
             hero.weakTurns = 3 + (kingActive && e.demonKing ? kingPerkStrength(1) / 2 : 0);
-            addLog(e.kind == EnemyKind::Queen ? std::string(T("Curse of Weakness! Your power drops.")) : F("{0} hexes you! Your power drops.", name));
+            addLog(e.kind == EnemyKind::Queen ? std::string(T("Curse of Weakness! Your power drops."))
+                 : e.kind == EnemyKind::GoblinElder ? std::string(T("Evil Eye Totem! Your power drops."))
+                 : F("{0} hexes you! Your power drops.", name));
             floatText(overHero, T("WEAKENED"), sf::Color(200, 130, 255), 16);
             fx(FxKind::Rune, heroEffectOrigin() + sf::Vector2f(0.f, 58.f), sf::Color(170, 80, 255), 0.7f);
             burst(heroEffectOrigin(), 26, sf::Color(170, 80, 255), 30.f, 120.f, 2.f, 4.f, 0.9f, -60.f, true);
@@ -1485,6 +1547,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             const bool phys = e.kind == EnemyKind::Bat || e.kind == EnemyKind::Mimic;
             addLog(e.kind == EnemyKind::Bat ? F("{0} sinks its fangs in and drinks!", name)
                  : e.kind == EnemyKind::Mimic ? F("{0} gnaws on you and your gold!", name)
+                 : e.kind == EnemyKind::VampireLord ? F("Blood Feast! {0} drinks your life.", name)
                  : F("Life Drain! {0} feeds on your life.", name));
             projectiles.push_back(Projectile{heroEffectOrigin(), base, 0.f, 0.4f, 0.1f, ProjKind::Drain});
             audio.play(phys ? (e.kind == EnemyKind::Mimic ? Sfx::Chomp : Sfx::Screech) : Sfx::Charge, 50.f);
@@ -1503,6 +1566,18 @@ void Game::enemyAct(int fi, bool projectileImpact) {
                 }
             }
             e.cd[1] = e.kind == EnemyKind::Queen ? 3 : 4;
+            if (e.kind == EnemyKind::VampireLord) {
+                // Blade Shadow starts once the feast resolves, even if a shield took the blow.
+                e.cd[1] = 5;
+                e.shadowHits = 3;
+                floatText(overEnemy, T("BLADE SHADOW"), sf::Color(235, 90, 120), 18, 0.3f);
+                addLog(F("{0} melts into the shadows: critical hits will miss it for 3 turns.", name));
+                if (hero.cls == ClassType::Rogue) {
+                    hero.critCurseTurns = 3;
+                    floatText(overHero + sf::Vector2f(0, 20), T("CRIT CURSED"), sf::Color(235, 90, 120), 16, 0.4f);
+                    addLog(T("The blood curse dulls your blades: less crit chance, no sure crits for 3 turns."));
+                }
+            }
             break;
         }
         case Intent::Phase:
@@ -1527,7 +1602,8 @@ void Game::enemyAct(int fi, bool projectileImpact) {
         case Intent::Sunder: {
             e.lunge = 0.35f;
             const bool slime = e.kind == EnemyKind::Slime;
-            addLog(slime ? F("{0} spits acid on your armor!", name) : std::string(T("Tail Sweep! Your armor cracks.")));
+            addLog(slime ? F("{0} spits acid on your armor!", name)
+                 : std::string(T(e.phase2 ? "Slag Drill! Your armor cracks." : "Tail Sweep! Your armor cracks.")));
             audio.play(slime ? Sfx::Bubble : Sfx::Smash);
             if (!slime) fx(FxKind::Slash, heroEffectOrigin() + sf::Vector2f(0, 20), sf::Color(255, 200, 150), 0.35f, 0.1f, 1.8f, 170.f);
             if (damageHero(enemyDamage(e, slime ? 0.7f : 1.2f, false), true, fi, false)) {
@@ -1550,13 +1626,18 @@ void Game::enemyAct(int fi, bool projectileImpact) {
         }
         case Intent::Fly:
             e.phase2 = true;
-            e.atk += std::min(e.atk / 4, std::numeric_limits<int>::max() - e.atk);
             e.cd[0] = 1;
             if (e.kind == EnemyKind::Dragon) {
-                addLog(T("The Dragon takes to the air! Weapons will often miss."));
-                floatText(overEnemy, T("AIRBORNE"), sf::Color(255, 120, 60), 26, 0.f, true);
-                audio.play(Sfx::Flap);
+                // Magma form: heals 20% and gets 20% stronger.
+                auto grow = [](int& v) { v += std::min(v / 5, std::numeric_limits<int>::max() - v); };
+                grow(e.atk);
+                grow(e.def);
+                grow(e.mr);
+                healEnemy(fi, e.maxHp / 5, 0.3f);
+                addLog(T("The Dragon's scales split open: MAGMA FORM! It heals and grows stronger."));
+                floatText(overEnemy, T("MAGMA FORM"), sf::Color(255, 120, 60), 26, 0.f, true);
             } else {
+                e.atk += std::min(e.atk / 4, std::numeric_limits<int>::max() - e.atk);
                 addLog(T("The Demon Queen ASCENDS! Her power surges!"));
                 floatText(overEnemy, T("ENRAGED"), sf::Color(255, 70, 60), 26, 0.f, true);
             }
@@ -1566,8 +1647,44 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             addShake(18.f);
             flashWhite = 0.6f;
             zoom = 1.f;
+            if (e.kind == EnemyKind::Queen && !kingActive) demonKingArrives();   // e is not used after this
             break;
     }
+}
+
+// The Demon Queen at half health calls the Demon King. He heals her and fights at
+// her side. If three monsters already stand there, he waits for a free place.
+void Game::demonKingArrives() {
+    if (kingActive || foes().empty()) return;
+    int qi = -1;
+    for (int i = 0; i < foeCount(); ++i)
+        if (foes()[i].kind == EnemyKind::Queen && foes()[i].alive && foes()[i].phase2 && !foes()[i].summoned) { qi = i; break; }
+    if (qi < 0) return;
+    int slot = foeCount() < 3 ? foeCount() : -1;
+    for (int i = 0; i < foeCount() && slot < 0; ++i)
+        if (!foes()[i].alive && foes()[i].death >= 1.f) slot = i;
+    if (slot < 0) return;
+    foes()[qi].summoned = true;
+    Enemy king = makeEnemy(EnemyKind::DemonKing, false, ELITE_NONE);
+    king.cd[0] = king.cd[1] = 1;
+    if (slot == foeCount()) {
+        foes().push_back(king);
+        battleStartHp.push_back(king.hp);
+    } else {
+        battleStartHp[slot] += king.maxHp;
+        foes()[slot] = king;
+    }
+    chooseBossIntent(slot);
+    const sf::Vector2f at = foeBase(slot);
+    healEnemy(qi, foes()[qi].maxHp / 4, 0.4f);
+    addLog(T("The Demon King answers her call! He heals the Queen and joins the fight."));
+    floatText(at + sf::Vector2f(0.f, -40.f * foeScale(slot)), T("DEMON KING"), sf::Color(200, 110, 255), 24, 0.f, true);
+    burst(at, 60, sf::Color(190, 80, 255), 60.f, 300.f, 2.f, 5.f, 1.f, -40.f, true);
+    fx(FxKind::Ring, at, sf::Color(200, 90, 255), 0.7f, 0.f, 2.5f);
+    fx(FxKind::Beam, foeBase(qi) + sf::Vector2f(0.f, 20.f * foeScale(qi)), sf::Color(200, 120, 255), 0.6f, 0.2f, foeScale(qi) / 3.f);
+    audio.play(Sfx::Roar);
+    addShake(14.f);
+    fixTarget();
 }
 
 // Travel and turn timing use the same scaled duration. Damage and status
@@ -1589,7 +1706,7 @@ float Game::launchEnemyProjectile(int fi) {
             travel = 0.3f;
             break;
         case Intent::Fire:
-            projectile = ProjKind::Fireball;
+            projectile = e.kind == EnemyKind::DemonKing ? ProjKind::DarkOrb : ProjKind::Fireball;
             travel = 0.3f;
             break;
         default:
@@ -1598,7 +1715,7 @@ float Game::launchEnemyProjectile(int fi) {
     travel *= spd();
     const float scale = foeScale(fi);
     auto origin = foePos(fi) + sf::Vector2f(-8.f * scale, -13.f * scale);
-    if (e.kind == EnemyKind::Dragon) origin += sf::Vector2f(-12.f * scale, e.phase2 ? -14.f * scale : 0.f);
+    if (e.kind == EnemyKind::Dragon) origin += sf::Vector2f(-12.f * scale, 0.f);
     projectiles.push_back(Projectile{origin, heroEffectOrigin(), 0.f, travel, 0.f, projectile});
     if (e.kind == EnemyKind::Dragon && e.intent == Intent::Heavy) {
         const auto velocity = (heroEffectOrigin() - origin) / travel;
@@ -1680,7 +1797,7 @@ void Game::guardianRound() {
         } else return;
         addLog(T("The Bone Lord raises a skeleton."));
     } else if ((kind == EnemyKind::SlimeKing || kind == EnemyKind::PitLord) &&
-               foeCount() == 1 && boss.hp * 2 <= boss.maxHp) {
+               foeCount() == 1 + guardianPartner() && boss.hp * 2 <= boss.maxHp) {
         const int count = kind == EnemyKind::SlimeKing ? 2 : 1;
         for (int i = 0; i < count; ++i) {
             foes().push_back(makeGuardianAdd(kind));
@@ -1713,7 +1830,10 @@ void Game::endRound() {
         if (!e.alive) continue;
         for (int& c : e.cd) if (c > 0) --c;
     }
-    if (!kingActive) guardianRound();
+    if (!kingActive) {
+        guardianRound();
+        demonKingArrives();   // waits for a free place if the Queen's court is full
+    }
     for (int i = 0; i < foeCount(); ++i)
         if (foes()[i].alive) chooseIntent(i);
     if (!kingActive && !(profile.seenTips & TipHeavy) && std::any_of(foes().begin(), foes().end(),

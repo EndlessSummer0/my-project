@@ -795,6 +795,18 @@ void Game::enterKingRoom() {
                             (treasure ? kingMaxHp() * 30 / 100 : 0));
         queen.alive = queen.hp > 0;
         squad.push_back(queen);
+        if (queen.alive) {
+            // The Demon King stands at the Queen's side. He comes back rested for every throne fight.
+            auto& kingSeen = profile.kingRecords[static_cast<int>(EnemyKind::DemonKing)][0];
+            if (!kingSeen) { kingSeen = 1; saveProfile(); }
+            Enemy consort = makeEnemy(EnemyKind::DemonKing, false, ELITE_NONE);
+            consort.hp = consort.maxHp = std::max(1, queen.maxHp * 60 / 100);
+            consort.atk = std::max(1, queen.atk * 85 / 100);
+            consort.def = queen.def + 2;
+            consort.mr = queen.mr;
+            consort.shownHp = consort.ghostHp = static_cast<float>(consort.hp);
+            squad.push_back(consort);
+        }
     }
     if (squad.empty()) {
         stepKingParty(false);
@@ -816,6 +828,10 @@ void Game::finishKingBattle() {
             king.kingHp = std::min(kingMaxHp(), std::max(0, foe.hp));
             if (!king.kingHp) kingRecord(static_cast<int>(EnemyKind::Queen), 2);
             if (stopped && i == kingKiller) kingRecord(static_cast<int>(EnemyKind::Queen), 1);
+        }
+        else if (foe.kind == EnemyKind::DemonKing) {   // the Queen's consort: not a recruit
+            if (foe.hp <= 0) kingRecord(static_cast<int>(EnemyKind::DemonKing), 2);
+            if (stopped && i == kingKiller) kingRecord(static_cast<int>(EnemyKind::DemonKing), 1);
         }
         else {
             auto unit = std::find_if(king.roster.begin(), king.roster.end(), [&](const KingDefender& u) { return u.id == kingBattleIds[i]; });
@@ -2178,6 +2194,7 @@ std::pair<Intent, int> Game::kingSpecial(int fi) const {
         if (king.perks[0] == 1) return {Intent::Fire, 0};
         return {Intent::Heavy, 0};
     }
+    if (e.kind == EnemyKind::DemonKing) return {Intent::Heavy, 0};   // Abyss Cleave
     switch (baseEnemy(e.kind)) {
         case EnemyKind::Slime: return {Intent::Heal, 0};
         case EnemyKind::Bat: case EnemyKind::Wraith: case EnemyKind::Mimic: return {Intent::Drain, 1};
@@ -2476,7 +2493,10 @@ void Game::drawKingGrid(bool travel) {
             drawTextFit(window, T(label), r.left + 89.f, r.top + 31.f, 12, 93.f, text, true);
             if (king.kingHp > 0) {
                 RS ruler;
-                ruler.transform.translate(r.left + 24.f, r.top + 33.f).scale(.56f, .56f);
+                ruler.transform.translate(r.left + 30.f, r.top + 33.f).scale(.56f, .56f);
+                RS consort = ruler;   // the Demon King stands just behind her
+                consort.transform.translate(-30.f, 1.f).scale(.9f, .9f);
+                drawEnemySprite(window, consort, EnemyKind::DemonKing, time);
                 drawEnemySprite(window, ruler, EnemyKind::Queen, time);
                 const float width = 34.f * std::clamp(static_cast<float>(king.kingHp) / kingMaxHp(), 0.f, 1.f);
                 window.draw(rect({34.f, 3.f}, sf::Color(53, 33, 52), {r.left + 24.f, r.top + 54.f}));
@@ -3151,7 +3171,7 @@ void Game::nextPartyRoom() {
 }
 
 void Game::finishPartyRoom() {
-    const bool queen = foeCount() == 1 && foes()[0].demonKing;
+    const bool queen = std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) { return foe.demonKing; });
     king.regenUsed |= 1u << king.room;
     for (int i = 0; i < foeCount(); ++i) {
         const auto& foe = foes()[i];
@@ -3451,6 +3471,7 @@ void Game::refreshKingBestiary() {
         if (evolution != base) include(evolution, static_cast<int>(recruit.family), 0, -1);
     }
     include(static_cast<int>(EnemyKind::Queen), static_cast<int>(KingFamily::Fiend), 0, -1);
+    include(static_cast<int>(EnemyKind::DemonKing), static_cast<int>(KingFamily::Fiend), 0, -1);
     for (int i = 0; i < CLASS_COUNT; ++i) include(ENEMY_KINDS + i, -1, 0, -1);
     std::sort(kingBookEntries.begin(), kingBookEntries.begin() + kingBookCount, [&](const KingBookEntry& a, const KingBookEntry& b) {
         if (kingBookSeen(a.id) != kingBookSeen(b.id)) return kingBookSeen(a.id);
@@ -3507,7 +3528,7 @@ void Game::drawKingBestiary() {
             if (entry.evolve >= 0)
                 drawTextFit(window, F("Evolves into {0}", T(ENEMIES[entry.evolve].name)),
                             r.left + 86.f, r.top + 59.f, 11, 273.f, copy);
-            const auto tally = entry.id == static_cast<int>(EnemyKind::Queen)
+            const auto tally = entry.id == static_cast<int>(EnemyKind::Queen) || entry.id == static_cast<int>(EnemyKind::DemonKing)
                 ? F("Kills {0} | Deaths {1}", record[1], record[2])
                 : F("Recruited {0} | Kills {1} | Deaths {2}", record[0], record[1], record[2]);
             drawTextFit(window, tally,
