@@ -11,7 +11,8 @@ ArtPic* Art::slot(std::string_view n) {
     static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
     static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                  "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
-                                                 "heart", "charm", "warpaint", "tooth", "scroll"};
+                                                 "heart", "charm", "warpaint", "tooth", "scroll",
+                                                 "katana", "lance", "spellsword", "gauntlets", "bone_wand", "rune_hammer", "sigil"};
     static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage", "mystery"};
     static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
     const bool heroFrame = n.rfind("hero_", 0) == 0;

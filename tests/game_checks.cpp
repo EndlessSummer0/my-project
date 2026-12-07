@@ -2640,6 +2640,32 @@ static void checkMotionResidency() {
     }
 }
 
+void checkAwakenedArt() {
+    for (int i = 0; i < ICON_COUNT; ++i) assert(g_art.iconPic(i));
+    Item item;
+    item.slot = SLOT_WEAPON;
+    const std::pair<int, int> weapons[] = {
+        {W_KATANA, ICON_KATANA}, {W_LANCE, ICON_LANCE}, {W_SPELLSWORD, ICON_SPELLSWORD},
+        {W_FISTS, ICON_GAUNTLETS}, {W_BONE_WAND, ICON_BONE_WAND}, {W_RUNE_HAMMER, ICON_RUNE_HAMMER}
+    };
+    for (const auto& [kind, icon] : weapons) {
+        item.kind = kind;
+        assert(itemIcon(item) == icon);
+    }
+    assert(relicIcon(RELIC_COUNT - 1) == ICON_SIGIL);
+    for (int id = 0; id < Art::PAINTED_HERO_COUNT; ++id) {
+        g_art.loadAwakened(id);
+        const auto cls = static_cast<ClassType>(id);
+        for (int frame = 0; frame < AW_COUNT; ++frame)
+            assert(g_art.awakenedPic(cls, static_cast<AwakenedFrame>(frame)));
+        const auto next = static_cast<ClassType>((id + 1) % Art::PAINTED_HERO_COUNT);
+        assert(!g_art.awakenedPic(next, AW_IDLE));
+    }
+    g_art.loadAwakened(-1);
+    assert(std::none_of(g_art.awakened.begin(), g_art.awakened.end(),
+                        [](const ArtPic& pic) { return pic.ok; }));
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -2650,6 +2676,7 @@ int main() {
     { Game baseline; checkAdventureBattleBaseline(baseline); }
     Game game;
     assert(g_art.propPic(ART_CURSED_ALTAR));
+    checkAwakenedArt();
     for (int k = 0; k < ENEMY_KINDS; ++k)
         assert(g_art.monsterPic(static_cast<EnemyKind>(k)));
     assert(g_art.monsterPic(EnemyKind::Dragon) != g_art.monsterPic(EnemyKind::Queen));

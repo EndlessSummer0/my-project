@@ -2820,6 +2820,7 @@ void Game::drawScene(State s) {
 
 void Game::draw() {
     g_heroAwakened = state != State::Menu && !kingActive && hero.awakened;
+    g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
     const int focusedClass = focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT ? focusId - W_CLASS : menuClass;
     const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO;
     g_art.previewHeroWalk(heroSelection && focusedClass >= 0 && focusedClass < CLASS_COUNT &&

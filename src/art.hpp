@@ -26,6 +26,7 @@ enum ArtIcon {
     ICON_SWORD, ICON_BOW, ICON_AXE, ICON_STAFF, ICON_DAGGERS, ICON_MACE,
     ICON_ARMOR_LIGHT, ICON_ARMOR_HEAVY, ICON_RING, ICON_POTION, ICON_ETHER, ICON_BOMB,
     ICON_SATCHEL, ICON_COINBAG, ICON_DRAGONSCALE, ICON_CROWN, ICON_HEART, ICON_CHARM, ICON_WARPAINT, ICON_TOOTH, ICON_SCROLL,
+    ICON_KATANA, ICON_LANCE, ICON_SPELLSWORD, ICON_GAUNTLETS, ICON_BONE_WAND, ICON_RUNE_HAMMER, ICON_SIGIL,
     ICON_COUNT
 };
 enum ArtFx { FXA_ARROW, FXA_VENOM, FXA_FIREBALL, FXA_ICE, FXA_ORB, FXA_DAGGER, FXA_EXPLOSION, FXA_SMOKE, FXA_SHIELD, FXA_RING, FXA_COUNT };
@@ -37,6 +38,7 @@ constexpr int POSE_INBETWEENS = 4;
 enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT, HF_FOCUS, HF_GUARD, HF_DEFEATED };
 // Painted monster battle poses (mon_<kind>_attack ...), for the 12 base monsters.
 // They face left, towards the hero, and are shown as painted.
+enum AwakenedFrame { AW_IDLE, AW_ATTACK, AW_SKILL, AW_SKILL2, AW_GUARD, AW_HURT, AW_DEFEATED, AW_COUNT };
 enum MonsterPose { MP_NONE = -1, MP_ATTACK, MP_SPECIAL, MP_HURT, MP_DEFEATED, MP_IDLE, MP_FX, MP_COUNT };   // MP_IDLE: only the Magma form
 // MP_FX: the painted effect of the monster's attack (mon_<kind>_fx), shown on the hero.
 // Each enemy kind has its own pose set. The Magma form has an extra set.
@@ -50,6 +52,8 @@ struct Art {
                                                 "martial_artist", "necromancer", "runesmith"};
     static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
 
+    std::array<ArtPic, AW_COUNT> awakened;
+    int awakenedClass = -1;
     ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
@@ -87,6 +91,33 @@ struct Art {
         if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
         const ArtPic& p = hero[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
+    }
+    const ArtPic* awakenedPic(ClassType cls, AwakenedFrame frame) const {
+        const auto& pic = awakened[frame];
+        return on() && awakenedClass == static_cast<int>(cls) && pic.ok ? &pic : nullptr;
+    }
+    void loadAwakened(int id) {
+        if (!enabled || id < 0 || id >= PAINTED_HERO_COUNT) id = -1;
+        if (id == awakenedClass) return;
+        for (auto& pic : awakened) if (pic.ok) pic = ArtPic{};
+        awakenedClass = id;
+#ifdef DUNGEON_EMBED_ART
+        if (id < 0) return;
+        static constexpr const char* names[AW_COUNT] = {
+            "idle", "attack", "skill", "skill2", "guard", "hurt", "defeated"
+        };
+        const std::string prefix = std::string("hero_") + HERO_NAMES[id] + "_awake_";
+        for (const auto& blob : ART_BLOBS) {
+            const std::string_view name = blob.name;
+            if (name.rfind(prefix, 0) != 0) continue;
+            const auto suffix = name.substr(prefix.size());
+            for (int f = 0; f < AW_COUNT; ++f)
+                if (suffix == names[f]) {
+                    loadPic(blob, &awakened[f]);
+                    break;
+                }
+        }
+#endif
     }
     const ArtPic* walkPic(ClassType c, int f) const {
         if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
@@ -353,10 +384,14 @@ void drawIcon(sf::RenderTarget& t, const ArtPic& p, sf::Vector2f c, float size, 
 int itemIcon(const Item& it) {
     if (!it.valid()) return -1;
     if (it.slot == SLOT_WEAPON) {
-        if (it.kind == W_LANCE || it.kind == W_BONE_WAND) return ICON_STAFF;
-        if (it.kind == W_RUNE_HAMMER) return ICON_MACE;
-        if (it.kind == W_FISTS) return ICON_ARMOR_LIGHT;
-        if (it.kind == W_KATANA || it.kind == W_SPELLSWORD) return ICON_SWORD;
+        switch (it.kind) {
+            case W_LANCE: return g_art.iconPic(ICON_LANCE) ? ICON_LANCE : ICON_STAFF;
+            case W_BONE_WAND: return g_art.iconPic(ICON_BONE_WAND) ? ICON_BONE_WAND : ICON_STAFF;
+            case W_RUNE_HAMMER: return g_art.iconPic(ICON_RUNE_HAMMER) ? ICON_RUNE_HAMMER : ICON_MACE;
+            case W_FISTS: return g_art.iconPic(ICON_GAUNTLETS) ? ICON_GAUNTLETS : ICON_ARMOR_LIGHT;
+            case W_KATANA: return g_art.iconPic(ICON_KATANA) ? ICON_KATANA : ICON_SWORD;
+            case W_SPELLSWORD: return g_art.iconPic(ICON_SPELLSWORD) ? ICON_SPELLSWORD : ICON_SWORD;
+        }
         return ICON_SWORD + std::clamp(it.kind, 0, static_cast<int>(W_MACE));
     }
     if (it.slot == SLOT_ARMOR) return it.kind ? ICON_ARMOR_HEAVY : ICON_ARMOR_LIGHT;
@@ -366,5 +401,6 @@ int itemIcon(const Item& it) {
 // Icon picture for a relic (index into RELICS), or -1.
 int relicIcon(int r) {
     static const int R[RELIC_COUNT] = {-1, ICON_SATCHEL, ICON_COINBAG, ICON_DRAGONSCALE, ICON_CROWN, ICON_HEART, ICON_CHARM, ICON_WARPAINT, ICON_TOOTH, ICON_CROWN};
+    if (r == RELIC_COUNT - 1 && g_art.iconPic(ICON_SIGIL)) return ICON_SIGIL;
     return r >= 0 && r < RELIC_COUNT ? R[r] : -1;
 }
