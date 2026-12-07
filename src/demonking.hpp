@@ -176,7 +176,7 @@ bool Game::saveKing() {
     out << "\nkingEvents " << king.seed << ' ' << king.pendingEvent << ' ' << king.closedRoom << ' ' << king.scoutUntil
         << ' ' << king.plague << ' ' << king.festival << ' ' << king.treasureMap;
     out << "\nkingEventItem " << itemToStr(king.eventItem) << "\nkingEntered " << king.entered
-        << "\nkingLootTaken " << king.lootTaken << '\n';
+        << "\nkingLootTaken " << king.lootTaken << "\nkingGroup " << king.group << '\n';
     out << "kingFinal " << king.speed << ' ' << king.previousEvent << ' ' << king.rulerStage << ' ' << king.curseExtra
         << ' ' << king.totalKilled << ' ' << king.totalFled << ' ' << king.totalItems << ' ' << king.totalDP
         << ' ' << king.finalAssault << ' ' << king.completed << ' ' << king.showVictory;
@@ -219,6 +219,7 @@ bool Game::loadKing() {
     }
     saved.reviveAttempts = getInt(kv, "kingReviveAttempts", 0) & ((1u << KING_ROSTER_LIMIT) - 1);
     saved.lootTaken = std::clamp(getInt(kv, "kingLootTaken", 0), 0, KING_LOOT_LIMIT);
+    saved.group = std::clamp(getInt(kv, "kingGroup", 0), 0, KING_MAX_GROUPS - 1);
     saved.entered = static_cast<unsigned>(getInt(kv, "kingEntered", 0)) & ((1u << KING_ROOMS) - 1);
     saved.phase = static_cast<KingPhase>(std::clamp(meta[0], 0, 2));
     saved.dp = std::clamp(meta[1], 0, 100000000);
@@ -563,37 +564,84 @@ void Game::startInvasion() {
     king.showVictory = false;
     king.waveThreat = king.finalAssault ? 4 : kingThreat();
     king.waveLevel = kingLevelFor(king.waveThreat);
-    king.party = kingParty();
     king.phase = KingPhase::Invasion;
     king.reviveAttempts = 0;
-    king.rulerStage = king.curseExtra = 0;
     kingStepDebt = 0.f;
     if (king.plague)
         for (auto& unit : king.roster) unit.hp = std::min(unit.hp, kingDefenderMax(unit) * 80 / 100);
-    resetKingParty();
-    king.invaders = {};
-    king.grouped = king.party > 1;
-    king.branching = true;
-    king.trails = {};
-    king.previous = -1;
-    king.fled = king.bounty = king.lootTaken = 0;
+    king.group = 0;
+    kingResetGroup();
     for (int i = 0; i < king.party; ++i) king.trails[i].hero = kingPreview(i);
     ++king.serial;
     if (king.defense28()) {
         king.potions = std::min(5, king.serial / 6);
         for (int i = 0; i < king.party; ++i) king.invaders[i].potions = king.potions;
     }
-    king.curseMask = king.trapDamage = king.treasureBonus = king.lostDP = 0;
-    king.invader = king.room = king.earned = 0;
-    king.hp = -1;
+    king.fled = king.bounty = king.lootTaken = 0;
+    king.treasureBonus = king.lostDP = king.earned = 0;
     if (king.kingHp <= 0) king.kingHp = kingMaxHp();
-    king.regenUsed = king.entered = 0;
     std::fill(std::begin(king.kills), std::end(king.kills), 0);
     if (kingCommit(std::move(before))) {
         for (int i = 0; i < king.party; ++i) kingRecord(ENEMY_KINDS + king.trails[i].hero.cls, 0);
         saveProfile();
         advanceKing();
     }
+}
+
+// Clears what belongs to one hero group. Kills, rewards, the Queen's HP and the defenders' HP stay.
+void Game::kingResetGroup() {
+    king.party = kingParty();
+    king.rulerStage = king.curseExtra = 0;
+    resetKingParty();
+    king.invaders = {};
+    king.grouped = king.party > 1;
+    king.branching = true;
+    king.trails = {};
+    king.previous = -1;
+    king.curseMask = king.trapDamage = 0;
+    king.invader = king.room = 0;
+    king.hp = -1;
+    king.regenUsed = king.entered = 0;
+}
+
+// The current group is beaten: the next one walks in from the entrance.
+void Game::nextKingGroup() {
+    if (kingInParty()) resetKingParty();
+    g_art.unloadHeroMotion();
+    for (int i = 0; i < king.party; ++i) {
+        const auto& trail = king.trails[i];
+        if (trail.result == 1 || trail.result == 2) kingRecord(ENEMY_KINDS + trail.hero.cls, trail.result);
+    }
+    ++king.group;
+    // The defenders catch their breath: the standing ones heal, the fallen ones get back up.
+    for (auto& unit : king.roster) {
+        if (unit.room < 0) continue;
+        const int max = kingDefenderMax(unit);
+        if (unit.hp > 0) unit.hp = std::min(max, unit.hp + max * KING_GROUP_REST / 100);
+        else if (unit.recovery) { unit.hp = std::max(1, max * KING_GROUP_REST / 100); unit.recovery = 0; }
+    }
+    kingResetGroup();
+    // Later groups use other heroes (index 3, 4, 5...), and never the returning hero or the champion.
+    for (int i = 0; i < king.party; ++i) {
+        king.trails[i].hero = kingPreview(i + 3 * king.group, 0);
+        kingRecord(ENEMY_KINDS + king.trails[i].hero.cls, 0);
+    }
+    if (king.defense28())
+        for (int i = 0; i < king.party; ++i) king.invaders[i].potions = king.potions = std::min(5, king.serial / 6);
+    saveProfile();
+    toast(F("Group {0} of {1} enters the dungeon!", king.group + 1, kingGroups(king.serial)),
+          T("Your defenders recover half their HP."), sf::Color(215, 150, 255));
+    saveKing();
+    advanceKing();
+}
+
+int Game::kingStartPotions(int invader) const {
+    if (king.defense28()) return std::min(5, king.serial / 6);
+    int potions = king.waveThreat >= 3 ? 2 : king.waveThreat >= 1 ? 1 : 0;
+    const auto& memory = king.trails[invader].hero;
+    if (memory.id && (memory.type == static_cast<int>(KingRoom::Curse) || memory.personality == KP_ZEALOT)) ++potions;
+    if (kingChampion(invader)) ++potions;
+    return std::min(potions, king.potionLimit());
 }
 
 void Game::setupInvader() {
@@ -603,8 +651,8 @@ void Game::setupInvader() {
     hero.level = king.branching ? king.trails[king.invader].hero.level : king.waveLevel;
     if (king.waveThreat >= 0) {
         const auto prior = rng;
-        rng.seed(341u * static_cast<unsigned>(king.serial) + static_cast<unsigned>(king.invader));
-        const bool champion = king.finalAssault && king.invader == 2;
+        rng.seed(341u * static_cast<unsigned>(king.serial) + static_cast<unsigned>(king.invader) + 7919u * king.group);
+        const bool champion = kingChampion(king.invader);
         const int rarity = champion ? R_EPIC : king.waveThreat >= (kingInParty() ? 4 : 2) ? R_RARE : R_COMMON;
         const int gearDepth = std::min(8, std::max(1, hero.level / (kingInParty() ? 3 : 2)));
         hero.equip[SLOT_WEAPON] = genItem(SLOT_WEAPON, rarity, gearDepth, hero.cls);
@@ -617,7 +665,7 @@ void Game::setupInvader() {
         rng = prior;
     }
     for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = CLASSES[cls].attrs[i] + (hero.level - 1) / 2;
-    if (king.finalAssault && king.invader == 2) {
+    if (kingChampion(king.invader)) {
         hero.bonus[ST_HP] = 12;
         hero.bonus[ST_ATK] = hero.bonus[ST_MAG] = 2;
     }
@@ -644,19 +692,23 @@ void Game::enterKingRoom() {
         king.smoke = king.barrier = king.barrierTurns = 0;
         king.curseMask = king.trapDamage = king.curseExtra = 0;
         king.rulerStage = 0;
-        if (!king.defense28()) king.potions = king.waveThreat >= 3 ? 2 : king.waveThreat >= 1 ? 1 : 0;
-        if (!king.defense28() && king.branching && king.trails[king.invader].hero.id &&
-            (king.trails[king.invader].hero.type == static_cast<int>(KingRoom::Curse) ||
-             king.trails[king.invader].hero.personality == KP_ZEALOT)) ++king.potions;
+        if (!king.defense28()) king.potions = kingStartPotions(king.invader);
     }
+    bool firstVisit = true;
     if (king.branching) {
         auto& trail = king.trails[king.invader];
-        if (!(trail.visited & (1u << king.room))) {
+        firstVisit = !(trail.visited & (1u << king.room));
+        if (firstVisit) {
             trail.visited |= 1u << king.room;
             trail.path[trail.length++] = king.room;
         }
     }
     const auto roomType = king.slots[king.room].type;
+    if (roomType == KingRoom::Regeneration && firstVisit && !partyEntering && king.hp > 0) {
+        const int heal = std::min(hero.maxHp - king.hp, hero.maxHp * KING_REGEN_HEAL / 100);
+        king.hp += heal;
+        if (heal > 0) toast(T("Regeneration"), F("{0} heals {1} HP.", T(info().name), heal), sf::Color(120, 235, 140));
+    }
     if (roomType == KingRoom::Trap) {
         const int damage = std::min((king.slots[king.room].upgraded ? 28 : 16) * (100 + 25 * (king.slots[king.room].level - 1)) / 100,
                                     std::max(0, hero.maxHp - 1 - king.trapDamage));
@@ -671,7 +723,7 @@ void Game::enterKingRoom() {
         return;
     }
     if (roomType == KingRoom::Curse) {
-        std::mt19937 curseRoll(1777u * king.serial + 31u * king.invader + king.room);
+        std::mt19937 curseRoll(1777u * king.serial + 31u * king.invader + king.room + 7919u * king.group);
         king.curseMask |= 1 << (curseRoll() % 2);
         king.curseExtra = std::max(king.curseExtra, king.slots[king.room].level - 1);
     }
@@ -695,7 +747,7 @@ void Game::enterKingRoom() {
     theme = kingRoomTheme(roomType);
     nodeType = NodeType::Fight;
     depth = 0;
-    rng.seed(static_cast<unsigned>(king.seed) ^ (56113u * king.serial + 11297u * king.invader + king.room));
+    rng.seed(static_cast<unsigned>(king.seed) ^ (56113u * king.serial + 11297u * king.invader + king.room + 104729u * king.group));
     mobs.clear();
     mobs.emplace_back();
     kingBattleIds.fill(0);
@@ -848,6 +900,7 @@ int Game::kingReward() const {
 
 void Game::finishInvasion(bool won) {
     if (king.phase != KingPhase::Invasion) return;
+    if (won && king.group + 1 < kingGroups(king.serial)) { nextKingGroup(); return; }
     king.phase = KingPhase::Results;
     if (kingInParty()) resetKingParty();
     g_art.unloadHeroMotion();
@@ -957,7 +1010,7 @@ void Game::tickKing() {
         useConsumable(C_POTION);
         saveKing();
     }
-    if (!king.defense28() && king.waveThreat >= 1 && hero.cons[C_POTION] > 0 && hero.hp * (king.branching && king.trails[king.invader].hero.personality == KP_CAUTIOUS ? 3 : 2) < hero.maxHp) {
+    if (!king.defense28() && hero.cons[C_POTION] > 0 && hero.hp * (king.branching && king.trails[king.invader].hero.personality == KP_CAUTIOUS ? 3 : 2) < hero.maxHp) {
         kingAI = true;
         battleAction(5);
         battleAction(1);
@@ -1525,7 +1578,7 @@ void Game::drawKing() {
     const sf::Color heading(205, 177, 248);
     const sf::Color copy(229, 215, 197);
     if (state == State::KingTravel) {
-        const bool champion = king.finalAssault && king.invader == 2;
+        const bool champion = kingChampion(king.invader);
         drawBackdrop();
         if (const auto* background = g_art.bgPic(static_cast<int>(kingRoomTheme(king.slots[king.room].type)))) {
             sf::Sprite scene(background->tex);
@@ -1542,6 +1595,8 @@ void Game::drawKing() {
                                         : F("Invader {0} of {1}", king.invader + 1, king.party);
         drawTitle(champion ? F("Hero Champion: {0}", T(info().name)) : group,
                   68.f, 27, champion ? sf::Color(255, 214, 115) : heading);
+        if (kingGroups(king.serial) > 1)
+            drawText(window, F("Group {0} of {1}", king.group + 1, kingGroups(king.serial)), 400.f, 104.f, 14, copy, true);
         drawKingGrid(true);
         drawButton(window, kingAction(0), T("Menu"), focused(W_KING_BACK));
         drawButton(window, KING_CONTROL_BUTTON, T(king.command ? "Command" : "Watch"), focused(W_KING_CONTROL));
@@ -1552,10 +1607,11 @@ void Game::drawKing() {
     if (state == State::Battle && inBattle()) {
         drawBattleStage();
         drawPanel(window, {18.f, 379.f, 764.f, 127.f});
-        const bool champion = king.finalAssault && king.invader == 2;
+        const bool champion = kingChampion(king.invader);
         const bool awaitingCommand = kingWaiting();
         const auto battleLabel = champion && awaitingCommand ? F("Hero Champion: {0}", T(info().name))
-            : F("Room {0} | Invader {1} of {2}", king.room + 1, king.invader + 1, king.party);
+            : F("Room {0} | Invader {1} of {2}", king.room + 1, king.invader + 1, king.party) +
+              (kingGroups(king.serial) > 1 ? " | " + F("Group {0} of {1}", king.group + 1, kingGroups(king.serial)) : std::string());
         if (!awaitingCommand || !kingInParty())
             drawTextFit(window, battleLabel, 400.f, 385.f, 17, 720.f, champion && awaitingCommand ? sf::Color(255, 214, 115) : heading, true);
         if (awaitingCommand && kingInParty()) {
@@ -1894,7 +1950,9 @@ void Game::drawKing() {
         drawTextFit(window, king.completed ? F("Invasion {0}", king.serial + 1) :
                     F("Invasion {0} / {1}", std::min(king.serial + 1, kingGoal()), kingGoal()),
                     32.f, 61.f, 14, 238.f, heading);
-        drawText(window, final ? T("Final Assault ahead · World calamity") : F("Threat: {0}", T(KING_THREATS[kingThreat()])), 400.f, 327.f, 15, heading, true);
+        const int groups = kingGroups(king.serial + 1);
+        drawTextFit(window, (final ? T("Final Assault ahead · World calamity") : F("Threat: {0}", T(KING_THREATS[kingThreat()]))) +
+                    (groups > 1 ? " · " + F("{0} hero groups", groups) : std::string()), 400.f, 327.f, 15, 738.f, heading, true);
         for (int i = 0; i < kingParty(); ++i) {
             const auto m = kingPreview(i);
             std::string label = F("{0} | Lv {1} | {2}", T(CLASSES[m.cls].name), m.level, T(KING_PERSONALITIES[m.personality]));
@@ -2322,7 +2380,7 @@ void Game::kingRemember(KingTrail& trail) {
 void Game::kingFinishTrail(bool defeated) {
     auto& trail = king.trails[king.invader];
     const int current = king.room;
-    const unsigned retreatSeed = 199u * king.serial + 97u * king.invader + 59u * current;
+    const unsigned retreatSeed = 199u * king.serial + 97u * king.invader + 59u * current + 7919u * king.group;
     const int chance = trail.hero.personality == KP_CAUTIOUS ? 75 :
                        trail.hero.personality == KP_HUNTER || trail.hero.personality == KP_GREEDY ? 30 : 0;
     const bool retreat = !defeated && current != KING_THRONE && king.hp * 4 < hero.maxHp &&
@@ -2496,7 +2554,7 @@ void Game::kingFillVault() {
 
 void Game::kingDropLoot() {
     if (king.phase != KingPhase::Invasion || king.loot.size() >= KING_LOOT_LIMIT || kingItemCount(king) >= KING_STOCK_LIMIT) return;
-    const unsigned seed = static_cast<unsigned>(king.seed) + 7411u * king.serial + 2731u * king.invader;
+    const unsigned seed = static_cast<unsigned>(king.seed) + 7411u * king.serial + 2731u * king.invader + 7919u * king.group;
     std::mt19937 roll(seed);
     if (std::uniform_int_distribution<int>(0, 99)(roll) >= 38 + 10 * std::max(0, king.waveThreat)) return;
     std::array<const Item*, SLOT_COUNT> gear{};
@@ -2863,7 +2921,7 @@ std::string kingUpgradeEffect(KingRoom type, int level) {
     switch (type) {
         case KingRoom::Combat: return F("Defenders: +{0}% HP", 5 * rank);
         case KingRoom::Trap: return F("Trap damage: +{0}%", 25 * rank);
-        case KingRoom::Regeneration: return F("Next room: heal {0}% HP", 10 * rank);
+        case KingRoom::Regeneration: return F("Next room: defenders heal {0}% HP", 10 * rank);
         case KingRoom::Throne: return F("Queen: +{0}% HP", 10 * rank);
         case KingRoom::Curse: return F("Next battle: curse lingers {0} extra turns", rank);
         case KingRoom::Treasure: return F("Treasure room reward: +{0}% DP", 25 * rank);
@@ -2902,7 +2960,7 @@ void Game::loadKingParty() {
             auto& v = king.invaders[i];
             if (v.hp < 0) {
                 v.hp = hero.maxHp; v.mp = hero.maxMp;
-                if (!king.defense28()) v.potions = king.finalAssault && i == 2 ? 1 : 0;
+                if (!king.defense28()) v.potions = kingStartPotions(i);
             }
             hero.hp = std::clamp(v.hp, 0, hero.maxHp);
             hero.mp = std::clamp(v.mp, 0, hero.maxMp);
@@ -2925,6 +2983,7 @@ void Game::enterPartyRoom() {
     const auto type = king.slots[king.room].type;
     const unsigned bit = 1u << king.room;
     king.entered |= bit;
+    int healed = 0;
     for (int i = 0; i < king.party; ++i) {
         auto& trail = king.trails[i];
         auto& h = partyFighters[i].hero;
@@ -2943,14 +3002,19 @@ void Game::enterPartyRoom() {
             king.roomDamage[king.room] = std::min(100000000, king.roomDamage[king.room] + damage);
             if (damage > trail.damage) { trail.damage = damage; trail.worst = king.room; }
             if (h.hp == 0) settlePartyHero(i, 1);
+        } else if (type == KingRoom::Regeneration && h.hp > 0) {
+            const int heal = std::min(h.maxHp - h.hp, h.maxHp * KING_REGEN_HEAL / 100);
+            h.hp += heal;
+            healed += heal;
         } else if (type == KingRoom::Curse) {
-            std::mt19937 roll(1777u * king.serial + 31u * i + king.room);
+            std::mt19937 roll(1777u * king.serial + 31u * i + king.room + 7919u * king.group);
             v.curseMask |= 1 << (roll() % 2);
             const int extra = king.slots[king.room].level - 1;
             if (v.curseMask & 1) h.weakTurns = std::max(h.weakTurns, extra);
             if (v.curseMask & 2) h.sunderTurns = std::max(h.sunderTurns, extra);
         }
     }
+    if (healed > 0) toast(T("Regeneration"), F("The heroes heal {0} HP.", healed), sf::Color(120, 235, 140));
     if (type != KingRoom::Combat && type != KingRoom::Throne) { nextPartyRoom(); return; }
     if (partyDefenderTarget() < 0) { finishInvasion(true); return; }
 
@@ -3064,7 +3128,7 @@ void Game::checkPartyRetreats() {
         auto& trail = king.trails[i];
         auto& h = partyFighters[i].hero;
         if (trail.result) continue;
-        const unsigned roll = 199u * king.serial + 97u * i + 59u * current;
+        const unsigned roll = 199u * king.serial + 97u * i + 59u * current + 7919u * king.group;
         const int chance = trail.hero.personality == KP_CAUTIOUS ? 75 :
                            trail.hero.personality == KP_HUNTER || trail.hero.personality == KP_GREEDY ? 30 : 0;
         if (current != KING_THRONE && h.hp * 4 < h.maxHp && (roll ^ (roll >> 5)) % 100 < static_cast<unsigned>(chance))
@@ -3074,7 +3138,6 @@ void Game::checkPartyRetreats() {
 
 void Game::nextPartyRoom() {
     const int current = king.room;
-    const auto type = king.slots[current].type;
     checkPartyRetreats();
     if (king.invader >= king.party) { finishInvasion(true); return; }
     const auto& leader = king.trails[king.invader];
@@ -3082,13 +3145,6 @@ void Game::nextPartyRoom() {
     if (next < 0) { finishInvasion(false); return; }
     king.previous = current;
     king.room = next;
-    if (type == KingRoom::Regeneration) {
-        const int level = king.slots[current].level;
-        for (int i = 0; i < king.party; ++i) {
-            auto& h = partyFighters[i].hero;
-            if (!king.trails[i].result) h.hp = std::min(h.maxHp, h.hp + h.maxHp * (10 * level) / 100);
-        }
-    }
     partyScene = false;
     saveKing();
     advanceKing();
@@ -3141,7 +3197,7 @@ void Game::playPartyTurn(int move) {
     if (!partyScene || partyCursor >= partyOrderSize) return;
     const int turn = partyOrder[partyCursor++];
     rng.seed(static_cast<unsigned>(king.seed) ^ (king.serial * 198491317u + king.room * 7919u +
-                                                king.rulerStage * 1093u + 31u * ++partyAction));
+                                                king.rulerStage * 1093u + 31u * ++partyAction + 104729u * king.group));
     if (turn < 3) {
         if (king.trails[turn].result) return;
         const int target = partyHeroTarget(turn);
@@ -3156,13 +3212,17 @@ void Game::playPartyTurn(int move) {
         targetIdx = target;
         turnCount = partyRound;
         kingAI = true;
-        if (hero.cons[C_POTION] && hero.hp * 2 < hero.maxHp) useConsumable(C_POTION);
-        int choice = 1;
-        if (!skillsLocked()) for (int slot : {1, 0}) {
-            if (!hero.skillCd[slot] && hero.mp >= info().skills[slot].cost) { choice = 2 + slot; break; }
+        const int worried = king.trails[turn].hero.personality == KP_CAUTIOUS ? 3 : 2;
+        if (hero.cons[C_POTION] > 0 && hero.hp * worried < hero.maxHp) {
+            useConsumable(C_POTION);   // drinking takes the hero's turn
+        } else {
+            int choice = 1;
+            if (!skillsLocked()) for (int slot : {1, 0}) {
+                if (!hero.skillCd[slot] && hero.mp >= info().skills[slot].cost) { choice = 2 + slot; break; }
+            }
+            battleAction(choice);
+            if (turnCount == partyRound && choice != 1) battleAction(1);
         }
-        battleAction(choice);
-        if (turnCount == partyRound && choice != 1) battleAction(1);
         kingAI = false;
         hero.atk = rawAtk; hero.def = rawDef;
         std::swap(hero, fighter.hero);
@@ -3333,7 +3393,7 @@ void Game::drawPartyFighters() {
         const float hp = 76.f * std::clamp(static_cast<float>(fighter.hp) / fighter.maxHp, 0.f, 1.f);
         window.draw(rect({hp, 5.f}, sf::Color(188, 68, 77), base + sf::Vector2f((hp - 76.f) / 2.f, 38.f)));
         drawTextFit(window, T(CLASSES[static_cast<int>(fighter.cls)].name), base.x, base.y + 44.f, 11, 92.f,
-                    king.finalAssault && i == 2 ? sf::Color(255, 215, 117) : sf::Color::White, true);
+                    kingChampion(i) ? sf::Color(255, 215, 117) : sf::Color::White, true);
         int marks = 0;
         for (int fi = 0; fi < foeCount(); ++fi) {
             const bool choosing = kingWaiting() && partyOrder[partyCursor] == fi + 3 && partyCommandTarget >= 0;

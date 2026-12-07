@@ -730,8 +730,9 @@ void Game::useConsumable(int c) {
     switch (c) {
         case C_POTION: {
             const int before = hero.hp;
-            const bool invader = kingActive && king.phase == KingPhase::Invasion && king.defense28();
-            const int heal = invader ? std::max(1, (hero.maxHp * 12 + 99) / 100) : potionHeal();
+            const bool invader = kingActive && king.phase == KingPhase::Invasion;
+            const int percent = king.defense28() ? 12 : KING_POTION_HEAL;
+            const int heal = invader ? std::max(1, (hero.maxHp * percent + 99) / 100) : potionHeal();
             hero.hp = std::min(hero.maxHp, hero.hp + heal);
             addLog(invader ? F("{0} drinks a potion (+{1} HP).", T(info().name), hero.hp - before)
                            : F("You drink a potion (+{0} HP).", hero.hp - before));

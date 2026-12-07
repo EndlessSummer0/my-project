@@ -645,6 +645,11 @@ struct Game {
     int kingDailyRecruit(int option) const;
     int kingDailyScore() const;
     int kingGoal() const { return king.dailyDay ? KING_DAILY_LENGTH : KING_GOAL; }
+    int kingGroups(int serial) const { return king.dailyDay ? 1 : kingGroupsFor(serial, KING_GOAL); }
+    bool kingChampion(int invader) const { return king.finalAssault && king.group == 0 && invader == 2; }
+    void kingResetGroup();
+    void nextKingGroup();
+    int kingStartPotions(int invader) const;
     void kingRecord(int entry, int column);
     int kingRoomCount(int room) const;
     bool kingRoomShows(const KingDefender& unit) const;

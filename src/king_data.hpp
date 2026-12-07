@@ -110,6 +110,14 @@ struct KingHistory {
     int serial = 0, earned = 0, count = 0, worst = 0, damage = -1;
     std::array<KingTrail, 3> heroes{};
 };
+// Hero groups per invasion: 2 from invasion 6, 3 from 12, 4 from 20, 5 from 28, 6 in the last one (30).
+constexpr int KING_MAX_GROUPS = 6;
+constexpr int KING_REGEN_HEAL = 40, KING_POTION_HEAL = 20;   // % of the hero's max HP
+constexpr int KING_GROUP_REST = 50;   // % HP the defenders get back between hero groups
+inline int kingGroupsFor(int serial, int goal) {
+    if (serial >= goal) return 6;
+    return serial >= 28 ? 5 : serial >= 20 ? 4 : serial >= 12 ? 3 : serial >= 6 ? 2 : 1;
+}
 struct KingCampaign {
     int shortRestriction = 0, longRestriction = 0;
     bool defense28() const { return shortRestriction > 0 && difficulty == 2 && !dailyDay; }
@@ -153,6 +161,7 @@ struct KingCampaign {
     int retiredBestId = 0, retiredBestKills = 0;
     EnemyKind retiredBestKind = EnemyKind::Slime;
     bool finalAssault = false, completed = false, showVictory = false;
+    int group = 0;   // which hero group of this invasion is inside (0-based)
     std::vector<Item> recovered;
     KingCampaign() { slots[KING_THRONE].type = KingRoom::Throne; }
 };

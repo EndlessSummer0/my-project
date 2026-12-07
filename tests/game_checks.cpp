@@ -2068,6 +2068,13 @@ void checkKingPartFive(Game& game) {
         game.startInvasion();
         assert(game.king.serial == serial + 1 && game.king.finalAssault && game.king.party == 3);
         assert(game.king.trails[2].hero.level == expected);
+        // The final invasion sends 6 hero groups, one after another; only the first has the champion.
+        assert(game.kingGroups(game.king.serial) == 6 && game.kingChampion(2));
+        for (int group = 1; group < 6; ++group) {
+            game.finishInvasion(true);
+            assert(game.king.phase == KingPhase::Invasion && game.king.group == group && !game.kingChampion(2));
+            assert(game.loadKing() && game.king.group == group && game.king.phase == KingPhase::Invasion);
+        }
         game.finishInvasion(true);
         assert(game.loadKing() && game.king.showVictory && game.king.completed && !game.kingFinalNext());
     }
@@ -2278,9 +2285,26 @@ void checkKingParties(Game& game) {
     game.enterKingRoom();
     for (int i = 0; i < 3; ++i) assert(game.king.invaders[i].curseMask != 0);
     game.king.slots[game.king.room].type = KingRoom::Regeneration;
+    for (int i = 0; i < 3; ++i) game.partyFighters[i].hero.hp = 5;
     game.enterKingRoom();
-    for (int i = 0; i < 3; ++i)
-        assert(game.partyFighters[i].hero.hp > startingHp[i] - 16);
+    for (int i = 0; i < 3; ++i) {
+        const auto& h = game.partyFighters[i].hero;
+        assert(h.hp == std::min(h.maxHp, 5 + h.maxHp * KING_REGEN_HEAL / 100));
+    }
+    // A lone invader is healed 40% by a Regeneration room too.
+    game.newKing();
+    game.king.command = false;
+    game.startInvasion();
+    assert(game.king.party == 1 && game.state == State::KingTravel);
+    game.king.slots[0].type = KingRoom::Regeneration;
+    game.king.hp = 1;
+    game.enterKingRoom();
+    assert(game.king.hp == std::min(game.hero.maxHp, 1 + game.hero.maxHp * KING_REGEN_HEAL / 100));
+    // Invader potions heal 20% of max HP.
+    game.hero.hp = 1;
+    game.hero.cons[C_POTION] = 1;
+    game.useConsumable(C_POTION);
+    assert(game.hero.hp == 1 + (game.hero.maxHp * KING_POTION_HEAL + 99) / 100 && game.hero.cons[C_POTION] == 0);
     game.newKing();
     game.king.wins = 5;
     game.king.serial = 6;
