@@ -57,4 +57,3 @@ ArtPic* Art::slot(std::string_view n) {
     for (int i = 0; i < THEME_COUNT; ++i) if (n == std::string("bg_") + BG_NAMES[i]) return &bg[i];
     return nullptr;
 }
-
