@@ -2172,7 +2172,15 @@ void Game::drawCharacter() {
             drawWrapped(window, T(sk.desc), 60.f, y + 20.f, 12, 680.f, 13.f, sf::Color(215, 210, 200), 2);
         }
         for (int t = 0; t < PERK_TIERS; ++t) {
-            drawText(window, F("Level {0}", PERK_LEVELS[t]), 60.f, perkViewRect(t, 0).top - 14.f, 11, sf::Color(200, 170, 110));
+            const std::string lvl = F("Level {0}", PERK_LEVELS[t]);
+            drawText(window, lvl, 60.f, perkViewRect(t, 0).top - 14.f, 11, sf::Color(200, 170, 110));
+            if (hero.awakened && !kingActive) {   // the free awakened perk for this tier, next to the level label
+                const AwakePerkDef& ap = AWAKE_PERKS[static_cast<int>(hero.cls)][t];
+                const float ax = 60.f + textWidth(lvl, 11) + 14.f;
+                drawTextFit(window, F("Awakened bonus: {0} - {1}", T(ap.name), T(AWAKE_PERK_DESCS[ap.kind])), ax,
+                            perkViewRect(t, 0).top - 14.f, 11, 740.f - ax,
+                            hero.level >= PERK_LEVELS[t] ? sf::Color(255, 215, 110) : sf::Color(150, 130, 90));
+            }
             for (int c = 0; c < 2; ++c) {
                 const sf::FloatRect r = perkViewRect(t, c);
                 const bool chosen = hero.perk[t] == c;
