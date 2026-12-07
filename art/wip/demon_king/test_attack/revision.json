@@ -1,0 +1,148 @@
+{
+  "name": "Demon King",
+  "width": 384,
+  "height": 384,
+  "pivot": {
+    "x": 250,
+    "y": 360
+  },
+  "poses": [
+    "ataque",
+    "especial",
+    "herido",
+    "derrota"
+  ],
+  "cuadrosPorPose": 1,
+  "recortesOVacios": 6,
+  "revisionVisual": "Pendiente de inspección humana o visual del agente. Los límites automáticos no califican el estilo.",
+  "cuadros": [
+    {
+      "pose": "ataque",
+      "cuadro": 1,
+      "instante": 0.5,
+      "limites": [
+        46,
+        30,
+        285,
+        335
+      ],
+      "margen": 19,
+      "pixelesVisibles": 45185,
+      "partesFuera": []
+    },
+    {
+      "pose": "ataque",
+      "cuadro": 1,
+      "instante": 0.5,
+      "limites": [
+        46,
+        30,
+        285,
+        335
+      ],
+      "margen": 19,
+      "pixelesVisibles": 45185,
+      "partesFuera": [],
+      "tipo": "clip"
+    },
+    {
+      "pose": "especial",
+      "cuadro": 1,
+      "instante": 0.5,
+      "limites": [
+        185,
+        22,
+        167,
+        362
+      ],
+      "margen": 0,
+      "pixelesVisibles": 35084,
+      "partesFuera": [
+        "espada"
+      ]
+    },
+    {
+      "pose": "especial",
+      "cuadro": 1,
+      "instante": 0.5,
+      "limites": [
+        185,
+        22,
+        167,
+        362
+      ],
+      "margen": 0,
+      "pixelesVisibles": 35084,
+      "partesFuera": [
+        "espada"
+      ],
+      "tipo": "clip"
+    },
+    {
+      "pose": "herido",
+      "cuadro": 1,
+      "instante": 0.5,
+      "limites": [
+        185,
+        22,
+        167,
+        362
+      ],
+      "margen": 0,
+      "pixelesVisibles": 35084,
+      "partesFuera": [
+        "espada"
+      ]
+    },
+    {
+      "pose": "herido",
+      "cuadro": 1,
+      "instante": 0.5,
+      "limites": [
+        185,
+        22,
+        167,
+        362
+      ],
+      "margen": 0,
+      "pixelesVisibles": 35084,
+      "partesFuera": [
+        "espada"
+      ],
+      "tipo": "clip"
+    },
+    {
+      "pose": "derrota",
+      "cuadro": 1,
+      "instante": 1,
+      "limites": [
+        185,
+        22,
+        167,
+        362
+      ],
+      "margen": 0,
+      "pixelesVisibles": 35084,
+      "partesFuera": [
+        "espada"
+      ]
+    },
+    {
+      "pose": "derrota",
+      "cuadro": 1,
+      "instante": 1,
+      "limites": [
+        185,
+        22,
+        167,
+        362
+      ],
+      "margen": 0,
+      "pixelesVisibles": 35084,
+      "partesFuera": [
+        "espada"
+      ],
+      "tipo": "clip"
+    }
+  ]
+}
