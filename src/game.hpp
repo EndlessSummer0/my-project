@@ -416,7 +416,6 @@ struct Game {
     // ----- hero stats (world.hpp) -----
     static void deriveStats(Hero& h);
     void recalcStats();
-    int gearStat(int s) const;
     bool heroRaging() const;
     int potionHeal() const { const int h = 25 + hero.maxHp / 5; return cursed(CU_POTION_HEAL) ? h * 3 / 4 : h; }
     void unlock(Ach a);

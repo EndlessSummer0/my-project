@@ -2801,6 +2801,10 @@ void Game::drawScene(State s) {
 }
 
 void Game::draw() {
+    const int focusedClass = focusId - W_CLASS;
+    const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING;
+    g_art.previewHeroWalk(heroSelection && focusedClass >= 0 && focusedClass < CLASS_COUNT &&
+                          classPlayable(focusedClass) ? focusedClass : -1);
     if (state != State::Rest && state != State::Blacksmith) g_art.unloadSmith();
     if (state == State::Menu) {
         g_art.unloadBackground();

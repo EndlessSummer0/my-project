@@ -140,12 +140,6 @@ sf::Color Game::projColor(ProjKind k) {
 }
 
 // ---------- Hero stats ----------
-int Game::gearStat(int s) const {
-    int v = hero.bonus[s];
-    for (const Item& it : hero.equip) if (it.valid()) v += it.stat[s];
-    return v;
-}
-
 // Derives every secondary stat from the four attributes, the level, gear and perks.
 void Game::deriveStats(Hero& h) {
     const ClassStats& c = CLASSES[static_cast<int>(h.cls)];

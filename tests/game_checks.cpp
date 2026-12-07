@@ -2604,6 +2604,29 @@ void checkNewBosses(Game& game) {
     game.returnToMenu();
 }
 
+static void checkMotionResidency() {
+    g_art.previewHeroWalk(-1);
+    g_art.unloadHeroMotion();
+    for (int id = 0; id < Art::PAINTED_HERO_COUNT; ++id) {
+        const auto cls = static_cast<ClassType>(id);
+        assert(g_art.heroPic(cls, HF_IDLE) && !g_art.walkPic(cls, 0));
+        g_art.previewHeroWalk(id);
+        const auto* walk = g_art.walkPic(cls, 0);
+        assert(walk && !g_art.heroPic(cls, HF_ATTACK));
+        const auto handle = walk->tex.getNativeHandle();
+        g_art.loadHeroMotion(cls);
+        g_art.previewHeroWalk(-1);
+        assert(g_art.walkPic(cls, 0)->tex.getNativeHandle() == handle);
+        const auto other = static_cast<ClassType>((id + 1) % Art::PAINTED_HERO_COUNT);
+        g_art.loadPartyMotion({other, cls}, 2);
+        assert(g_art.walkPic(cls, 0)->tex.getNativeHandle() == handle);
+        assert(g_art.walkPic(other, 0) && g_art.heroPic(other, HF_ATTACK));
+        g_art.loadHeroMotion(other);
+        assert(!g_art.walkPic(cls, 0) && !g_art.heroPic(cls, HF_ATTACK));
+        g_art.unloadHeroMotion();
+    }
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -2626,6 +2649,7 @@ int main() {
     checkEscalationHeroSkills(game);
     checkOpeningSkillLock(game);
     checkMotionCycles(game);
+    checkMotionResidency();
     checkAltarBargains(game);
     checkAltarTrials(game);
     checkRotatingAltarOffers(game);
