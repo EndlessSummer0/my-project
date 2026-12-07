@@ -618,7 +618,7 @@ void Game::nextKingGroup() {
         if (unit.room < 0) continue;
         const int max = kingDefenderMax(unit);
         if (unit.hp > 0) unit.hp = std::min(max, unit.hp + max * KING_GROUP_REST / 100);
-        else if (unit.recovery) { unit.hp = std::max(1, max * KING_GROUP_REST / 100); unit.recovery = 0; }
+        else if (unit.recovery == 2) { unit.hp = std::max(1, max * KING_GROUP_REST / 100); unit.recovery = 0; }   // fell in this invasion
     }
     kingResetGroup();
     // Later groups use other heroes (index 3, 4, 5...), and never the returning hero or the champion.
