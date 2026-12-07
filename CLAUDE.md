@@ -222,3 +222,9 @@ Wine was broken in the old container, so the exe could not be run there. Test th
 - See `docs/CODEX_ARTE_OPTIMIZACION.md` for the imported assets, Linux measurements and Windows package checks.
 
 Las pruebas y herramientas de Dungeon se conservan en GitHub para validar cambios y reproducir los builds, pero no se incluyen en el ZIP para jugadores. No borres pruebas, scripts ni fuentes necesarias para achicar el paquete. Lee los comentarios como contexto y verifica el comportamiento en el código y en el juego antes de eliminar nada. Usa los sprites corregidos como fuente y comprueba su orientación, agarres y efectos en movimiento. Si agregas un recurso que el juego lee al ejecutarse, inclúyelo en el ZIP y actualiza la lista de archivos.
+
+## Awakened hero art and item icons
+
+- `art/tools/add_items.py` imports the 28 supplied icons and rebuilds their PNGs and manifest entries. Six class weapons and the Court Sigil have their own artwork, with the previous icons available as fallbacks.
+- `art/tools/add_awakened.py` extracts clean layers from the supplied Taller projects. It preserves their pivots and prepares seven gameplay poses for each awakened hero, including both skills. The existing game animations and effects still drive timing, movement and impacts. The player build only loads the awakened textures for the current awakened class and releases them on the menu.
+- The awakened monster and boss key poses in `art/source/awakened/cut/` are source only. The game has no awakened enemy state yet.

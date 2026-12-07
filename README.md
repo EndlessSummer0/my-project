@@ -7,9 +7,9 @@ This project is still in progress and will keep improving.
 
 ## Download (Windows)
 
-**[Download Dungeon of the Demon Queen for Windows (ZIP)](../../raw/refs/heads/codex/arte-y-optimizacion/release/DungeonOfTheDemonQueen-windows.zip)**
+**[Download Dungeon of the Demon Queen for Windows (ZIP)](release/DungeonOfTheDemonQueen-windows.zip)**
 
-This build includes the revised hero, monster, mini-boss and boss art, along with asset-loading optimizations.
+This build includes 28 item icons and new painted combat poses for all 12 awakened heroes.
 Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 (press **F11** or **Alt+Enter** to switch to a window). It is a single file: SFML, the sound library
 (OpenAL) and the font are all built into it, so no DLLs are needed.

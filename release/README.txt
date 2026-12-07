@@ -99,3 +99,5 @@ Defense 28 preview (new Hard Demon King campaigns only)
   This cross-built preview still needs a native Windows playtest.
   Daily now asks for confirmation before recording an attempt and safeguards unreadable saves.
   Context tips can be disabled in Options.
+
+Art update: new item icons and painted combat poses for awakened heroes.

@@ -742,10 +742,12 @@ bool g_heroSkillPose = false;   // the running pose belongs to a skill (picks th
 bool g_heroDefeated = false;    // the hero lost: show the painted defeated pose
 
 bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, bool moving, float time,
-                 Pose pose, float pp, const MotionFrame* motion) {
+                 Pose pose, float pp, const MotionFrame* motion, int skill) {
     if (!g_art.heroPic(cls, HF_IDLE)) return false;
     if (g_heroDefeated) {
-        if (const ArtPic* down = g_art.heroPic(cls, HF_DEFEATED)) {
+        const ArtPic* down = g_heroAwakened ? g_art.awakenedPic(cls, AW_DEFEATED) : nullptr;
+        if (!down) down = g_art.heroPic(cls, HF_DEFEATED);
+        if (down) {
             drawPic(t, *down, rs);
             return true;
         }
@@ -802,6 +804,16 @@ bool drawHeroArt(sf::RenderTarget& t, const RS& rs, ClassType cls, float walk, b
         if (!action && phase >= 0.5f) action = g_art.heroPic(cls, frame);
         if (action) p = action;
     }
+    if (g_heroAwakened) {
+        AwakenedFrame awake = AW_IDLE;
+        if (frame != HF_IDLE && phase >= 0.45f) {
+            if (pose == Pose::Hurt) awake = AW_HURT;
+            else if (g_heroSkillPose && skill >= 0) awake = skill == 1 ? AW_SKILL2 : AW_SKILL;
+            else if (pose == Pose::Block) awake = AW_GUARD;
+            else awake = AW_ATTACK;
+        }
+        if (const auto* painted = g_art.awakenedPic(cls, awake)) p = painted;
+    }
     // Subtle breathing and continuous motion between the painted frames.
     float sy = 1.f + std::sin(time * 2.5f) * 0.012f;
     float sx = 1.f;
@@ -837,14 +849,15 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
         const float p = std::sin(time * 8.f);
         t.draw(circ(20.f + p * 2.f, sf::Color(255, 40, 30, 60), {0.f, 0.f}), rs);
     }
-    if (g_heroAwakened) {   // a soft golden aura (until the awakened art arrives)
+    if (g_heroAwakened) {
+        const float aura = !moving && g_art.awakenedPic(cls, AW_IDLE) ? 0.35f : 1.f;
         const float p = 0.5f + 0.5f * std::sin(time * 3.f);
         RS glow = rs;
         glow.blendMode = sf::BlendAdd;
-        t.draw(circ(24.f + 3.f * p, sf::Color(255, 200, 80, u8((40 + 25 * p) * g_alpha)), {0.f, 0.f}, NONE, 0.f, {0.8f, 1.1f}), glow);
-        t.draw(circ(15.f, sf::Color(255, 235, 150, u8((40 + 20 * p) * g_alpha)), {0.f, 0.f}, NONE, 0.f, {0.8f, 1.1f}), glow);
+        t.draw(circ(24.f + 3.f * p, sf::Color(255, 200, 80, u8((40 + 25 * p) * g_alpha * aura)), {0.f, 0.f}, NONE, 0.f, {0.8f, 1.1f}), glow);
+        t.draw(circ(15.f, sf::Color(255, 235, 150, u8((40 + 20 * p) * g_alpha * aura)), {0.f, 0.f}, NONE, 0.f, {0.8f, 1.1f}), glow);
     }
-    if (drawHeroArt(t, rs, cls, walk, moving, time, pose, pp, useSkillMotion ? &motion : nullptr)) return;
+    if (drawHeroArt(t, rs, cls, walk, moving, time, pose, pp, useSkillMotion ? &motion : nullptr, skill)) return;
     float swing = 0.f;
     if (pose == Pose::Swing) swing = swingAngle(pp, -70.f, 105.f);
     if (pose == Pose::Heavy) swing = swingAngle(pp, -120.f, 135.f);
