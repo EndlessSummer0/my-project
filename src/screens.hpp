@@ -744,6 +744,17 @@ void Game::drawFx() {
                 }
                 break;
             }
+            case FxKind::Thrust: {
+                const float tip = -24.f + 36.f * std::min(1.f, p * 3.f);
+                const sf::Vertex streak[] = {
+                    {{tip - 34.f, 0.f}, alpha(f.col, 0.f)},
+                    {{tip - 8.f, -3.f}, alpha(f.col, a)},
+                    {{tip, 0.f}, alpha(sf::Color::White, a)},
+                    {{tip - 8.f, 3.f}, alpha(f.col, a)},
+                };
+                window.draw(streak, std::size(streak), sf::TriangleFan, rs);
+                break;
+            }
             case FxKind::Claw:
                 for (int k = -1; k <= 1; ++k) {
                     const float len = 30.f * std::min(1.f, p * 4.f);
@@ -2801,6 +2812,10 @@ void Game::drawScene(State s) {
 }
 
 void Game::draw() {
+    const int focusedClass = focusId - W_CLASS;
+    const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING;
+    g_art.previewHeroWalk(heroSelection && focusedClass >= 0 && focusedClass < CLASS_COUNT &&
+                          classPlayable(focusedClass) ? focusedClass : -1);
     if (state != State::Rest && state != State::Blacksmith) g_art.unloadSmith();
     if (state == State::Menu) {
         g_art.unloadBackground();

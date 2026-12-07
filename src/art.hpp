@@ -66,7 +66,15 @@ struct Art {
     sf::Shader flashShader;
     bool shaderOk = false;
     bool loaded = false;
-    int motionClass = -1;
+    int previewWalk = -1;
+#ifdef DUNGEON_EMBED_ART
+    static constexpr int MOTION_PICS = HERO_FRAMES - 1 + WALK_FRAMES * 2 + (HERO_FRAMES - 1) * POSE_INBETWEENS;
+    struct MotionAsset {
+        const ArtBlob* blob = nullptr;
+        ArtPic* destination = nullptr;
+    };
+    std::array<std::array<MotionAsset, MOTION_PICS>, PAINTED_HERO_COUNT> motionIndex{};
+#endif
     std::array<int, 3> motionClasses{{-1, -1, -1}};
     bool smithLoaded = false;
     int bgLoaded = -1;   // only the current area's background is kept in memory
@@ -132,67 +140,10 @@ struct Art {
         return bg[theme].ok ? &bg[theme] : nullptr;
     }
 
-    // Finds where a picture with this name belongs.
-    ArtPic* slot(std::string_view n) {
-        static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
-        static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
-                                                     "ogre", "golem", "dragon", "demon", "queen", "mimic",
-                                                     "slime_king", "bone_lord", "swamp_matriarch", "lich",
-                                                     "ogre_chief", "forge_titan", "pit_lord",
-                                                     "vampire_lord", "goblin_elder", "mimic_king", "demon_king"};
-        static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
-        static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
-                                                     "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
-                                                     "heart", "charm", "warpaint", "tooth", "scroll"};
-        static const char* const NODE[NODE_TYPES] = {"fight", "elite", "shop", "rest", "treasure", "boss", "altar", "cursed", "passage", "mystery"};
-        static const char* const FX[FXA_COUNT] = {"arrow", "venom_arrow", "fireball", "ice", "orb", "dagger", "explosion", "smoke", "shield", "ring"};
-        const bool heroFrame = n.rfind("hero_", 0) == 0;
-        const bool walkFrame = n.rfind("walk_", 0) == 0;
-        const bool stepFrame = n.rfind("step_", 0) == 0;
-        const bool transitionFrame = n.rfind("pose_", 0) == 0;
-        if (heroFrame || walkFrame || stepFrame || transitionFrame) {
-            const std::string_view stem = n.substr(5);
-            for (int c = 0; c < PAINTED_HERO_COUNT; ++c) {
-                const std::string_view cls = HERO_NAMES[c];
-                if (stem.size() <= cls.size() || stem.substr(0, cls.size()) != cls || stem[cls.size()] != '_') continue;
-                const auto suffix = stem.substr(cls.size() + 1);
-                if (heroFrame)
-                    for (int f = 0; f < HERO_FRAMES; ++f)
-                        if (suffix == POSE[f]) return &hero[c][f];
-                if ((walkFrame || stepFrame) && suffix.size() == 1 && suffix[0] >= '0' && suffix[0] < '0' + WALK_FRAMES)
-                    return walkFrame ? &walk[c][suffix[0] - '0'] : &step[c][suffix[0] - '0'];
-                if (transitionFrame && suffix.size() >= 3 && suffix[suffix.size() - 2] == '_' &&
-                    suffix.back() >= '0' && suffix.back() < '0' + POSE_INBETWEENS)
-                    for (int f = HF_ATTACK; f < HERO_FRAMES; ++f)
-                        if (suffix.substr(0, suffix.size() - 2) == POSE[f])
-                            return &transition[c][f - 1][suffix.back() - '0'];
-            }
-            return nullptr;
-        }
-        if (n.rfind("mon_", 0) == 0) {
-            const auto stem = n.substr(4);
-            for (int i = 0; i < POSED_MONSTERS; ++i) {
-                const std::string_view kind = i == MAGMA_POSES ? "dragon_magma" : MON[i];
-                if (stem == kind && i != MAGMA_POSES) return &monster[i];
-                if (stem.size() <= kind.size() || stem.substr(0, kind.size()) != kind || stem[kind.size()] != '_') continue;
-                const auto suffix = stem.substr(kind.size() + 1);
-                for (int f = 0; f < MP_COUNT; ++f)
-                    if (suffix == MON_POSE[f]) return &monPose[i][f];
-            }
-            return nullptr;
-        }
-        for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
-        for (int i = 0; i < SMITH_FRAMES; ++i) if (n == "smith_" + std::to_string(i)) return &smith[i];
-        for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
-        for (int i = 0; i < NODE_TYPES; ++i) if (n == std::string("map_") + NODE[i]) return &node[i];
-        for (int i = 0; i < FXA_COUNT; ++i) if (n == std::string("fx_") + FX[i]) return &fx[i];
-        for (int i = 0; i < THEME_COUNT; ++i) if (n == std::string("bg_") + BG_NAMES[i]) return &bg[i];
-        return nullptr;
-    }
+    ArtPic* slot(std::string_view name);
 
 #ifdef DUNGEON_EMBED_ART
-    bool loadPic(const ArtBlob& blob) {
-        ArtPic* pic = slot(blob.name);
+    bool loadPic(const ArtBlob& blob, ArtPic* pic) {
         if (!pic || !pic->tex.loadFromMemory(blob.data, blob.size)) return false;
         pic->anchor = {blob.ax, blob.ay};
         pic->upp = blob.upp;
@@ -202,6 +153,7 @@ struct Art {
         pic->ok = true;
         return true;
     }
+    bool loadPic(const ArtBlob& blob) { return loadPic(blob, slot(blob.name)); }
 #endif
     static constexpr const char* MON_POSE[MP_COUNT] = {"attack", "special", "hurt", "defeated", "idle"};
     static bool monsterPoseName(std::string_view name) {
@@ -234,24 +186,44 @@ struct Art {
         posesLoaded = kinds;
     }
 
-    // Pictures only the class being played needs (its action poses, the
-    // in-between frames and the extra walk steps). The menu needs only the idle
-    // and walk pictures of every class, so the rest is loaded per run.
     static bool classOnly(std::string_view name) {
-        if (name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) return true;
+        if (name.rfind("walk_", 0) == 0 || name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) return true;
         return name.rfind("hero_", 0) == 0 && name.substr(name.size() - 5) != "_idle";
     }
 
+    bool hasMotionClass(int id) const {
+        return std::find(motionClasses.begin(), motionClasses.end(), id) != motionClasses.end();
+    }
+
+    void unloadMotionClass(int id) {
+        for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[id][f] = ArtPic{};
+        for (auto& pic : step[id]) pic = ArtPic{};
+        for (auto& pose : transition[id])
+            for (auto& pic : pose) pic = ArtPic{};
+        if (id != previewWalk)
+            for (auto& pic : walk[id]) pic = ArtPic{};
+    }
+
     void unloadHeroMotion() {
-        for (int id : motionClasses) {
-            if (id < 0) continue;
-            for (int f = HF_ATTACK; f < HERO_FRAMES; ++f) hero[id][f] = ArtPic{};
-            for (auto& pic : step[id]) pic = ArtPic{};
-            for (auto& pose : transition[id])
-                for (auto& pic : pose) pic = ArtPic{};
-        }
+        for (int id : motionClasses)
+            if (id >= 0) unloadMotionClass(id);
         motionClasses.fill(-1);
-        motionClass = -1;
+    }
+
+    void previewHeroWalk(int id) {
+        if (id < 0 || id >= PAINTED_HERO_COUNT) id = -1;
+        if (id == previewWalk) return;
+        if (previewWalk >= 0 && !hasMotionClass(previewWalk))
+            for (auto& pic : walk[previewWalk]) pic = ArtPic{};
+        previewWalk = id;
+#ifdef DUNGEON_EMBED_ART
+        if (id >= 0 && !hasMotionClass(id))
+            for (const auto& asset : motionIndex[id]) {
+                if (!asset.blob) break;
+                if (std::string_view(asset.blob->name).rfind("walk_", 0) == 0 && !asset.destination->ok)
+                    loadPic(*asset.blob, asset.destination);
+            }
+#endif
     }
 
     void unloadBackground() {
@@ -286,33 +258,38 @@ struct Art {
             if (std::find(requested.begin(), requested.end(), id) == requested.end()) requested[size++] = id;
         }
         if (requested == motionClasses) return;
-        unloadHeroMotion();
-        for (int id : requested) if (id >= 0) loadMotionClass(id);
-        motionClasses = requested;
-        motionClass = requested[0];
-    }
-
-    void loadMotionClass(int id) {
+        for (int id : motionClasses)
+            if (id >= 0 && std::find(requested.begin(), requested.end(), id) == requested.end())
+                unloadMotionClass(id);
 #ifdef DUNGEON_EMBED_ART
-        const auto suffix = std::string(HERO_NAMES[id]) + "_";
-        const std::string prefixes[] = {"hero_" + suffix, "step_" + suffix, "pose_" + suffix};
-        for (const auto& blob : ART_BLOBS) {
-            const std::string_view name = blob.name;
-            if (!classOnly(name)) continue;
-            for (const auto& prefix : prefixes)
-                if (name.rfind(prefix, 0) == 0) { loadPic(blob); break; }
+        for (int id : requested) {
+            if (id < 0 || hasMotionClass(id)) continue;
+            for (const auto& asset : motionIndex[id]) {
+                if (!asset.blob) break;
+                if (!asset.destination->ok) loadPic(*asset.blob, asset.destination);
+            }
         }
-#else
-        (void)id;
 #endif
+        motionClasses = requested;
     }
 
     void load() {
         int count = 0;
 #ifdef DUNGEON_EMBED_ART
+        std::array<int, PAINTED_HERO_COUNT> next{};
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (!classOnly(name) && name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 && !monsterPoseName(name))
+            if (classOnly(name)) {
+                const auto stem = name.substr(5);
+                for (int id = 0; id < PAINTED_HERO_COUNT; ++id) {
+                    const std::string_view cls = HERO_NAMES[id];
+                    if (stem.size() <= cls.size() || stem.substr(0, cls.size()) != cls || stem[cls.size()] != '_') continue;
+                    ArtPic* destination = slot(name);
+                    if (destination && next[id] < MOTION_PICS)
+                        motionIndex[id][next[id]++] = {&blob, destination};
+                    break;
+                }
+            } else if (name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 && !monsterPoseName(name))
                 count += loadPic(blob);
         }
 #endif
@@ -329,6 +306,8 @@ struct Art {
         }
     }
 };
+#include "art_index.hpp"
+
 Art g_art;
 
 // Draws a picture in local units: its anchor at (pos.x, pos.y + foot), scaled by s
