@@ -63,9 +63,9 @@ bg_lair 0 0 1 0
 bg_hell 0 0 1 0
 bg_throne 0 0 1 0
 prop_door 74.5 145.0 0.27586 20.0
-prop_merchant 82.0 145.0 0.30345 18.0
+prop_merchant 146 280 0.15714 18
 prop_chest_open 50.5 113.0 0.21239 14.0
-prop_campfire 52.0 111.0 0.19820 14.0
+prop_campfire 133 292 0.07534 14
 prop_chest 50.0 88.0 0.25000 14.0
 icon_bow 26.5 32.0 0.015625 0
 icon_staff 26.0 32.0 0.015625 0
@@ -230,7 +230,7 @@ step_runesmith_2 61.0 196.0 0.20000 17.0
 step_runesmith_3 65.0 196.0 0.20000 17.0
 step_runesmith_4 66.0 206.0 0.20000 17.0
 step_runesmith_5 71.0 205.0 0.20000 17.0
-prop_altar 90.00 159.0 0.29444 18.0
+prop_altar 130 292 0.16027 18
 mon_slime_king 100.0 172.0 0.20000 18.0
 mon_bone_lord 140.0 242.0 0.20000 18.0
 mon_swamp_matriarch 143.0 231.0 0.20000 18.0
@@ -238,7 +238,7 @@ mon_lich 100.0 251.0 0.20000 18.0
 mon_ogre_chief 132.0 252.0 0.20000 18.0
 mon_forge_titan 150.0 250.0 0.20000 18.0
 mon_pit_lord 145.0 243.0 0.20000 18.0
-prop_blacksmith 147.5 300.0 0.14667 18.0
+prop_blacksmith 144 292 0.15068 18
 map_mystery 56.5 58.5 0.00855 0.0
 smith_0 92.0 190.0 0.23158 18.0
 smith_1 92.0 190.0 0.23158 18.0
@@ -898,3 +898,5 @@ awake_mon_wraith_defeated 95.69 111.63 0.20000 18.0
 awake_mon_wraith_hurt 82.19 192.60 0.20000 18.0
 awake_mon_wraith_idle 83.42 212.23 0.20000 18.0
 awake_mon_wraith_special 115.31 199.96 0.20000 18.0
+prop_altar_court 131 292 0.16027 18
+prop_altar_crypt 132 292 0.16027 18

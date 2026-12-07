@@ -104,3 +104,5 @@ Art update: new item icons and painted combat poses for awakened heroes.
 
 Awakening: earn cursed points in Demon King campaign and spend them in the throne room.
 Awakened enemies appear in cursed Story and from the second mini-boss in Infinite Escalation.
+
+Artwork: new campfire, merchant, blacksmith and three altar designs.

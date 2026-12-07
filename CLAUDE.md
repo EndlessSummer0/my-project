@@ -234,3 +234,7 @@ Las pruebas y herramientas de Dungeon se conservan en GitHub para validar cambio
 - `art/tools/add_awakened_enemies.py` prepares five clean poses for each of the 24 enemy forms, including Magma. Exploration loads idle art for the present enemy kinds. Combat adds action poses for the present opponents and retains both dragon forms in the same fight.
 - `awakenedEncounter` uses a separate deterministic hash of seed, depth and room type for warnings and generation. Curse 9–10 awaken every enemy. Infinite Escalation starts the full rule at the second mini-boss, including on its Endless route.
 - A normal Demon King campaign earns one cursed point per completed defense. The throne menu spends 4 points to evolve each ruler and 8 more to awaken them. Slime King, Lich and Forge Titan instead cost 75 DP after their final evolution with a limit of one awakened defender per room. The separate save keys preserve upgrades and party combat effects. Daily Demon King has no purchases or points.
+
+## Service room art
+
+`art/tools/add_services.py` prepares the six supplied sprites in `art/source/services/` from the original scale and pivot manifest. Crypt altars use the crypt variant. Hell and Throne altars use the court variant. Other altars and mystery props use obsidian, with the mystery question mark still drawn above the prop. The new smith pose is drawn in both campfire and blacksmith screens, using the existing procedural strike effects. The previous hammer animation is retained as a fallback.

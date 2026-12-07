@@ -1165,7 +1165,7 @@ void Game::drawWorld() {
                     if (!p.used) drawText(window, "?", p.pos.x, p.pos.y - 38.f, 25, sf::Color(209, 165, 255), true);
                     break;
                 case PROP_ALTAR:
-                    drawCursedAltar(window, rs, time, p.used);
+                    drawCursedAltar(window, rs, time, p.used, altarArtForTheme(theme));
                     break;
                 case PROP_CHEST:
                     rs.transform.scale(1.1f, 1.1f);

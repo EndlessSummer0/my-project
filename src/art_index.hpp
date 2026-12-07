@@ -3,7 +3,7 @@
 // Finds where a picture with this name belongs.
 ArtPic* Art::slot(std::string_view n) {
     static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
-    static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
+    static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith", "altar_crypt", "altar_court"};
     static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                  "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
                                                  "heart", "charm", "warpaint", "tooth", "scroll",
