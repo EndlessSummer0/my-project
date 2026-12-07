@@ -453,7 +453,15 @@ int monsterActionPose(Intent intent, EnemyKind kind = EnemyKind::Slime) {
 }
 
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
-                  float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White, int pose = MP_NONE) {
+                  float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White, int pose = MP_NONE, bool awakened = false) {
+    if (awakened) {
+        const int frame = pose == MP_NONE ? MP_IDLE : pose;
+        if (const auto* picture = g_art.enemyAwakenedPic(k, alt, frame)) {
+            const float bob = frame == MP_IDLE ? std::sin(time * 4.f) * (0.7f + walkWeight) : 0.f;
+            drawPic(t, *picture, rs, {0.f, bob}, -1.f, 1.f, tintColor);
+            return true;
+        }
+    }
     // A mini-boss with its own painting is drawn at real size.
     // Without one it borrows its base monster's picture, bigger and tinted.
     const bool ownPic = miniBoss(k) && g_art.ownMonsterPic(k);
@@ -539,8 +547,8 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
 }
 
 void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool rage = false,
-                     float walkPhase = 0.f, float walkWeight = 0.f, sf::Color tintColor = sf::Color::White, int pose = MP_NONE) {
-    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight, tintColor, pose)) return;
+                     float walkPhase = 0.f, float walkWeight = 0.f, sf::Color tintColor = sf::Color::White, int pose = MP_NONE, bool awakened = false) {
+    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight, tintColor, pose, awakened)) return;
     if (walkWeight > 0.f) {
         const auto step = enemyStrideAt(walkPhase);
         rs.transform.translate(0.f, -1.6f * (1.f - step.bob) * walkWeight)

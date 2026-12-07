@@ -61,7 +61,8 @@ bool Game::altForm(const Enemy& e) const {
 std::string Game::foeName(const Enemy& e) const {
     if (e.mirror) return F("{0} Reflection", T(info().name));
     const char* n = T(statsOf(e).name);
-    return e.elite >= 0 ? F("Elite {0}", n) : std::string(n);
+    const auto name = e.elite >= 0 ? F("Elite {0}", n) : std::string(n);
+    return e.awakened ? F("Awakened {0}", name) : name;
 }
 
 int Game::firstAlive() const {
@@ -282,9 +283,11 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     int defense = magic ? effMr(e) : effDef(e);
     if (!magic && hero.cls == ClassType::Lancer) defensePierce = std::max(defensePierce, hasPerk(2, 0) ? 45 : 25);
     defense = static_cast<int>(defense * (100LL - defensePierce) / 100);
-    const int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
+    int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
+    if (kingActive) dmg = kingAbsorbAwakeningWard(fi, kingReduceSkillDamage(dmg));
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
+    if (kingActive) kingAwakeningThreshold(e);
     hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
     if (dealt >= 300) unlock(ACH_BIG_HIT);
     if (awakePerk(AP_LIFESTEAL) > 0 && dealt > 0 && hero.hp > 0) hero.hp = std::min(hero.maxHp, hero.hp + std::max(1, dealt / 10));
@@ -832,8 +835,9 @@ void Game::useConsumable(int c) {
             for (int j = 0; j < foeCount(); ++j) {
                 Enemy& e = foes()[j];
                 if (!e.alive) continue;
-                const int d = std::max(1, static_cast<int>(bombPower(j == targetIdx) * elemMul(e, E_FIRE)));
+                const int d = kingAbsorbAwakeningWard(j, std::max(1, static_cast<int>(bombPower(j == targetIdx) * elemMul(e, E_FIRE))));
                 e.hp -= d;
+                if (kingActive) kingAwakeningThreshold(e);
                 total += d;
                 floatText(foeBase(j) + sf::Vector2f(0, -16.f * foeScale(j)), std::to_string(d), ELEM_COLORS[E_FIRE], 22, 0.45f);
                 hitFx(j, 12.f, 0.45f, true);
@@ -858,6 +862,10 @@ void Game::battleAction(int choice) {
     if (kingActive && !kingAI) return;
     if (state != State::Battle || busy() || result != BattleResult::None) return;
     fixTarget();
+    if (kingActive && king.awakeningWeak == (kingInParty() ? partyActor : 0)) {
+        hero.weakTurns = std::max(1, hero.weakTurns);
+        king.awakeningWeak = -1;
+    }
     bool acted = false;
     float extraDelay = 0.f;
 
@@ -1174,6 +1182,13 @@ bool Game::chooseBossIntent(int fi) {
 
 // Picks what the enemy does next turn. The choice is shown to the player so they can react.
 void Game::chooseIntent(int fi) {
+    if (kingActive) {
+        const auto [intent, cooldown] = kingAwakenedMove(fi);
+        if (cooldown >= 0 && foes()[fi].cd[cooldown] == 0) {
+            foes()[fi].intent = intent;
+            return;
+        }
+    }
     Enemy& e = foes()[fi];
     if (e.mirror) {
         e.intent = Intent::Attack;
@@ -1653,6 +1668,10 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             e.cd[0] = 4;
             break;
         case Intent::Curse:
+            if (kingActive && e.kind == EnemyKind::Lich && kingAwakenedMove(fi).first == Intent::Curse) {
+                e.cd[1] = 6;
+                break;
+            }
             hero.weakTurns = 3 + (kingActive && e.demonKing ? kingPerkStrength(1) / 2 : 0);
             addLog(e.kind == EnemyKind::Queen ? std::string(T("Curse of Weakness! Your power drops."))
                  : e.kind == EnemyKind::GoblinElder ? std::string(T("Evil Eye Totem! Your power drops."))
@@ -1855,6 +1874,7 @@ float Game::launchEnemyProjectile(int fi) {
 void Game::foeTurn(int fi, bool projectileImpact) {
     Enemy& e = foes()[fi];
     ++e.turn;
+    if (kingActive) king.awakeningWards[fi] = 0;
     if (e.stunned || e.frozen) {
         addLog(e.frozen ? F("{0} is frozen and can't act!", foeName(e)) : F("{0} is stunned and can't act!", foeName(e)));
         floatText(foeBase(fi) + sf::Vector2f(0, -32.f * foeScale(fi)), "...", sf::Color(150, 200, 255), 22);
@@ -1865,6 +1885,7 @@ void Game::foeTurn(int fi, bool projectileImpact) {
     const Intent intent = e.intent;
     const int oldHp = hero.hp;
     enemyAct(fi, projectileImpact);
+    if (kingActive) kingAwakeningAction(fi, intent, oldHp - hero.hp);
     if (kingActive && e.alive && hero.hp < oldHp) {
         const int rank = kingPathRank(4);
         if (rank) e.hp = std::min(e.maxHp, e.hp + (oldHp - std::max(0, hero.hp)) * (4 + 4 * rank) / 100);
@@ -1883,15 +1904,17 @@ bool Game::tickEnemyStatus(int fi) {
     const sf::Vector2f base = foeBase(fi);
     const sf::Vector2f p = base + sf::Vector2f(-30.f, -12.f * foeScale(fi));
     if (e.poisonTurns > 0) {
-        const int d = std::max(1, static_cast<int>(e.poisonDmg * elemMul(e, E_POISON)));
+        const int d = kingAbsorbAwakeningWard(fi, std::max(1, static_cast<int>(e.poisonDmg * elemMul(e, E_POISON))));
         e.hp -= d;
+        if (kingActive) kingAwakeningThreshold(e);
         --e.poisonTurns;
         floatText(p, "-" + std::to_string(d), sf::Color(150, 255, 90), 18, 0.35f);
         burst(base, 10, sf::Color(130, 230, 80), 20.f, 60.f, 2.f, 3.f, 0.8f, -60.f);
     }
     if (e.burnTurns > 0) {
-        const int d = std::max(1, static_cast<int>(e.burnDmg * elemMul(e, E_FIRE)));
+        const int d = kingAbsorbAwakeningWard(fi, std::max(1, static_cast<int>(e.burnDmg * elemMul(e, E_FIRE))));
         e.hp -= d;
+        if (kingActive) kingAwakeningThreshold(e);
         --e.burnTurns;
         floatText(p + sf::Vector2f(0, 20), "-" + std::to_string(d), sf::Color(255, 150, 60), 18, 0.5f);
         burst(base, 12, sf::Color(255, 140, 40), 20.f, 70.f, 2.f, 3.5f, 0.7f, -120.f, true);

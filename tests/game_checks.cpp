@@ -2666,6 +2666,192 @@ void checkAwakenedArt() {
                         [](const ArtPic& pic) { return pic.ok; }));
 }
 
+void checkAwakenedEncounters(Game& g) {
+    g.kingActive = false;
+    g.mode = 0;
+    g.difficulty = CURSE_DIFFICULTY;
+    g.newRun(ClassType::Swordsman);
+    g.runSeed = 71517;
+    g.depth = 3 * g.bossSpacing();
+    const int second = g.depth;
+    assert(miniBoss(g.bossAtDepth(second)));
+    g.curse = 2;
+    assert(g.awakenedEncounter(NodeType::Elite, second) == 0);
+    std::array<int, 3> rooms{};
+    for (unsigned seed = 1; seed <= 128; ++seed) {
+        g.runSeed = seed;
+        for (int curse = 7; curse <= 9; ++curse) {
+            g.curse = curse;
+            rooms[curse - 7] += g.awakenedEncounter(NodeType::Fight, second) > 0;
+        }
+        g.curse = 8;
+        assert(g.awakenedEncounter(NodeType::Elite, second) == 2);
+        assert(g.awakenedEncounter(NodeType::Boss, second) == 1);
+    }
+    assert(rooms[0] > 0 && rooms[0] < rooms[1] && rooms[1] < rooms[2] && rooms[2] == 128);
+    g.runSeed = 71517;
+    g.curse = 8;
+    g.beginNode(NodeType::Boss, 0);
+    assert(g.mobs.front().squad.front().awakened);
+    for (int curse : {9, 10}) {
+        g.curse = curse;
+        for (auto node : {NodeType::Fight, NodeType::Elite, NodeType::Cursed, NodeType::Boss}) {
+            g.beginNode(node, 0);
+            for (const auto& mob : g.mobs)
+                for (const auto& enemy : mob.squad) assert(enemy.awakened);
+        }
+    }
+    const auto before = g.mobs.front().squad.front();
+    g.saveRun();
+    assert(g.loadRun());
+    const auto& restored = g.mobs.front().squad.front();
+    assert(restored.awakened && restored.hp == before.hp && restored.atk == before.atk);
+    assert(g.makeGuardianAdd(EnemyKind::SlimeKing).awakened);
+
+    g.curse = 0;
+    g.difficulty = ESCALATION_DIFFICULTY;
+    for (int mode : {0, 1}) {
+        g.mode = mode;
+        g.depth = second - 1;
+        assert(!g.makeEnemy(EnemyKind::Slime, false, ELITE_NONE).awakened);
+        assert(miniBoss(g.bossAtDepth(g.bossSpacing())) && miniBoss(g.bossAtDepth(second)));
+        g.genOptions();
+        assert(g.options.size() == 1 && g.options.front().type == NodeType::Boss);
+        g.depth = second;
+        g.beginNode(NodeType::Boss, 0);
+        assert(g.mobs.front().squad.front().awakened && g.makeGuardianAdd(EnemyKind::BoneLord).awakened);
+    }
+    g.mode = MODE_DAILY;
+    assert(!g.allEnemiesAwakened(second));
+
+    Enemy enemy;
+    enemy.hp = enemy.maxHp = 100;
+    enemy.atk = 50;
+    awakenEnemy(enemy);
+    awakenEnemy(enemy);
+    assert(enemy.hp == 115 && enemy.maxHp == 115 && enemy.atk == 54);
+
+    constexpr unsigned kinds = (1u << POSED_MONSTERS) - 1;
+    for (int id = 0; id < POSED_MONSTERS; ++id) {
+        g_art.loadAwakenedEnemies(1u << id, 1u << id);
+        const bool magma = id == MAGMA_POSES;
+        const auto type = magma ? EnemyKind::Dragon : static_cast<EnemyKind>(id);
+        for (int pose = 0; pose < MP_COUNT; ++pose)
+            assert(g_art.enemyAwakenedPic(type, magma, pose));
+    }
+    assert((g_art.awakeEnemyIdle & kinds) == 1u << MAGMA_POSES);
+    g_art.loadAwakenedEnemies(0, 0);
+    assert(!g_art.enemyAwakenedPic(EnemyKind::Dragon, true, MP_IDLE));
+}
+
+void checkRoyalAwakening(Game& g) {
+    g.kingDailySlot = false;
+    g.mode = MODE_DEMON_KING;
+    g.kingActive = true;
+    g.kingNewDifficulty = 1;
+    g.kingNewRule = KingRule::Persistent;
+    g.newKing();
+    g.king.seed = 71517;
+    g.king.phase = KingPhase::Invasion;
+    g.king.serial = 1;
+    g.finishInvasion(true);
+    g.finishInvasion(true);
+    assert(g.king.cursedPoints == 1);
+    g.king.phase = KingPhase::Invasion;
+    ++g.king.serial;
+    g.finishInvasion(false);
+    assert(g.king.cursedPoints == 1);
+    g.king.phase = KingPhase::Planning;
+    g.king.cursedPoints = 24;
+    g.state = State::KingRoomMenu;
+    g.kingSelected = KING_THRONE;
+    for (int ruler = 0; ruler < KR_COUNT; ++ruler) {
+        assert(g.kingRoyalUpgrade(ruler));
+        assert(g.kingRoyalUpgrade(ruler));
+        assert(!g.kingRoyalUpgrade(ruler));
+    }
+    assert(g.king.cursedPoints == 0 && g.loadKing());
+    assert(g.king.royal[KR_KING] == 2 && g.king.royal[KR_QUEEN] == 2);
+    g.king.dp = 1000;
+    g.kingSelected = 0;
+    assert(g.kingRecruit(0) && g.kingRecruit(5));
+    const int slime = static_cast<int>(g.king.roster.size()) - 2;
+    const int lich = slime + 1;
+    for (int i : {slime, lich}) {
+        g.king.roster[i].xp = 48;
+        assert(g.kingEvolve(i));
+    }
+    assert(g.kingAwakenDefender(slime));
+    assert(!g.kingCanAwakenDefender(lich));
+    g.king.roster[lich].room = -1;
+    assert(g.kingAwakenDefender(lich));
+    assert(!g.kingCanAssign(0, g.king.roster[lich]));
+    assert(g.loadKing() && g.king.roster[slime].awakened && g.king.roster[lich].awakened);
+    g.king.dailyDay = 20261207;
+    assert(!g.kingCanAwakenDefender(slime));
+    g.king.dailyDay = 0;
+    g.king.command = true;
+    g.king.pendingEvent = -1;
+    g.king.wins = 8;
+    g.startInvasion();
+    assert(g.king.grouped);
+    g.king.room = KING_THRONE;
+    g.king.rulerStage = 1;
+    g.enterKingRoom();
+    assert(g.inBattle() && g.foeCount() == 2);
+    auto& queen = g.foes().front();
+    const int queenMax = queen.maxHp;
+    assert(queen.demonKing && queen.awakened && g.foes()[1].awakened);
+    queen.hp = queenMax / 2;
+    g.kingAwakeningThreshold(queen);
+    const int ward = g.king.awakeningWards[0];
+    assert(ward > 0 && g.king.awakeningWeak >= 0);
+    assert(g.kingAbsorbAwakeningWard(0, ward) == 0);
+    g.kingAwakeningThreshold(queen);
+    assert(!g.king.awakeningWards[0]);
+    g.kingAwakeningAction(1, Intent::Heavy, 10);
+    assert(g.king.royalMarked >= 0);
+    g.kingAwakeningAction(0, Intent::Attack, 10);
+    assert(g.king.royalMarked == -1 && queen.hp > queenMax / 2);
+    g.kingActivate(W_KING_DECREE);
+    assert(g.king.decreeArmed);
+    g.skillCasting = true;
+    assert(g.kingReduceSkillDamage(20) == 10 && g.kingReduceSkillDamage(20) == 20);
+    g.skillCasting = false;
+    assert(g.saveKing() && g.loadKing());
+    assert(g.king.decreeUsed && g.king.oathMarked && g.king.awakeningUsed == 3u);
+    g.advanceKing();
+    g.enterKingRoom();
+    assert(g.partyScene && g.king.decreeUsed && g.king.awakeningUsed == 3u);
+    assert(g.foes()[0].awakened && g.foes()[1].awakened);
+
+    // Watch spends its decree on the first damaging skill without a button press.
+    g.king.command = false;
+    g.king.decreeUsed = false;
+    g.skillCasting = true;
+    assert(g.kingReduceSkillDamage(20) == 10 && g.king.decreeUsed);
+    g.skillCasting = false;
+    g.king.awakeningUsed = 0;
+    g.king.awakeningWards.fill(0);
+    auto& squad = g.foes();
+    squad = {g.makeEnemy(EnemyKind::Lich, false, ELITE_NONE), g.makeEnemy(EnemyKind::SlimeKing, false, ELITE_NONE),
+             g.makeEnemy(EnemyKind::ForgeTitan, false, ELITE_NONE)};
+    for (auto& defender : squad) defender.awakened = true;
+    g.chooseIntent(0);
+    assert(squad[0].intent == Intent::Curse);
+    g.foeTurn(0, false);
+    assert(g.king.awakeningWeak == g.kingStrongestInvader() && (g.king.awakeningUsed & 1u));
+    squad[1].hp = squad[1].maxHp / 2;
+    g.kingAwakeningThreshold(squad[1]);
+    assert(g.king.awakeningWards[1] > 0);
+    g.king.awakeningWards[1] = 0;
+    g.chooseIntent(2);
+    assert(squad[2].intent == Intent::Shield);
+    g.foeTurn(2, false);
+    assert(g.king.awakeningWards[1] > 0 && g.king.awakeningWards[0] == 0);
+    g.kingActive = false;
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -2857,6 +3043,8 @@ int main() {
             std::cout << "Loot depth " << depth << ", bonus " << bonus << ": " << legendary / 1000.0 << "% legendary\n";
         }
     }
+    checkAwakenedEncounters(game);
+    checkRoyalAwakening(game);
     game.window.close();
     fs::remove_all(prefix);
     std::cout << "Game checks passed\n";

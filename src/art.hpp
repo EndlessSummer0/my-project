@@ -58,6 +58,16 @@ struct Art {
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
+    static constexpr const char* MON_NAMES[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
+                                                 "ogre", "golem", "dragon", "demon", "queen", "mimic",
+                                                 "slime_king", "bone_lord", "swamp_matriarch", "lich",
+                                                 "ogre_chief", "forge_titan", "pit_lord",
+                                                 "vampire_lord", "goblin_elder", "mimic_king", "demon_king"};
+    ArtPic enemyAwakened[POSED_MONSTERS][MP_COUNT];
+    unsigned awakeEnemyIdle = 0, awakeEnemyCombat = 0;
+#ifdef DUNGEON_EMBED_ART
+    const ArtBlob* awakeEnemyIndex[POSED_MONSTERS][MP_COUNT]{};
+#endif
     ArtPic monster[ENEMY_KINDS];   // mini-bosses without their own picture use their base monster's
     ArtPic monPose[POSED_MONSTERS][MP_COUNT];   // only the kinds in the current battle are loaded
     unsigned posesLoaded = 0;                   // bit per monster kind
@@ -218,6 +228,32 @@ struct Art {
         posesLoaded = kinds;
     }
 
+    const ArtPic* enemyAwakenedPic(EnemyKind k, bool alt, int pose) const {
+        if (pose < 0 || pose >= MP_COUNT) return nullptr;
+        const auto& picture = enemyAwakened[monsterPoseSlot(k, alt)][pose];
+        return on() && picture.ok ? &picture : nullptr;
+    }
+
+    void loadAwakenedEnemies(unsigned idle, unsigned combat) {
+        if (!on()) idle = combat = 0;
+        if (idle == awakeEnemyIdle && combat == awakeEnemyCombat) return;
+        for (int id = 0; id < POSED_MONSTERS; ++id) {
+            for (int pose = 0; pose < MP_COUNT; ++pose) {
+                const unsigned mask = pose == MP_IDLE ? idle : combat;
+                auto& picture = enemyAwakened[id][pose];
+                if (!(mask & (1u << id))) {
+                    if (picture.ok) picture = ArtPic{};
+                }
+#ifdef DUNGEON_EMBED_ART
+                else if (!picture.ok && awakeEnemyIndex[id][pose])
+                    loadPic(*awakeEnemyIndex[id][pose], &picture);
+#endif
+            }
+        }
+        awakeEnemyIdle = idle;
+        awakeEnemyCombat = combat;
+    }
+
     static bool classOnly(std::string_view name) {
         if (name.rfind("walk_", 0) == 0 || name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) return true;
         return name.rfind("hero_", 0) == 0 && name.substr(name.size() - 5) != "_idle";
@@ -311,7 +347,17 @@ struct Art {
         std::array<int, PAINTED_HERO_COUNT> next{};
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (classOnly(name)) {
+            if (name.rfind("awake_mon_", 0) == 0) {
+                const auto stem = name.substr(10);
+                for (int id = 0; id < POSED_MONSTERS; ++id) {
+                    const std::string_view kind = id == MAGMA_POSES ? "dragon_magma_idle" : MON_NAMES[id];
+                    if (stem.size() <= kind.size() || stem.substr(0, kind.size()) != kind ||
+                        stem[kind.size()] != '_') continue;
+                    for (int pose = 0; pose < MP_COUNT; ++pose)
+                        if (stem.substr(kind.size() + 1) == MON_POSE[pose])
+                            awakeEnemyIndex[id][pose] = &blob;
+                }
+            } else if (classOnly(name)) {
                 const auto stem = name.substr(5);
                 for (int id = 0; id < PAINTED_HERO_COUNT; ++id) {
                     const std::string_view cls = HERO_NAMES[id];

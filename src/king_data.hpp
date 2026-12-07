@@ -81,6 +81,7 @@ struct KingDefender {
     bool evolved = false;
     Item gear;
     int kills = 0;
+    bool awakened = false;
     int level() const { return 1 + std::min(4, xp / 12); }
 };
 struct KingSlot {
@@ -118,7 +119,21 @@ inline int kingGroupsFor(int serial, int goal) {
     if (serial >= goal) return 6;
     return serial >= 28 ? 5 : serial >= 20 ? 4 : serial >= 12 ? 3 : serial >= 6 ? 2 : 1;
 }
+constexpr int KING_AWAKEN_DEFENDER_COST = 75;
+constexpr int KING_ROYAL_COST[] = {4, 8};
+enum KingRoyal { KR_KING, KR_QUEEN, KR_COUNT };
+constexpr bool kingAwakenable(EnemyKind kind) {
+    return kind == EnemyKind::SlimeKing || kind == EnemyKind::Lich || kind == EnemyKind::ForgeTitan;
+}
+
 struct KingCampaign {
+    int cursedPoints = 0;
+    std::array<int, KR_COUNT> royal{};
+    unsigned awakeningUsed = 0;
+    std::array<int, 3> awakeningWards{};
+    int royalMarked = -1, awakeningWeak = -1;
+    bool oathMarked = false;
+    bool decreeArmed = false, decreeUsed = false;
     int shortRestriction = 0, longRestriction = 0;
     bool defense28() const { return shortRestriction > 0 && difficulty == 2 && !dailyDay; }
     int potionLimit() const { return defense28() ? 5 : 3; }
@@ -202,7 +217,8 @@ enum KingWidget {
     W_KING_VAULT = 2170, W_KING_GEAR, W_KING_UNEQUIP, W_KING_SELL_ITEM, W_KING_DISCARD,
     W_KING_REMOVE_UNIT, W_KING_LOOT, W_KING_SCOUT,
     W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260, W_KING_SKIP = 2270, W_KING_UPGRADE, W_KING_HELP, W_KING_BOOK, W_KING_BOOK_CATEGORY, W_KING_BOOK_FAMILY,
-    W_KING_BOOK_SORT, W_KING_BOOK_PREV, W_KING_BOOK_NEXT, W_KING_DAILY, W_KING_DAILY_RESUME, W_KING_DAILY_RECRUIT, W_KING_DAILY_BEGIN = 2300, W_KING_DAILY_BACKUP
+    W_KING_BOOK_SORT, W_KING_BOOK_PREV, W_KING_BOOK_NEXT, W_KING_DAILY, W_KING_DAILY_RESUME, W_KING_DAILY_RECRUIT, W_KING_DAILY_BEGIN = 2300, W_KING_DAILY_BACKUP,
+    W_KING_AWAKEN_ROYAL = 2320, W_KING_AWAKEN_UNIT = 2322, W_KING_DECREE
 };
 
 static_assert(W_KING_RULE + 3 <= W_KING_CONFIRM && W_KING_SET_ROOM + 5 <= W_KING_CONTROL);

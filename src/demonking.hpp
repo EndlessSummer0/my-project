@@ -1,6 +1,7 @@
 // Included after the shared drawing, combat, and persistence implementations.
 #pragma once
 #include <tuple>
+#include "king_awakening.hpp"
 
 bool kingLayoutValid(unsigned mask);
 bool kingAdjacent(int a, int b);
@@ -44,6 +45,9 @@ bool kingFormationFits(const KingCampaign& king, unsigned mask, int room, const 
         if (&unit != extra && unit.room == room && unit.hp > 0 && !unit.recovery)
             ++used[static_cast<int>(KING_WEIGHTS[unit.recruit])];
     }
+    if (extra && extra->awakened && std::any_of(king.roster.begin(), king.roster.end(), [&](const KingDefender& unit) {
+            return &unit != extra && unit.room == room && unit.awakened;
+        })) return false;
     if (extra) ++used[static_cast<int>(KING_WEIGHTS[extra->recruit])];
     return used[2] <= slots[2] && used[2] + used[1] <= slots[2] + slots[1] &&
            used[2] + used[1] + used[0] <= slots[2] + slots[1] + slots[0];
@@ -128,6 +132,14 @@ bool Game::saveKing() {
         << king.trapDamage << ' ' << king.potions << ' ' << king.treasureBonus << ' ' << king.lostDP;
     for (int choice : king.perks) out << ' ' << choice;
     if (king.dailyDay) out << "\nkingDaily " << king.dailyDay << ' ' << king.dailyOfficial;
+    if (!king.dailyDay) {
+        out << "\nkingAwakening " << king.cursedPoints << ' ' << king.royal[KR_KING] << ' ' << king.royal[KR_QUEEN]
+            << "\nkingAwakenedDefenders";
+        for (const auto& unit : king.roster) if (unit.awakened) out << ' ' << unit.id;
+        out << "\nkingAwakeningCombat " << king.awakeningUsed << ' ' << king.royalMarked
+            << ' ' << king.decreeArmed << ' ' << king.decreeUsed << ' ' << king.oathMarked << ' ' << king.awakeningWeak;
+        for (int ward : king.awakeningWards) out << ' ' << ward;
+    }
     out << "\nkingReviveAttempts " << king.reviveAttempts;
     if (king.grouped) {
         out << "\npartyProgress";
@@ -273,6 +285,23 @@ bool Game::loadKing() {
                              value(8),value(9),value(10),value(11),value(12),std::min(value(13), saved.potionLimit())};
     }
     const auto unitProgress = getInts(kv, "defenderProgress");
+    const auto awakenedIds = getInts(kv, "kingAwakenedDefenders");
+    const auto awakening = getInts(kv, "kingAwakening");
+    if (!saved.dailyDay && awakening.size() == 3) {
+        saved.cursedPoints = std::clamp(awakening[0], 0, 1000000);
+        for (int ruler = 0; ruler < KR_COUNT; ++ruler)
+            saved.royal[ruler] = std::clamp(awakening[ruler + 1], 0, 2);
+    }
+    const auto awakeningCombat = getInts(kv, "kingAwakeningCombat");
+    if (!saved.dailyDay && saved.phase == KingPhase::Invasion && awakeningCombat.size() == 9) {
+        saved.awakeningUsed = static_cast<unsigned>(awakeningCombat[0]) & 7u;
+        saved.royalMarked = std::clamp(awakeningCombat[1], -1, 2);
+        saved.decreeArmed = awakeningCombat[2] == 1;
+        saved.decreeUsed = awakeningCombat[3] == 1;
+        saved.oathMarked = awakeningCombat[4] == 1;
+        saved.awakeningWeak = std::clamp(awakeningCombat[5], -1, 2);
+        for (int i = 0; i < 3; ++i) saved.awakeningWards[i] = std::clamp(awakeningCombat[6 + i], 0, 10000);
+    }
     const auto grid = getInts(kv, "grid");
     if (grid.size() == 1 + 3 * (KING_ROOMS - KING_LEGACY_ROOMS)) {
         saved.built = static_cast<unsigned>(grid[0]) & ((1u << KING_ROOMS) - 1);
@@ -405,6 +434,10 @@ bool Game::loadKing() {
         }
         for (std::size_t j = 0; j + 1 < defenderKills.size(); j += 2)
             if (defenderKills[j] == unit.id) { unit.kills = std::clamp(defenderKills[j + 1], 0, 300000); break; }
+        unit.awakened = !saved.dailyDay && unit.evolved && kingAwakenable(kingEvolution(KING_RECRUITS[unit.recruit].kind)) &&
+                        std::find(awakenedIds.begin(), awakenedIds.end(), unit.id) != awakenedIds.end();
+        if (unit.awakened && unit.room >= 0 && std::any_of(saved.roster.begin(), saved.roster.end(),
+            [&](const KingDefender& other) { return other.awakened && other.room == unit.room; })) return false;
         unit.hp = std::clamp(unit.hp, 0, kingDefenderMax(unit));
         if (unit.recovery) unit.hp = 0;
         if (!unit.hp && !unit.recovery) unit.recovery = 1;
@@ -441,7 +474,7 @@ bool Game::loadKing() {
 
 int Game::kingDefenderMax(const KingDefender& unit) const {
     const int base = ENEMIES[static_cast<int>(KING_RECRUITS[unit.recruit].kind)].hp;
-    return base + base * (unit.level() - 1) / 20 + (unit.evolved ? std::max(4, base / 6) : 0) + kingGearStat(unit.gear, ST_HP);
+    return base + base * (unit.level() - 1) / 20 + (unit.evolved ? std::max(4, base / 6) : 0) + kingGearStat(unit.gear, ST_HP) + (unit.awakened ? std::max(3, base / 12) : 0);
 }
 
 void Game::openKing() {
@@ -684,6 +717,13 @@ void Game::advanceKing() {
 
 void Game::enterKingRoom() {
     if (kingInParty() && !partyEntering) { enterPartyRoom(); return; }
+    if (partyCheckpoint.empty()) {
+        king.awakeningUsed = 0;
+        king.awakeningWards.fill(0);
+        king.royalMarked = king.awakeningWeak = -1;
+        king.oathMarked = false;
+        king.decreeArmed = king.decreeUsed = false;
+    }
     king.entered |= 1u << king.room;
     if (king.hp < 0) {
         king.hp = hero.maxHp;
@@ -765,7 +805,8 @@ void Game::enterKingRoom() {
         Enemy defender = makeEnemy(unit.evolved ? kingEvolution(base) : base, false, ELITE_NONE);
         const auto& stats = ENEMIES[static_cast<int>(base)];
         defender.atk = stats.atk + (unit.level() - 1) / 2 + (unit.evolved ? 3 : 0);
-        defender.atk += kingGearStat(unit.gear, ST_ATK);
+        defender.atk += kingGearStat(unit.gear, ST_ATK) + (unit.awakened ? 2 : 0);
+        defender.awakened = unit.awakened;
         defender.def = stats.def + kingGearStat(unit.gear, ST_DEF);
         defender.mr = stats.mr + kingGearStat(unit.gear, ST_RES);
         defender.kingMagic = kingGearStat(unit.gear, ST_MAG);
@@ -788,7 +829,9 @@ void Game::enterKingRoom() {
         if (!queenSeen) { queenSeen = 1; saveProfile(); }
         Enemy queen = makeEnemy(EnemyKind::Queen, false, ELITE_NONE);
         queen.demonKing = true;
+        queen.awakened = king.royal[KR_QUEEN] == 2;
         queen.atk = DEMON_KING_STATS.atk + (king.level() - 1) * 2 + kingPerkStrength(0);
+        queen.atk += king.royal[KR_QUEEN];
         queen.def = DEMON_KING_STATS.def; queen.mr = DEMON_KING_STATS.mr;
         queen.maxHp = kingMaxHp() * (100 + kingChaosBonus(king.room) + (regen ? 20 : 0)) / 100;
         queen.hp = std::min(queen.maxHp, king.kingHp + queen.maxHp - kingMaxHp() +
@@ -800,8 +843,14 @@ void Game::enterKingRoom() {
             auto& kingSeen = profile.kingRecords[static_cast<int>(EnemyKind::DemonKing)][0];
             if (!kingSeen) { kingSeen = 1; saveProfile(); }
             Enemy consort = makeEnemy(EnemyKind::DemonKing, false, ELITE_NONE);
-            consort.hp = consort.maxHp = std::max(1, queen.maxHp * 60 / 100);
-            consort.atk = std::max(1, queen.atk * 85 / 100);
+            const int queenBonusHp = 6 * king.royal[KR_QUEEN] *
+                (100 + 10 * (king.slots[KING_THRONE].level - 1)) / 100 *
+                (100 + kingChaosBonus(king.room) + (regen ? 20 : 0)) / 100;
+            consort.hp = consort.maxHp = std::max(1, (queen.maxHp - queenBonusHp) * 60 / 100);
+            consort.atk = std::max(1, (queen.atk - king.royal[KR_QUEEN]) * 85 / 100);
+            consort.awakened = king.royal[KR_KING] == 2;
+            consort.hp = consort.maxHp += 5 * king.royal[KR_KING];
+            consort.atk += king.royal[KR_KING];
             consort.def = queen.def + 2;
             consort.mr = queen.mr;
             consort.shownHp = consort.ghostHp = static_cast<float>(consort.hp);
@@ -929,6 +978,7 @@ void Game::finishInvasion(bool won) {
     }
     saveProfile();
     const int oldMax = kingMaxHp();
+    if (won && !king.dailyDay) king.cursedPoints = std::min(1000000, king.cursedPoints + 1);
     if (won) { ++king.wins; king.xp = std::min(180, king.xp + 15 + std::max(0, king.waveThreat) * 3); }
     if (won) king.kingHp = std::min(kingMaxHp(), king.kingHp + (kingMaxHp() - oldMax) + 18 + 2 * king.level());
     king.showVictory = won && king.finalAssault && !king.completed;
@@ -1107,6 +1157,8 @@ void Game::kingWidgets() {
             addWidget(kingAction(3), W_KING_SKIP);
             addWidget(kingAction(0), W_KING_BACK);
             addWidget(KING_CONTROL_BUTTON, W_KING_CONTROL);
+            if (king.command && kingDecreeAvailable() && !king.decreeArmed)
+                addWidget(kingAction(2), W_KING_DECREE);
             if (kingWaiting() && kingInParty()) {
                 for (int i = 0; i < king.party; ++i)
                     if (!king.trails[i].result) addWidget(partyTargetButton(i), W_KING_TARGET + i);
@@ -1168,7 +1220,11 @@ void Game::kingWidgets() {
             if (!kingConfirmEvolution && !kingConfirmRemove) {
                 for (int i = 0; i < static_cast<int>(king.roster.size()); ++i) addWidget(kingManageCard(i), W_KING_UNIT + i);
                 if (!king.roster.empty()) {
-                    addWidget(kingAction(4), W_KING_EVOLVE);
+                    const auto& unit = king.roster[kingManagedUnit];
+                    if (!king.dailyDay && unit.evolved &&
+                        kingAwakenable(kingEvolution(KING_RECRUITS[unit.recruit].kind)) && !unit.awakened) {
+                        if (kingCanAwakenDefender(kingManagedUnit)) addWidget(kingAction(4), W_KING_AWAKEN_UNIT);
+                    } else addWidget(kingAction(4), W_KING_EVOLVE);
                     addWidget(kingAction(2), W_KING_GEAR);
                     addWidget(kingAction(3), W_KING_REMOVE_UNIT);
                 }
@@ -1216,6 +1272,10 @@ void Game::kingWidgets() {
                 addWidget(kingAction(4), W_KING_BUILD);
                 break;
             }
+            if (kingSelected == KING_THRONE && !king.dailyDay)
+                for (int ruler = 0; ruler < KR_COUNT; ++ruler)
+                    if (king.royal[ruler] < 2 && king.cursedPoints >= KING_ROYAL_COST[king.royal[ruler]])
+                        addWidget(kingRoyalButton(ruler), W_KING_AWAKEN_ROYAL + ruler);
             if (kingSelected > 0 && king.slots[kingSelected].level < 3)
                 addWidget(kingAction(3), W_KING_UPGRADE);
             if (kingSelected != KING_THRONE) {
@@ -1323,6 +1383,12 @@ void Game::kingActivate(int id) {
         return;
     }
     if (state == State::Battle || state == State::KingTravel) {
+        if (id == W_KING_DECREE && king.command && kingDecreeAvailable() && !king.decreeArmed) {
+            KingCampaign before = king;
+            king.decreeArmed = true;
+            kingCommit(std::move(before));
+            return;
+        }
         if (id == W_KING_SPEED) {
             KingCampaign before = king;
             king.speed = king.speed == 4 ? 1 : king.speed * 2;
@@ -1449,6 +1515,10 @@ void Game::kingActivate(int id) {
             else audio.play(Sfx::Error);
             return;
         }
+        if (id == W_KING_AWAKEN_UNIT && !kingConfirmEvolution && !kingConfirmRemove) {
+            if (!kingAwakenDefender(kingManagedUnit)) audio.play(Sfx::Error);
+            return;
+        }
         if (id == W_KING_EVOLVE && !king.roster.empty()) {
             const auto& unit = king.roster[kingManagedUnit];
             const auto base = KING_RECRUITS[unit.recruit].kind;
@@ -1513,6 +1583,10 @@ void Game::kingActivate(int id) {
         kingSelected = id - W_KING_ROOM;
         state = State::KingRoomMenu;
         focusId = -1;
+        return;
+    }
+    if (id >= W_KING_AWAKEN_ROYAL && id < W_KING_AWAKEN_ROYAL + KR_COUNT) {
+        if (!kingRoyalUpgrade(id - W_KING_AWAKEN_ROYAL)) audio.play(Sfx::Error);
         return;
     }
     if (id == W_KING_UPGRADE) { if (!kingUpgradeRoom()) audio.play(Sfx::Error); return; }
@@ -1647,6 +1721,9 @@ void Game::drawKing() {
               (kingGroups(king.serial) > 1 ? " | " + F("Group {0} of {1}", king.group + 1, kingGroups(king.serial)) : std::string());
         if (!awaitingCommand || !kingInParty())
             drawTextFit(window, battleLabel, 400.f, 385.f, 17, 720.f, champion && awaitingCommand ? sf::Color(255, 214, 115) : heading, true);
+        if (kingDecreeAvailable() && (king.command || king.decreeArmed))
+            drawButton(window, kingAction(2), T(king.decreeArmed ? "Decree ready" : "Arm royal decree"),
+                       focused(W_KING_DECREE), !king.decreeArmed, "", 12);
         if (awaitingCommand && kingInParty()) {
             const int fi = partyOrder[partyCursor] - 3;
             drawTextFit(window, F("Command {0} · Choose a hero", foeName(foes()[fi])), 400.f, 386.f, 15, 720.f, heading, true);
@@ -1839,10 +1916,10 @@ void Game::drawKing() {
                 drawPanel(window, {24.f, 120.f, 211.f, 314.f});
                 RS art;
                 art.transform.translate(129.f, 235.f).scale(1.9f, 1.9f);
-                drawEnemySprite(window, art, unit.evolved ? evo : base, time);
+                drawEnemySprite(window, art, unit.evolved ? evo : base, time, false, 0.f, 0.f, sf::Color::White, MP_NONE, unit.awakened);
                 drawTextFit(window, T(ENEMIES[static_cast<int>(unit.evolved ? evo : base)].name),
                             129.f, 254.f, 17, 190.f, heading, true);
-                const int attack = ENEMIES[static_cast<int>(base)].atk + (unit.level() - 1) / 2 + (unit.evolved ? 3 : 0) + kingGearStat(unit.gear, ST_ATK);
+                const int attack = ENEMIES[static_cast<int>(base)].atk + (unit.level() - 1) / 2 + (unit.evolved ? 3 : 0) + (unit.awakened ? 2 : 0) + kingGearStat(unit.gear, ST_ATK);
                 drawText(window, F("Level {0} | ATK {1}", unit.level(), attack), 38.f, 292.f, 13, copy);
                 drawText(window, F("HP {0}/{1}", unit.hp, kingDefenderMax(unit)), 38.f, 318.f, 13, copy);
                 drawText(window, unit.level() == 5 ? T("Max level") : F("XP to next level: {0}", 12 - unit.xp % 12),
@@ -1862,6 +1939,10 @@ void Game::drawKing() {
                                   kingDefenderMax(evolved), kingEvolutionPrice(unit)), 400.f, 225.f, 17, copy, true);
                 drawText(window, T("Evolution requires level 5."), 400.f, 265.f, 15, copy, true);
                 drawButton(window, kingAction(4), T("Confirm evolution"), focused(W_KING_CONFIRM), ready, "", 12);
+            } else if (!kingConfirmEvolution && !king.dailyDay && unit.evolved && kingAwakenable(evo)) {
+                drawTextFit(window, T(kingAwakenedDescription(evo)), 247.f, 416.f, 12, 520.f, heading);
+                drawButton(window, kingAction(4), unit.awakened ? T("Awakened") : F("Awaken: {0} DP", KING_AWAKEN_DEFENDER_COST),
+                           focused(W_KING_AWAKEN_UNIT), kingCanAwakenDefender(kingManagedUnit), "", 12);
             } else if (!kingConfirmEvolution) drawButton(window, kingAction(4), T("Evolution"), focused(W_KING_EVOLVE),
                                                           base != evo && !unit.evolved);
         }
@@ -1920,6 +2001,9 @@ void Game::drawKing() {
                     count * 30, king.treasureBonus, king.earned - count * 30 - king.treasureBonus - king.bounty - 10 * king.fled, king.earned),
                     400.f, 340.f, 16, 720.f, heading, true);
         drawText(window, F("Retreats: {0} DP | Bounties: {1} DP", 10 * king.fled, king.bounty), 400.f, 366.f, 13, copy, true);
+        if (!king.lost && !king.dailyDay)
+            drawTextFit(window, F("+1 cursed point · Total: {0}", king.cursedPoints), 400.f, 392.f,
+                        14, 720.f, heading, true);
         const bool ended = king.lost && king.rule != KingRule::Persistent;
         if (king.lost && !ended) drawText(window, F("Defeat cost: {0} DP. Defenders are recovering.", king.lostDP),
                                            400.f, 393.f, 15, copy, true);
@@ -2032,6 +2116,19 @@ void Game::drawKing() {
                     400.f, 145.f, 13, 720.f, KING_FAMILY_COLORS[i], true);
         break;
     }
+    if (kingSelected == KING_THRONE && !king.dailyDay) {
+        drawTextFit(window, F("Cursed points: {0}", king.cursedPoints), 400.f, 170.f, 13, 400.f, heading, true);
+        for (int ruler = 0; ruler < KR_COUNT; ++ruler) {
+            const auto card = kingRoyalButton(ruler);
+            const int tier = king.royal[ruler];
+            const auto name = T(ruler == KR_KING ? "Demon King" : "Demon Queen");
+            const auto status = tier == 2 ? T("Awakened") : F(tier == 0 ? "Evolve: {0} cursed points" : "Awaken: {0} cursed points", KING_ROYAL_COST[tier]);
+            drawTextFit(window, F("{0} · {1}", name, status), card.left + card.width / 2.f,
+                        card.top - 19.f, 15, card.width, heading, true);
+            drawButton(window, card, T(kingRoyalDescription(ruler, tier)), focused(W_KING_AWAKEN_ROYAL + ruler),
+                       tier < 2 && king.cursedPoints >= KING_ROYAL_COST[tier], "", 11);
+        }
+    }
     if (kingSelected != 0 && kingSelected != KING_THRONE)
         drawButton(window, kingAction(4), F("Remove: +{0} DP", kingRoomUpgradeRefund(kingSelected)), focused(W_KING_REMOVE), true, "", 12);
     if (kingSelected != 0) {
@@ -2040,7 +2137,7 @@ void Game::drawKing() {
         const auto effect = kingUpgradeEffect(slot.type, cost ? slot.level + 1 : slot.level);
         const auto level = cost ? F("Level {0} to {1} · {2}", slot.level, slot.level + 1, effect)
                                 : F("Room level {0} · {1}", slot.level, effect);
-        drawTextFit(window, level, 400.f, 162.f, 13, 730.f, heading, true);
+        drawTextFit(window, level, 400.f, kingSelected == KING_THRONE && !king.dailyDay ? 151.f : 162.f, 13, 730.f, heading, true);
         if (cost)
             drawButton(window, kingAction(3), F("Upgrade: {0} DP", cost), focused(W_KING_UPGRADE), king.dp >= cost, "", 12);
     }
@@ -2166,7 +2263,7 @@ int Game::kingPerkStrength(int path) const {
 
 int Game::kingMaxHp() const {
     const int raw = DEMON_KING_STATS.hp + (king.level() - 1) * 6 + (king.perks[0] == 1 ? 8 : 0);
-    return raw * (100 + 10 * (king.slots[KING_THRONE].level - 1)) / 100;
+    return (raw + 6 * king.royal[KR_QUEEN]) * (100 + 10 * (king.slots[KING_THRONE].level - 1)) / 100;
 }
 
 int Game::kingPendingPerk() const {
@@ -2205,6 +2302,8 @@ bool Game::kingWaiting() const {
 
 std::pair<Intent, int> Game::kingSpecial(int fi) const {
     const auto& e = foes()[fi];
+    const auto opening = kingAwakenedMove(fi);
+    if (opening.second >= 0) return opening;
     if (e.demonKing) {
         if (!e.phase2 && e.hp * 2 <= e.maxHp) return {Intent::Fly, 0};
         if (e.phase2) return {Intent::Drain, 1};

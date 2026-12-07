@@ -56,6 +56,7 @@ struct Hero {
 
 struct Enemy {
     bool demonKing = false;
+    bool awakened = false;
     EnemyKind kind{};
     int elite = ELITE_NONE;
     int hp = 1, maxHp = 1, atk = 0, def = 0, mr = 0, dodgeBonus = 0;
@@ -457,6 +458,18 @@ struct Game {
     void buildBackground();
     Enemy makeEnemy(EnemyKind k, bool follower, int elite);
     void spawnMobs();
+    bool allEnemiesAwakened(int atDepth) const;
+    int awakenedEncounter(NodeType type, int atDepth) const;
+    void kingAwakeningThreshold(Enemy& defender);
+    void kingAwakeningAction(int fi, Intent intent, int damage);
+    std::pair<Intent, int> kingAwakenedMove(int fi) const;
+    int kingAbsorbAwakeningWard(int fi, int damage);
+    int kingReduceSkillDamage(int damage);
+    bool kingRoyalUpgrade(int ruler);
+    bool kingCanAwakenDefender(int index) const;
+    bool kingAwakenDefender(int index);
+    bool kingDecreeAvailable() const;
+    int kingStrongestInvader() const;
     void curseEnemy(Enemy& e);
     void openCursedAltar(bool used = false);
     void openMap();
