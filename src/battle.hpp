@@ -156,6 +156,13 @@ void Game::startBattle(int mobIdx) {
     if (kingActive) contextTip(TipCommand, "Command: choose a target and an attack. Watch: let the game direct your defenders.");
     else if (std::any_of(foes().begin(), foes().end(), [](const Enemy& e) { return e.alive && e.intent == Intent::Heavy; }))
         contextTip(TipHeavy, "Watch enemy intentions. Defend before a heavy hit.");
+    // Battle poses of the monsters in this fight (the others are freed).
+    unsigned poseKinds = 0;
+    for (int i = 0; i < foeCount(); ++i) {
+        const int base = static_cast<int>(baseEnemy(foes()[i].kind));
+        if (base < POSED_MONSTERS) poseKinds |= 1u << base;
+    }
+    g_art.loadMonsterPoses(poseKinds);
     targetIdx = firstAlive();
     shownHeroHp = ghostHeroHp = static_cast<float>(hero.hp);
     audio.playTrack(boss ? Track::Boss : Track::Battle);

@@ -253,7 +253,7 @@ struct Game {
     Hero hero;
     int difficulty = 1, mode = 0, relic = 0;
     int curse = 0;                 // curse level of this run (Hard only)
-    int recPage = 0;               // Records screen: 0 records, 1 bestiary
+    int recPage = 0;               // Records screen: 0 records, 1 bestiary, 2 area bosses, 3 hero builds
     int depth = 0;
     unsigned runSeed = 1;
     NodeType nodeType = NodeType::Fight;
@@ -758,6 +758,7 @@ struct Game {
     void drawOptions();
     void drawRecords();
     void drawBestiary();
+    void drawBuildTips();
     void drawCharacter();
     void drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item* compare);
     void drawItemTooltip(const Item& it, float x, float y, const Item* compare);

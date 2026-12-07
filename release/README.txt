@@ -15,6 +15,8 @@ Menu
   Curse levels: win Story on Hard to unlock Curse 1, then win at each level to unlock the next (up to 10).
     Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
   Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
+  Records -> Hero builds: which attributes to raise for each class, with a tip for its skills.
+  Heroes and monsters have painted attack, special, hurt and defeated poses in battle.
   Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.

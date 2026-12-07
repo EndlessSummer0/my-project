@@ -17,6 +17,7 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **The run**: a map of rooms where you choose your path (battle, elite, merchant, campfire, treasure, boss, cursed altar, cursed elites).
   - **Cursed Elites** (`NodeType::Cursed`, depth 4+, rare): every monster is elite and +30% HP / +15% ATK (`curseEnemy`). Clearing the room gives a Legendary item and opens a Cursed Altar (`openCursedAltar`, also rebuilt on reload).
 - **Curse levels** (Hard + Story only, `CURSE_DESCS`, `MAX_CURSE` 10): winning Story on Hard at curse N unlocks N+1 (`profile.curseUnlocked`). The Difficulty button steps Hard → Hard, Curse 1 → ... Each level adds one rule on top of the lower ones (`cursed(rule)`), and the score gets +15% per level. Saved as `curse` in the profile and run save; `scoreCurse` holds each high score's level.
+- **Hero builds**: the fourth page of Records (`recPage` 3, `drawBuildTips`, `BUILD_TIPS` in `screens.hpp`): for each class, the attributes to raise (`ATTR_SHORT`) and a short tip. Tips must fit 4 lines in all 4 languages; check with a screenshot.
 - **Bestiary**: a second page of Records (`recPage`, `drawBestiary`). `profile.bestiary` counts kills per `EnemyKind` (saved as `bestiary`). Monsters never killed show as "???". Only append new kinds at the end.
 - **Daily challenge** (`MODE_DAILY` = mode 2): Story rules on Normal, no relic, no curse. The seed (`dailySeed`) and hero (`dailyClass`, any of the 12, even locked) come from the local date, so everyone gets the same run that day. `profile.dailyDay/dailyBest/dailyTries` (profile line `daily`), run save line `daily`. `returnToMenu` puts back the player's own difficulty and relic. No server: players compare end-screen scores.
 - **Codex tasks** (`docs/CODEX_TASKS.md`), done by Codex:
@@ -62,8 +63,8 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 | `src/screens.hpp` | Input and drawing for every screen. |
 | `src/persist.hpp` | Settings, profile and the run save. |
 | `font_data.hpp` | The embedded font (from `tools/embed_font.cpp`). |
-| `art_data.hpp` | Embedded PNGs, about 7 MB of source. Made by `tools/embed_art.cpp` from `art/game/` and the manifest. |
-| `art/game/*.png` + `manifest.txt` | About 460 cut-out pictures (12 heroes with 6 poses, in-betweens and walk steps), colour-reduced to 256-colour PNG. Manifest columns: `name anchorX anchorY unitsPerPixel footY`. |
+| `art_data.hpp` | Embedded PNGs, about 11 MB of source. Made by `tools/embed_art.cpp` from `art/game/` and the manifest. |
+| `art/game/*.png` + `manifest.txt` | About 550 cut-out pictures (12 heroes with 6 poses, in-betweens and walk steps), colour-reduced to 256-colour PNG. Manifest columns: `name anchorX anchorY unitsPerPixel footY`. |
 | `art/source/` | The original sheets from ChatGPT, plus the cleaned Mage and Paladin sheets. |
 | `art/tools/` | Python (numpy + Pillow) asset scripts: `build.py`, `clean.py`, `contact.py`, `lib.py`. |
 | `tests/game_checks.cpp` | Codex's automated checks (options, saves, loot, classes). Build like the game with `tests/game_checks.cpp` instead of `dungeon_sfml.cpp`, run with a display; prints "Game checks passed". |
@@ -83,11 +84,13 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 
 - Every picture is drawn the way the old shapes were: around the origin, about 40 game units tall, **facing right**. The caller flips and scales it.
 - Feet are at local y = 17 for heroes and about 18 for monsters (the `footY` column).
-- **Heroes** have 6 battle frames: idle, attack, skill, hurt, focus, guard, plus 4 in-between frames per pose (`pose_<cls>_<pose>_<n>`) and 6 extra walk steps (`step_`).
+- **Heroes** have 7 battle frames: idle, attack, skill, hurt, focus, guard, defeated (`HF_DEFEATED`, shown when a battle is lost via `g_heroDefeated`), plus 4 in-between frames per pose except defeated (`pose_<cls>_<pose>_<n>`) and 6 extra walk steps (`step_`).
+- **Static battle poses** (the user's part 8 art, `art/source/poses/*.webp`, added by `art/tools/add_poses.py`): attack, skill and hurt replaced the old hero pictures (sizes fixed per class in `HERO_UNITS` / `SIZE_FIX` so heads match the idle picture), then the in-betweens were remade with `python3 tools/inbetween_heroes.py --poses attack skill hurt` (the matching now ignores half see-through glow, which made the Paladin's head swell). Monsters got `mon_<kind>_attack/_special/_hurt/_defeated`, all turned to face left and drawn as painted (`Art::monPose`, `drawEnemyArt(..., pose)`, `monsterActionPose`). They load per battle for the kinds in the fight (`loadMonsterPoses` in `startBattle`) and are freed on the menu. Mini-bosses with their own painting don't use them.
 - **Loading**: at startup only what the menu needs is loaded (idle + walk of every class, monsters, icons, etc.). `Art::loadHeroMotion(cls)` loads the playing class's action poses, in-betweens and steps and frees the previous class's (`Art::classOnly()` decides). Called from `newRun` and `loadRun`.
   - `heroPoseSkill` is set by `setPose(..., true)` inside `useSkill`. It picks the skill frame; basic attacks use the attack frame.
   - Walking uses 6 frames picked from `hero.walk`.
   - Idle breathes slightly.
+- Toasts (tips) in battle slide in at the top left, under the turn banner, so they don't cover the enemy box or the monsters; long ones wrap onto two lines.
 - **Monsters** move per kind: slime squish, bat and wraith float, everyone else breathes.
 - **Second forms**: wraith phased (see-through), golem hardened (blue tint), dragon flying (lifted), queen enraged (red aura).
 - **Battle background**: `bg_<theme>` covers the visible stage area. All 9 are the user's full-size 1536x1024 paintings (`art/source/backgrounds/`, added by `art/tools/add_backgrounds.py` as JPEG quality 92; `tools/embed_art.cpp` takes `.png` or `.jpg`). Only the current area's background is loaded (`Art::bgPic` loads it on first draw and frees the previous one, about 6 MB). Big ones are placed so the fighters' feet sit 78% down the picture, in the middle of the painted floor. Prompts: `art/Art_Prompts_Backgrounds_Monsters_Rooms.pdf`.

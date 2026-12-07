@@ -121,7 +121,7 @@ void checkNewClassSkills(Game& game) {
         }
         for (int pose = HF_IDLE; pose < HERO_FRAMES; ++pose) {
             assert(g_art.heroPic(type, pose));
-            if (pose != HF_IDLE)
+            if (pose != HF_IDLE && pose != HF_DEFEATED)   // the defeated pose has no in-betweens
                 for (int frame = 0; frame < POSE_INBETWEENS; ++frame)
                     assert(g_art.transitionPic(type, pose, frame));
         }
@@ -189,7 +189,7 @@ void checkEscalationHeroSkills(Game& game) {
         }
         for (int pose = HF_IDLE; pose < HERO_FRAMES; ++pose) {
             assert(g_art.heroPic(cls, pose));
-            if (pose != HF_IDLE)
+            if (pose != HF_IDLE && pose != HF_DEFEATED)   // the defeated pose has no in-betweens
                 for (int f = 0; f < POSE_INBETWEENS; ++f) assert(g_art.transitionPic(cls, pose, f));
         }
         game.startBattle(0);
@@ -2352,6 +2352,28 @@ void checkKingParties(Game& game) {
     assert(game.loadRun());
 }
 
+// The painted monster battle poses load only for the kinds in the current fight and are freed on the menu.
+void checkMonsterPoses(Game& game) {
+    game.startFromMenu(0);
+    game.startBattle(0);
+    game.foes().assign(3, game.makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
+    game.foes()[1] = game.makeEnemy(EnemyKind::Bat, false, ELITE_NONE);
+    game.foes()[2] = game.makeEnemy(EnemyKind::Lich, false, ELITE_NONE);   // a mini-boss uses its base kind's poses
+    game.startBattle(0);
+    for (int pose = MP_ATTACK; pose < MP_COUNT; ++pose) {
+        assert(g_art.monsterPosePic(EnemyKind::Golem, pose));
+        assert(g_art.monsterPosePic(EnemyKind::Bat, pose));
+        assert(g_art.monsterPosePic(baseEnemy(EnemyKind::Lich), pose));
+        assert(!g_art.monsterPosePic(EnemyKind::Dragon, pose));
+    }
+    assert(g_art.heroPic(ClassType::Swordsman, HF_DEFEATED));
+    game.returnToMenu();
+    game.draw();
+    for (int k = 0; k < POSED_MONSTERS; ++k)
+        for (int pose = MP_ATTACK; pose < MP_COUNT; ++pose) assert(!g_art.monsterPosePic(static_cast<EnemyKind>(k), pose));
+    assert(monsterActionPose(Intent::Attack) == MP_ATTACK && monsterActionPose(Intent::Fire) == MP_SPECIAL);
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -2369,6 +2391,7 @@ int main() {
     checkOptions(game, true);
     checkClassUnlocks(game);
     checkNewClassSkills(game);
+    checkMonsterPoses(game);
     checkEscalationHeroSkills(game);
     checkOpeningSkillLock(game);
     checkMotionCycles(game);
