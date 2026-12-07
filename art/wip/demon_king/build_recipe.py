@@ -301,3 +301,34 @@ recipe = {'format': 'taller-personaje-v1', 'id': 'demon-king', 'name': 'Demon Ki
           'palette': pal, 'parts': parts, 'poses': poses}
 json.dump(recipe, open(os.path.join(HERE, 'demon_king.personaje.json'), 'w'), indent=1)
 print('parts', len(parts), 'shapes', sum(len(p['shapes']) for p in parts))
+
+# ---------------- v2 recipe for Taller de Sprites v5.6.1: same shapes, with materials and light ----------------
+MATERIAL = {}
+for k in ('steel', 'steel2', 'steellit', 'steelhi', 'blade', 'blade2', '#3e3554', '#140f1c', 'gold', 'gold2', 'goldhi'):
+    MATERIAL[k] = 'metal'
+for k in ('red', 'red2', 'redlit', '#7a1424', 'hair', 'hair2', 'leather', 'leather2'):
+    MATERIAL[k] = 'tela'
+for k in ('skin', 'skin2', 'skinlit', '#f2ead8'):
+    MATERIAL[k] = 'piel'
+for k in ('horn', 'horn2', 'hornlit', '#2e2534', '#463a4e'):
+    MATERIAL[k] = 'cuerno'
+for k in ('eye', 'eyeglow', 'core', 'gem', 'gem2', 'rune', 'runeglow', 'smear', 'smear2', 'smearcore', 'smearcore2'):
+    MATERIAL[k] = 'luz'
+GRAIN = {'metal': 0.7, 'tela': 0.75, 'piel': 0.5, 'cuerno': 0.8, 'luz': 0.0}
+
+v2_parts = []
+for p in parts:
+    p = dict(p)
+    shapes = []
+    for i, sh in enumerate(p['shapes']):
+        sh = dict(sh)
+        m = MATERIAL.get(sh['fill'])
+        if m:
+            sh['material'] = {'kind': m, 'grain': GRAIN[m], 'scale': 1.0, 'relief': 1.0, 'seed': 101 + i * 17 + len(v2_parts) * 211}
+        if sh.get('stroke'):
+            sh['outline'] = 0.7
+        shapes.append(sh)
+    p['shapes'] = shapes
+    v2_parts.append(p)
+recipe_v2 = dict(recipe, format='taller-personaje-v2', light=[-0.62, -0.7], intensity=1.0, parts=v2_parts)
+json.dump(recipe_v2, open(os.path.join(HERE, 'demon_king.v2.personaje.json'), 'w'), indent=1)
