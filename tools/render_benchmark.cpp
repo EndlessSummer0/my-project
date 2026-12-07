@@ -109,12 +109,19 @@ int main() {
         game.battleIntro = game.flashWhite = 0.f;
         auto& dragon = game.foes()[0];
         const auto snap = [&](const char* name) {
-            frame();
+            game.layoutWidgets();
+            game.window.clear(sf::Color(18, 14, 16));
+            game.window.setView(game.gameView);
+            game.drawScene(game.state);
+            game.drawOverlays();
             const auto size = game.window.getSize();
             sf::Texture shot;
-            return shot.create(size.x, size.y) &&
-                   (shot.update(game.window), shot.copyToImage().saveToFile(
-                       std::string(captureDir) + '/' + name + ".png"));
+            if (!shot.create(size.x, size.y)) return false;
+            shot.update(game.window);  // read the back buffer before display() swaps it
+            const bool saved = shot.copyToImage().saveToFile(
+                std::string(captureDir) + '/' + name + ".png");
+            game.window.display();
+            return saved;
         };
         if (!snap("magma-idle")) return 1;
         dragon.actionMotion = 0.5f;
