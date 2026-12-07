@@ -2390,12 +2390,13 @@ void checkMonsterPoses(Game& game) {
     game.startBattle(0);
     game.foes().assign(3, game.makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
     game.foes()[1] = game.makeEnemy(EnemyKind::Bat, false, ELITE_NONE);
-    game.foes()[2] = game.makeEnemy(EnemyKind::Lich, false, ELITE_NONE);   // a mini-boss uses its base kind's poses
+    game.foes()[2] = game.makeEnemy(EnemyKind::Lich, false, ELITE_NONE);   // the revised Lich has its own poses
     game.startBattle(0);
     for (int pose = MP_ATTACK; pose < MP_IDLE; ++pose) {
         assert(g_art.monsterPosePic(EnemyKind::Golem, pose));
         assert(g_art.monsterPosePic(EnemyKind::Bat, pose));
-        assert(g_art.monsterPosePic(baseEnemy(EnemyKind::Lich), pose));
+        assert(g_art.monsterPosePic(EnemyKind::Lich, pose));
+        assert(!g_art.monsterPosePic(baseEnemy(EnemyKind::Lich), pose));
         assert(!g_art.monsterPosePic(EnemyKind::Dragon, pose));
     }
     assert(g_art.heroPic(ClassType::Swordsman, HF_DEFEATED));

@@ -454,7 +454,7 @@ int monsterActionPose(Intent intent, EnemyKind kind = EnemyKind::Slime) {
 
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
                   float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White, int pose = MP_NONE) {
-    // A mini-boss with its own painting is drawn as painted (facing left, real size).
+    // A mini-boss with its own painting is drawn at real size.
     // Without one it borrows its base monster's picture, bigger and tinted.
     const bool ownPic = miniBoss(k) && g_art.ownMonsterPic(k);
     const bool mini = miniBoss(k) && !ownPic;
@@ -528,12 +528,6 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
             sy = 1.f + std::sin(time * 2.5f) * 0.025f;
             break;
     }
-    // Cancel the scene's flip and show these exactly as painted: the skeleton,
-    // shaman, ogre and mini-boss paintings already face left, and the others look
-    // straight at the screen (drawn mirrored they look wrong).
-    if (ownPic || k == EnemyKind::Skeleton || k == EnemyKind::Shaman || k == EnemyKind::Ogre ||
-        k == EnemyKind::Slime || k == EnemyKind::Wraith || k == EnemyKind::Golem || k == EnemyKind::Demon ||
-        k == EnemyKind::Queen) sx = -sx;
     if (alt && (k == EnemyKind::Dragon || k == EnemyKind::Queen) && walkWeight <= 0.f) {
         walkPhase = time * (k == EnemyKind::Dragon ? 9.f : 5.f);
         walkWeight = 0.75f;
