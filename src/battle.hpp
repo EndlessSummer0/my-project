@@ -243,10 +243,13 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     }
     bool crit = false;
     if (canCrit) {
-        // The Vampire Lord's curse on a Rogue: no sure crits and a quarter less crit chance.
-        const bool cursedRogue = hero.cls == ClassType::Rogue && hero.critCurseTurns > 0;
-        crit = (!cursedRogue && (hero.nextCrit || (hero.cls == ClassType::Rogue && hero.firstHit && mult == 1.f))) ||
-               chance(cursedRogue ? hero.crit * 3 / 4 : hero.crit);
+        // The Rogue's opening Stab and Shadowstep add +30% crit chance (no longer a sure crit).
+        // The Vampire Lord's curse on a Rogue removes that bonus and cuts crit chance by a quarter.
+        const bool rogue = hero.cls == ClassType::Rogue;
+        const bool cursedRogue = rogue && hero.critCurseTurns > 0;
+        const bool rogueBonus = rogue && !cursedRogue && (hero.nextCrit || (hero.firstHit && mult == 1.f));
+        const int critChance = std::min(100, (cursedRogue ? hero.crit * 3 / 4 : hero.crit) + (rogueBonus ? ROGUE_OPENING_CRIT : 0));
+        crit = (!rogue && hero.nextCrit) || chance(critChance);
         hero.nextCrit = false;
         hero.firstHit = false;
     }
@@ -1635,7 +1638,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
                 if (hero.cls == ClassType::Rogue) {
                     hero.critCurseTurns = 3;
                     floatText(overHero + sf::Vector2f(0, 20), T("CRIT CURSED"), sf::Color(235, 90, 120), 16, 0.4f);
-                    addLog(T("The blood curse dulls your blades: less crit chance, no sure crits for 3 turns."));
+                    addLog(T("The blood curse dulls your blades: less crit chance and no crit bonus for 3 turns."));
                 }
             }
             break;

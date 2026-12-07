@@ -689,7 +689,7 @@ void Game::finishRun(bool won) {
         if (mode == 0) {
             const int previous = profile.bestStoryWin;
             profile.bestStoryWin = std::max(previous, difficulty);
-            if (previous < ESCALATION_DIFFICULTY && profile.bestStoryWin >= ESCALATION_DIFFICULTY)
+            if (previous < ESCALATION_DIFFICULTY && profile.bestStoryWin >= ESCALATION_DIFFICULTY && profile.curseCleared < LATE_CLASS_CURSE)
                 classUnlockNotice = previous >= 2 ? T("Unlocked: Martial Artist, Necromancer and Runesmith")
                                                    : T("Infinite Escalation cleared! New classes unlocked.");
             else if (previous < 1 && profile.bestStoryWin >= 2)
@@ -722,7 +722,10 @@ void Game::finishRun(bool won) {
             if (hero.awakened) unlock(ACH_AWAKENED_WIN);
         }
         if (mode == 0 && difficulty == CURSE_DIFFICULTY) {
+            const bool lateBefore = classUnlocked(HARD_CLASS_END);
             profile.curseCleared = std::max(profile.curseCleared, curse);
+            if (!lateBefore && classUnlocked(HARD_CLASS_END))
+                classUnlockNotice = T("Unlocked: Martial Artist, Necromancer and Runesmith");
             const int steps[] = {1, 3, 5, 7, 10};
             const Ach achs[] = {ACH_CURSE1, ACH_CURSE3, ACH_CURSE5, ACH_CURSE7, ACH_CURSE10};
             for (int i = 0; i < 5; ++i) if (curse >= steps[i]) unlock(achs[i]);
@@ -1900,7 +1903,7 @@ void Game::buildBackground() {
     // torch brackets
     torches.clear();
     for (int x : {3, 8, 13, 17}) torches.push_back({x * TILE + TILE / 2.f, TILE * 0.55f});
-    for (int x : {5, 14}) torches.push_back({x * TILE + TILE / 2.f, (MAP_H - 1) * TILE + TILE * 0.45f});
+    // (no torches on the bottom wall: they looked odd and sat on the Escalation line)
     for (sf::Vector2f p : torches) {
         bg.draw(rect({6.f, 12.f}, sf::Color(60, 45, 35), p + sf::Vector2f(0, 8), 0.f, sf::Color(25, 20, 15), 1.f));
         bg.draw(rect({10.f, 4.f}, sf::Color(90, 70, 50), p + sf::Vector2f(0, 2), 0.f, sf::Color(25, 20, 15), 1.f));

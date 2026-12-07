@@ -87,11 +87,11 @@ const ClassStats CLASSES[CLASS_COUNT] = {
       {{"Chain Bolt", "Arcane Bolt also hits every other foe for 50%"}, {"Mana Flow", "+4 Mana per turn"}},
       {{"Archmage", "+25% spell damage"}, {"Mana Shield", "30% of damage taken is paid with Mana"}}},
      true, 6, false, {1, 3, 7, 4}, 52, 2, 6, 1, 6, 5, 5, sf::Color(130, 110, 235), W_STAFF, false},
-    {"Rogue", "Attacks steal gold and can poison. An opening Stab always crits", "Stab",
+    {"Rogue", "Attacks steal gold and can poison. An opening Stab gets +30% crit chance", "Stab",
      {{"Backstab", "1.55x physical Attack, 2.5x against stunned, frozen or poisoned foes", 10, 2},
       {"Smoke Bomb", "Foes miss 70% of their attacks for 2 turns", 10, 5}},
      {{{"Assassinate", "Backstab deals 3.1x Attack against stunned, frozen or poisoned foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
-      {{"Pickpocket", "Triple gold on a successful Stab or Smoke Bomb, once per enemy. Stab may steal a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
+      {{"Pickpocket", "Triple gold on a successful Stab or Smoke Bomb, once per enemy. Stab may steal a potion"}, {"Shadowstep", "Smoke Bomb gives your next hit +30% crit chance"}},
       {{"Fan of Knives", "Backstab hits other foes for 0.65x Attack, without crits"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
      false, 3, true, {3, 7, 2, 4}, 60, 2, 0, 2, 3, 12, 10, sf::Color(150, 150, 170), W_DAGGER, false},
     {"Paladin", "Attacks are Holy: strong against undead and demons", "Attack",
@@ -247,6 +247,8 @@ constexpr int MAX_CURSE = 10;
 // ---------- Blessing points, upgrades and awakened heroes ----------
 // Winning Story on Hard with a curse gives blessing points: score / 100, plus 25% per
 // curse level above the first (so every curse level gives more than the one before).
+constexpr int LATE_CLASS_CURSE = 5;       // a Story win on Hard at this curse unlocks the last three classes
+constexpr int ROGUE_OPENING_CRIT = 30;     // opening Stab and Shadowstep: extra crit chance, in %
 constexpr int UPGRADE_MAX = 5;            // starting stat upgrades per attribute, normal heroes
 constexpr int AWAKEN_UPGRADE_MAX = 10;    // the same for awakened heroes
 constexpr int AWAKEN_COST = 300;          // blessing points to awaken a hero

@@ -35,7 +35,7 @@ struct Hero {
     int poisonTurns = 0, poisonDmg = 0, burnTurns = 0, burnDmg = 0, weakTurns = 0, sunderTurns = 0;
     int smokeTurns = 0, barrier = 0, barrierTurns = 0;
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
-    int critCurseTurns = 0;    // Vampire Lord's curse on a Rogue: -25% crit chance, no sure crits
+    int critCurseTurns = 0;    // Vampire Lord's curse on a Rogue: -25% crit chance, no opening crit bonus
     bool awakened = false;     // the awakened version of the class (Hero Awakening), bought with blessing points
     int kills = 0;
     bool bloodOath = false;

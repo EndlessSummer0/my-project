@@ -14,7 +14,7 @@ Heroes Mode menu
   You start with Swordsman, Archer and Berserker. Win Story mode to unlock more:
     Normal or higher -> Mage, Rogue, Paladin
     Hard or higher -> Samurai, Lancer, Spellblade
-    Infinite Escalation -> Martial Artist, Necromancer, Runesmith
+    Hard, Curse 5 (or Infinite Escalation) -> Martial Artist, Necromancer, Runesmith
   Blessing points: win Story on Hard with a curse. The higher the score and the curse, the more you get.
   Hero Awakening: spend 300 Blessing points to awaken a hero: +3 to every attribute, 20% more damage,
     skills ready one turn sooner and a golden glow. Turn it on or off on the hero screen.
@@ -25,6 +25,8 @@ Heroes Mode menu
   Records -> Bestiary: every monster you have defeated, its weak spots, how to beat it and how many you've slain.
   Records -> Hero builds: which attributes to raise for each class, with a tip for its skills.
   Heroes and monsters have painted attack, special, hurt and defeated poses in battle.
+  Skill buttons count down the turns until they are ready ("wait 2", "wait 1").
+  Rogue: the opening Stab and Shadowstep give +30% crit chance instead of a sure crit.
   Monster attacks and specials show their painted effects (claws, fire, magic and more).
   Hero attacks and skills move more smoothly: the frames between poses are sharp, with no ghost outlines.
   Demon King: more hero groups attack in late invasions (2 from invasion 6, 3 from 12, 4 from 20,
@@ -33,7 +35,7 @@ Heroes Mode menu
   New bosses: the Vampire Lord and the Mimic King join the depth 18 mini-bosses, and the
     Great Goblin Shaman joins the depth 6 ones. On depth 18 the Shaman always comes along.
     After his Blood Feast the Vampire Lord dodges every critical hit for 3 turns
-    (against a Rogue it also lowers crit chance and blocks sure crits).
+    (against a Rogue it also lowers crit chance and removes the +30% opening crit bonus).
   At half health the Red Dragon turns into the Magma Dragon: it heals 20% and gets 20% stronger.
   At half health the Demon Queen calls the Demon King: he heals her and they fight together.
   Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.

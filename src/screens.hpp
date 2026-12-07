@@ -262,8 +262,10 @@ void Game::openOptions(State from) {
 }
 
 bool Game::classUnlocked(int cls) const {
-    return cls >= 0 && cls < CLASS_COUNT &&
-           profile.bestStoryWin >= classUnlockDifficulty(cls);
+    if (cls < 0 || cls >= CLASS_COUNT) return false;
+    // The last three also open after a Story win on Hard, Curse 5 (Escalation itself needs Curse 10).
+    if (cls >= HARD_CLASS_END && profile.curseCleared >= LATE_CLASS_CURSE) return true;
+    return profile.bestStoryWin >= classUnlockDifficulty(cls);
 }
 
 // In the Daily challenge only today's hero can be picked, even a locked one.
@@ -272,7 +274,7 @@ bool Game::classPlayable(int cls) const {
 }
 
 const char* classUnlockHint(int cls) {
-    if (cls >= HARD_CLASS_END) return T("Win Story on Infinite Escalation");
+    if (cls >= HARD_CLASS_END) return T("Win Story on Hard, Curse 5");
     return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
 }
 
@@ -1597,7 +1599,7 @@ void Game::drawBattleButtons(float y0) {
         return classCombat.bones > 0 || (i == 1 && classCombat.skeletonTurns > 0);
     };
     auto skillSub = [&](int i) {
-        if (skillsLocked()) return F("Turn {0}", firstSkillTurn());
+        if (skillsLocked()) return F("wait {0}", firstSkillTurn() - 1 - turnCount);
         if (hero.skillCd[i] > 0) return F("wait {0}", hero.skillCd[i]);
         if (!extraSkillCostMet(i)) return std::string(T(classCombat.skeletonTurns > 0 ? "Skeleton active" : "Need Bone"));
         return std::to_string(info().skills[i].cost) + " " + T(resName());
@@ -2651,11 +2653,14 @@ void Game::drawEnd() {
     // the hero
     RS rs;
     rs.transform.translate(150.f, 250.f).scale(2.f, 2.f);
-    if (!won) rs.transform.rotate(90.f);
-    g_alpha = won ? 1.f : 0.6f;
+    // a lost run shows the painted defeated picture; without one the idle picture lies on its side
+    const bool downPic = !won && g_art.heroPic(hero.cls, HF_DEFEATED);
+    if (!won && !downPic) rs.transform.rotate(90.f);
+    g_alpha = won || downPic ? 1.f : 0.6f;
     g_heroSkillPose = won;
+    g_heroDefeated = downPic;
     drawHeroSprite(window, rs, hero.cls, 0.f, false, time, false, won ? Pose::Cast : Pose::Idle, won ? std::fmod(time, 1.f) : 0.f);
-    g_heroSkillPose = false;
+    g_heroSkillPose = g_heroDefeated = false;
     g_alpha = 1.f;
     drawTextFit(window, std::string(T(info().name)) + "  " + F("Lv {0}", hero.level), 150.f, 312.f, 17, 230.f,
                 sf::Color(235, 220, 190), true);
