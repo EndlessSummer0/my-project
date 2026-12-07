@@ -8,3 +8,9 @@ Base `822fdce`, rama `codex/despertar-enemigos`.
 - **Trono:** el Rey protege a la Reina al bajar de la mitad y, al despertar, su primer golpe fuerte eficaz puede dejar una marca que cura a la Reina cuando ella golpea al marcado. La Reina evolucionada debilita durante un turno al invasor con mayor potencia ofensiva al cruzar la mitad de PV. Su decreto despertado reduce a la mitad un golpe de habilidad. En Comando se prepara con el botón del decreto, en Observar se activa en el primer golpe de habilidad. Daily Demon King conserva el régimen anterior.
 - **Arte:** 120 PNG preparados desde los originales limpios. Carga solo el reposo de los tipos presentes en exploración y las poses de combate de los oponentes actuales. Despertar no altera los eventos de impacto del motor. Regenerar con `python3 art/tools/add_awakened_enemies.py` y `tools/embed_art.cpp`.
 - **Guardados:** `kingAwakening`, `kingAwakenedDefenders` y `kingAwakeningCombat` son claves independientes. Las salas de Héroes se reconstruyen con el mismo cálculo determinista del aviso. Las partidas previas conservan sus rutas y usan el Despertar al reconstruir un encuentro elegible.
+
+## Verificación
+
+- La suite normal y la compilada con `-fsanitize=address,undefined` imprimieron `Game checks passed` en Xvfb con guardados aislados y `ASAN_OPTIONS=detect_leaks=0`. Se cubrieron los límites de Maldición, ambas rutas de Escalada, el punto por victoria, la persistencia, los tres defensores y los efectos del trono en Comando y Observar.
+- Capturas de las puertas y el trono en cuatro idiomas, y del Dragón Rojo, Magma, ambos soberanos despertados y el decreto preparado en combate.
+- La regeneración de los 120 PNG produjo un encabezado embebido idéntico byte por byte. El ZIP de Windows pasó CRC e inspección de contenidos. Solo contiene el ejecutable, que importa DLL del sistema, y su README en CRLF. Quedan por probar el arranque nativo y el balance en partidas completas con el nuevo Despertar.
