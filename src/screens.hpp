@@ -47,7 +47,15 @@ const sf::FloatRect TREASURE_LEAVE(300.f, 400.f, 200.f, 36.f);
 const sf::FloatRect END_BUTTON(290.f, 440.f, 220.f, 38.f);
 
 constexpr int W_HOME_HEROES = 3000, W_HOME_KING = 3001, W_HOME_MEDALS = 3002, W_HOME_BACK = 3003,
-              W_MEDAL_HERO = 3004, W_MEDAL_KING = 3005, W_HERO_STORY = 3010;
+              W_MEDAL_HERO = 3004, W_MEDAL_KING = 3005, W_MEDAL_PREV = 3006, W_MEDAL_NEXT = 3007, W_HERO_STORY = 3010;
+constexpr int MEDALS_PER_PAGE = 6;
+const sf::FloatRect MEDAL_PREV(24.f, 466.f, 170.f, 36.f), MEDAL_BACK(315.f, 466.f, 170.f, 36.f), MEDAL_NEXT(606.f, 466.f, 170.f, 36.f);
+constexpr int REC_PER_PAGE = 6;
+constexpr int BESTIARY_PAGES = (ENEMY_KINDS + REC_PER_PAGE - 1) / REC_PER_PAGE;   // 4
+constexpr int BUILD_PAGES = (CLASS_COUNT + REC_PER_PAGE - 1) / REC_PER_PAGE;       // 2
+constexpr int REC_PAGES = 1 + BESTIARY_PAGES + BUILD_PAGES;                        // records, bestiary, builds
+sf::FloatRect recCard(int k) { return {40.f + (k % 2) * 365.f, 74.f + (k / 2) * 124.f, 355.f, 116.f}; }
+sf::FloatRect medalCard(int i) { return {40.f + (i % 2) * 365.f, 116.f + (i / 2) * 104.f, 355.f, 96.f}; }
 sf::FloatRect hubButton(int i) { return {256.f, 155.f + 58.f * i, 288.f, 46.f}; }
 sf::FloatRect heroModeButton(int i) { return {96.f + 130.f * i, 317.f, 122.f, 34.f}; }
 sf::FloatRect subMenuButton(int i) { return {16.f + 129.f * i, 362.f, 124.f, 34.f}; }
@@ -72,21 +80,14 @@ void Game::layoutWidgets() {
                 addWidget(menuButton(3), W_QUIT);
                 break;
             }
-            for (int i = 0; i < CLASS_COUNT; ++i) addWidget(menuCard(i), W_CLASS + i);
-            for (int i = 0; i < 3; ++i) addWidget(heroModeButton(i), W_HERO_STORY + i);
-            addWidget({492.f, 317.f, 144.f, 34.f}, W_DIFF);
-            addWidget({642.f, 317.f, 145.f, 34.f}, W_RELIC);
-            if (hasSave()) addWidget(subMenuButton(0), W_CONTINUE);
-            addWidget(subMenuButton(1), W_HOME_MEDALS);
-            addWidget(subMenuButton(2), W_OPTIONS);
-            addWidget(subMenuButton(3), W_RECORDS);
-            addWidget(subMenuButton(4), W_HOME_BACK);
-            addWidget(subMenuButton(5), W_QUIT);
+            heroesWidgets();
             break;
         case State::Medals:
             addWidget({180.f, 64.f, 210.f, 38.f}, W_MEDAL_HERO);
             addWidget({410.f, 64.f, 210.f, 38.f}, W_MEDAL_KING);
-            addWidget(REC_BACK, W_HOME_BACK);
+            addWidget(MEDAL_PREV, W_MEDAL_PREV);
+            addWidget(MEDAL_BACK, W_HOME_BACK);
+            addWidget(MEDAL_NEXT, W_MEDAL_NEXT);
             break;
         case State::Options:
             for (int i = 0; i < 7; ++i) addWidget(optionRow(i), W_OPT_LANG + i);
@@ -261,8 +262,10 @@ void Game::openOptions(State from) {
 }
 
 bool Game::classUnlocked(int cls) const {
-    return cls >= 0 && cls < CLASS_COUNT &&
-           profile.bestStoryWin >= classUnlockDifficulty(cls);
+    if (cls < 0 || cls >= CLASS_COUNT) return false;
+    // The last three also open after a Story win on Hard, Curse 5 (Escalation itself needs Curse 10).
+    if (cls >= HARD_CLASS_END && profile.curseCleared >= LATE_CLASS_CURSE) return true;
+    return profile.bestStoryWin >= classUnlockDifficulty(cls);
 }
 
 // In the Daily challenge only today's hero can be picked, even a locked one.
@@ -271,7 +274,7 @@ bool Game::classPlayable(int cls) const {
 }
 
 const char* classUnlockHint(int cls) {
-    if (cls >= HARD_CLASS_END) return T("Win Story on Infinite Escalation");
+    if (cls >= HARD_CLASS_END) return T("Win Story on Hard, Curse 5");
     return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
 }
 
@@ -302,6 +305,7 @@ void Game::returnToMenu() {
     const bool keep = state != State::Victory && state != State::GameOver;
     state = State::Menu;
     focusId = -1;
+    heroStep = HS_HUB;
     clearEffects();
     ambient.clear();
     toasts.clear();
@@ -335,7 +339,11 @@ void Game::adjust(int id, int d) {
 
 void Game::activate(int id) {
     if (state == State::Medals) {
-        if (id == W_MEDAL_HERO || id == W_MEDAL_KING) demonMedals = id == W_MEDAL_KING;
+        const int count = demonMedals ? static_cast<int>(std::size(KING_MEDALS)) : ACH_COUNT;
+        const int pages = (count + MEDALS_PER_PAGE - 1) / MEDALS_PER_PAGE;
+        if (id == W_MEDAL_HERO || id == W_MEDAL_KING) { demonMedals = id == W_MEDAL_KING; medalPage = 0; }
+        else if (id == W_MEDAL_PREV) { medalPage = (medalPage + pages - 1) % pages; audio.play(Sfx::Click); }
+        else if (id == W_MEDAL_NEXT) { medalPage = (medalPage + 1) % pages; audio.play(Sfx::Click); }
         else if (id == W_HOME_BACK) { state = medalsFromKing ? State::KingDungeon : State::Menu; focusId = -1; }
         return;
     }
@@ -343,9 +351,11 @@ void Game::activate(int id) {
         if (id == W_HOME_HEROES || id == W_HOME_KING) {
             frontMenu = false;
             mode = id == W_HOME_KING ? MODE_DEMON_KING : adventureMode;
+            heroStep = HS_HUB;
             focusId = -1;
             return;
         }
+        if (!frontMenu && mode != MODE_DEMON_KING && heroesActivate(id)) return;
         if (id == W_HOME_MEDALS) { openMedals(!frontMenu && mode == MODE_DEMON_KING); return; }
         if (id == W_HOME_BACK) { frontMenu = true; focusId = -1; return; }
         if (id >= W_HERO_STORY && id < W_HERO_STORY + 3) { mode = adventureMode = id - W_HERO_STORY; return; }
@@ -387,7 +397,7 @@ void Game::activate(int id) {
             if (daily()) { audio.play(Sfx::Error); break; }
             for (int k = 1; k <= RELIC_COUNT; ++k) {
                 const int r = (relic + k) % RELIC_COUNT;
-                if (RELICS[r].ach < 0 || (profile.ach & (1u << RELICS[r].ach))) { relic = r; break; }
+                if (RELICS[r].ach < 0 || (profile.ach >> RELICS[r].ach & 1u)) { relic = r; break; }
             }
             audio.play(Sfx::Click);
             break;
@@ -400,7 +410,7 @@ void Game::activate(int id) {
         case W_QUIT:      window.close(); break;
         case W_OPT_BACK:  state = optionsFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_REC_BACK:  state = State::Menu; recPage = 0; focusId = -1; audio.play(Sfx::Click); break;
-        case W_REC_PAGE:  recPage = (recPage + 1) % 4; audio.play(Sfx::Click); break;
+        case W_REC_PAGE:  recPage = (recPage + 1) % REC_PAGES; audio.play(Sfx::Click); break;
         case W_P_RESUME:  state = pausedFrom; focusId = -1; audio.play(Sfx::Click); break;
         case W_P_OPTIONS: openOptions(State::Paused); break;
         case W_P_MENU:    audio.play(Sfx::Click); returnToMenu(); break;
@@ -438,7 +448,11 @@ void Game::activate(int id) {
 // Escape / controller B.
 void Game::onBack() {
     if (state == State::Medals) { activate(W_HOME_BACK); return; }
-    if (state == State::Menu && !frontMenu) { activate(W_HOME_BACK); return; }
+    if (state == State::Menu && !frontMenu) {
+        if (mode != MODE_DEMON_KING) heroesBack();
+        else activate(W_HOME_BACK);
+        return;
+    }
     if (kingActive && state != State::Options) { kingActivate(W_KING_BACK); return; }
     switch (state) {
         case State::Menu: break;
@@ -490,7 +504,8 @@ void Game::onKey(sf::Keyboard::Key k) {
     if (k == K::Escape) { onBack(); return; }
     switch (state) {
         case State::Menu:
-            if (!frontMenu && digit >= 1 && digit <= CLASS_COUNT) startFromMenu(digit - 1);
+            if (!frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO && digit >= 1 && digit <= CLASS_COUNT)
+                startFromMenu(digit - 1);
             break;
         case State::Battle:
             if (kingActive) {
@@ -818,6 +833,20 @@ void Game::drawFx() {
                 r2.transform.rotate(30.f);
                 window.draw(c, r2);
                 window.draw(circ(r * 1.15f, NONE, {0.f, 0.f}, alpha(f.col, a * 0.7f), 1.5f), r2);
+                break;
+            }
+            case FxKind::Picture: {   // a painted attack effect: pops in, then fades
+                const ArtPic* pic = g_art.posePic(f.pic, MP_FX);
+                if (!pic) break;
+                const sf::Vector2u ts = pic->tex.getSize();
+                const float k = 1.f / static_cast<float>(std::max(ts.x, ts.y)) * (0.85f + 0.15f * std::min(1.f, p * 5.f));
+                sf::Sprite sp(pic->tex);
+                sp.setOrigin(pic->anchor);
+                sp.setScale(f.mirror ? -k : k, k);
+                sp.setColor(sf::Color(255, 255, 255, u8(255 * std::min(1.f, a * 1.6f) * g_alpha)));
+                RS r2 = rs;
+                r2.blendMode = sf::BlendAlpha;
+                window.draw(sp, r2);
                 break;
             }
             case FxKind::Bubble: {
@@ -1570,7 +1599,7 @@ void Game::drawBattleButtons(float y0) {
         return classCombat.bones > 0 || (i == 1 && classCombat.skeletonTurns > 0);
     };
     auto skillSub = [&](int i) {
-        if (skillsLocked()) return F("Turn {0}", firstSkillTurn());
+        if (skillsLocked()) return F("wait {0}", firstSkillTurn() - 1 - turnCount);
         if (hero.skillCd[i] > 0) return F("wait {0}", hero.skillCd[i]);
         if (!extraSkillCostMet(i)) return std::string(T(classCombat.skeletonTurns > 0 ? "Skeleton active" : "Need Bone"));
         return std::to_string(info().skills[i].cost) + " " + T(resName());
@@ -1609,8 +1638,15 @@ void Game::drawHUD() {
     if (difficulty == ESCALATION_DIFFICULTY) {
         std::ostringstream mult;
         mult << escalationMultiplier(hero.kills);
-        drawTextFit(window, F("{0} kills  +{1}%  {2}x next room", hero.kills, std::to_string(5LL * hero.kills), mult.str()),
-                    20.f, y0 - 21.f, 13, 345.f, sf::Color(255, 215, 120));
+        // on a dark plate so it stays readable over the torches and the wall
+        const std::string line = F("{0} kills  +{1}%  {2}x next room", hero.kills, std::to_string(5LL * hero.kills), mult.str());
+        const float x = std::max(20.f, hl + 20.f);
+        const float w = std::min(345.f, textWidth(line, 13));
+        sf::RectangleShape plate({w + 16.f, 20.f});
+        plate.setPosition(x - 8.f, y0 - 23.f);
+        plate.setFillColor(sf::Color(12, 9, 10, 170));
+        window.draw(plate);
+        drawTextFit(window, line, x, y0 - 21.f, 13, 345.f, sf::Color(255, 215, 120));
     }
 
     float altarStatusY = y0 - 21.f;
@@ -1763,96 +1799,7 @@ void Game::drawMenu() {
         for (int i = 0; i < 4; ++i) drawButton(window, menuButton(i), T(buttons[i]), focused(ids[i]));
         return;
     }
-    drawBackdrop();
-    drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 22.f, 38, sf::Color(235, 190, 90));
-    drawText(window, T("Choose your hero"), WIN_W / 2.f, 78.f, 17, sf::Color(200, 195, 190), true);
-
-    for (int i = 0; i < CLASS_COUNT; ++i) {
-        const ClassStats& c = CLASSES[i];
-        const sf::FloatRect r = menuCard(i);
-        const bool foc = focused(W_CLASS + i);
-        const bool unlocked = classPlayable(i);
-        drawCard(window, r, foc, unlocked);
-        RS rs;
-        const float scale = g_art.heroPic(static_cast<ClassType>(i), HF_IDLE) ? 0.95f : 0.9f;
-        rs.transform.translate(r.left + 29.f, r.top + r.height / 2.f + 4.f).scale(scale, scale);
-        g_alpha = unlocked ? 1.f : 0.45f;
-        drawHeroSprite(window, rs, static_cast<ClassType>(i), time * 10.f, foc && unlocked, time + i);
-        g_alpha = 1.f;
-        const bool won = profile.classWins & (1u << i);
-        const auto title = (i < 9 ? std::to_string(i + 1) + ") " : std::string()) + T(c.name) + (won ? " *" : "");
-        drawTextFit(window, title, r.left + 66.f, r.top + 3.f, 16, r.width - 75.f,
-                    unlocked ? c.color : sf::Color(165, 160, 158));
-        if (!unlocked && daily()) {
-            drawTextFit(window, T("Not today's hero"), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f, sf::Color(165, 160, 158));
-            continue;
-        }
-        if (!unlocked) {
-            drawTextFit(window, classUnlockHint(i), r.left + 66.f, r.top + 21.f, 11, r.width - 75.f,
-                        sf::Color(194, 175, 145));
-            continue;
-        }
-        drawTextFit(window, std::string(T(c.skills[0].name)) + " / " + T(c.skills[1].name), r.left + 66.f, r.top + 20.f,
-                    11, r.width - 75.f, sf::Color(225, 215, 200));
-        std::string attrs;
-        for (int k = 0; k < ATTR_COUNT; ++k)
-            attrs += std::string(T(ATTR_SHORT[k])) + " " + std::to_string(c.attrs[k]) + "  ";
-        drawTextFit(window, attrs, r.left + 66.f, r.top + 33.f, 10, r.width - 75.f, sf::Color(170, 165, 160));
-    }
-
-    for (int i = 0; i < 3; ++i)
-        drawButton(window, heroModeButton(i), T(MODE_NAMES[i]), focused(W_HERO_STORY + i) || mode == i);
-    drawButton(window, {492.f, 317.f, 144.f, 34.f}, diffLabel(difficulty, curse), focused(W_DIFF), !daily(), "", 12);
-    drawButton(window, {642.f, 317.f, 145.f, 34.f}, "", focused(W_RELIC), !daily());
-    const int shownRelic = daily() ? 0 : relic;
-    if (const auto* icon = g_art.iconPic(relicIcon(shownRelic))) drawIcon(window, *icon, {657.f, 334.f}, 20.f);
-    drawTextFit(window, T(RELICS[shownRelic].name), 672.f, 326.f, 12, 109.f,
-                daily() ? sf::Color(140, 130, 129) : sf::Color(241, 222, 186));
-    const bool save = hasSave();
-    const char* labels[] = {"Continue", "Achievements", "Options", "Records", "Main Menu", "Exit"};
-    const int ids[] = {W_CONTINUE, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
-    for (int i = 0; i < 6; ++i) drawButton(window, subMenuButton(i), T(labels[i]), focused(ids[i]), i != 0 || save, "", 12);
-
-    // description of whatever is focused
-    std::string tip = T("Explore the dungeon, choose your path, and defeat the Demon Queen.");
-    if (focusId == W_DIFF) {
-        tip = T("Changes enemy strength, starting potions and the score multiplier.");
-        if (cursed(1))
-            tip = F("Curse {0}: {1}, plus every lower curse. Score +{2}%.", curse, T(CURSE_DESCS[curse]),
-                    static_cast<int>(std::lround(curse * CURSE_SCORE_STEP * 100.f)));
-        else if (difficulty == CURSE_DIFFICULTY && profile.curseUnlocked > 0)
-            tip += std::string("  ") + T("Click again for Curse levels.");
-        else if (difficulty == CURSE_DIFFICULTY)
-            tip += std::string("  ") + T("Win Story on Hard to unlock Curse levels.");
-    }
-    if (focusId == W_MODE) tip = mode == 0 ? T("Story: 16 depths, the Red Dragon and the Demon Queen.")
-                                           : T("Endless: how deep can you go? Bosses every 6 depths.");
-    if (daily()) {
-        if (focusId == W_MODE || focusId < 0) {
-            tip = F("Daily challenge: everyone gets the same dungeon and hero today ({0}). Compare scores with friends!",
-                    T(CLASSES[dailyClass(today())].name));
-            if (profile.dailyDay == today() && profile.dailyTries > 0)
-                tip += "  " + F("Today's best: {0} (tries: {1})", profile.dailyBest, profile.dailyTries);
-        }
-        if (focusId == W_DIFF || focusId == W_RELIC) tip = T("The Daily challenge always uses Normal and no relic.");
-    }
-    if (focusId == W_RELIC) tip = std::string(T(RELICS[relic].desc)) + "  -  " + T("Unlock more relics with achievements.");
-    if (focusId == W_CONTINUE) tip = save ? T("Continue your saved run.") : T("No saved run.");
-    if (focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT) {
-        const int cls = focusId - W_CLASS;
-        const ClassStats& c = CLASSES[cls];
-        if (daily() && !classPlayable(cls)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
-        else if (!classPlayable(cls)) tip = classUnlockHint(cls);
-        else tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " +
-              T(c.skills[1].desc) + ".";
-    }
-    drawWrapped(window, tip, 90.f, 408.f, 13, 620.f, 16.f, sf::Color(200, 190, 175), 2);
-    drawText(window, T("Every enemy shows its next move - plan around it!"), WIN_W / 2.f, 448.f, 13,
-             sf::Color(165, 160, 155), true);
-    drawText(window, std::string(T("Arrows / mouse / controller to choose")) + "   F11: " + T("fullscreen") + "   M: " +
-                 T("mute"), WIN_W / 2.f, 470.f, 11, sf::Color(130, 125, 120), true);
-    drawText(window, F("Achievements: {0} / {1}", __builtin_popcount(profile.ach), ACH_COUNT), WIN_W / 2.f, 492.f, 11,
-             sf::Color(200, 170, 90), true);
+    drawHeroesMenu();
 }
 
 void Game::drawOptions() {
@@ -1910,28 +1857,31 @@ void Game::drawBestiary() {
             if (mask & bit(static_cast<Elem>(e))) out += (out.empty() ? "" : ", ") + std::string(T(ELEM_NAMES[e]));
         return out.empty() ? std::string("-") : out;
     };
-    for (int i = (recPage - 1) * BASE_ENEMY_KINDS; i < std::min(recPage * BASE_ENEMY_KINDS, ENEMY_KINDS); ++i) {
+    for (int k = 0; k < REC_PER_PAGE; ++k) {
+        const int i = (recPage - 1) * REC_PER_PAGE + k;
+        if (i >= ENEMY_KINDS) break;
         const EnemyStats& st = ENEMIES[i];
         const int kills = profile.bestiary[i];
-        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + ((i % BASE_ENEMY_KINDS) / 3) * 95.f, 234.f, 89.f);
+        const sf::FloatRect r = recCard(k);
         drawCard(window, r, false, kills > 0, kills > 0 ? st.deathColor : sf::Color(80, 70, 60));
         if (kills == 0) {
-            drawText(window, "?", r.left + 38.f, r.top + 22.f, 34, sf::Color(110, 100, 90), true);
-            drawText(window, "???", r.left + 78.f, r.top + 8.f, 15, sf::Color(140, 130, 120));
-            drawWrapped(window, T("Defeat this monster to learn about it."), r.left + 78.f, r.top + 32.f, 10, r.width - 88.f, 12.f,
+            drawText(window, "?", r.left + 44.f, r.top + 30.f, 40, sf::Color(110, 100, 90), true);
+            drawText(window, "???", r.left + 96.f, r.top + 10.f, 17, sf::Color(140, 130, 120));
+            drawWrapped(window, T("Defeat this monster to learn about it."), r.left + 96.f, r.top + 38.f, 12, r.width - 106.f, 14.f,
                         sf::Color(120, 115, 108), 3);
             continue;
         }
         RS rs;
-        const float sc = st.boss ? 0.95f : 1.25f;
-        rs.transform.translate(r.left + 38.f, r.top + 42.f - (st.boss ? 4.f : 0.f)).scale(sc, sc);
+        const float sc = st.boss ? 1.1f : 1.45f;
+        rs.transform.translate(r.left + 46.f, r.top + 56.f - (st.boss ? 6.f : 0.f)).scale(sc, sc);
         drawEnemySprite(window, rs, static_cast<EnemyKind>(i), time + i * 0.7f);
-        drawTextFit(window, F("Defeated: {0}", kills), r.left + 38.f, r.top + 70.f, 10, 70.f, sf::Color(230, 220, 200), true);
-        const float tx = r.left + 80.f, tw = r.width - 88.f;
-        drawTextFit(window, T(st.name), tx, r.top + 4.f, 14, tw, st.deathColor);
-        drawTextFit(window, F("Weak: {0}", elems(st.weak)), tx, r.top + 23.f, 10, tw, sf::Color(140, 220, 150));
-        drawTextFit(window, F("Resists: {0}", elems(st.resist)), tx, r.top + 36.f, 10, tw, sf::Color(230, 150, 130));
-        drawWrapped(window, T(BESTIARY_NOTES[i]), tx, r.top + 51.f, 10, tw, 11.5f, sf::Color(185, 175, 160), 3);
+        drawTextFit(window, F("Defeated: {0}", kills), r.left + 46.f, r.top + r.height - 18.f, 11, 84.f, sf::Color(230, 220, 200), true);
+        const float tx = r.left + 96.f, tw = r.width - 104.f;
+        drawTextFit(window, T(st.name), tx, r.top + 4.f, 16, tw, st.deathColor);
+        drawTextFit(window, T(BESTIARY_NOTES[i]), tx, r.top + 24.f, 11, tw, sf::Color(170, 160, 150));
+        drawTextFit(window, F("Weak: {0}", elems(st.weak)) + "   " + F("Resists: {0}", elems(st.resist)), tx, r.top + 40.f, 11, tw,
+                    sf::Color(150, 215, 160));
+        drawWrappedFit(window, T(BESTIARY_TACTICS[i]), tx, r.top + 56.f, 12, tw, r.height - 58.f, sf::Color(225, 212, 190));
     }
 }
 
@@ -1951,39 +1901,60 @@ const BuildTip BUILD_TIPS[CLASS_COUNT] = {
     {INT, CON, ATTR_COUNT, "Grave Touch marks foes for Bones. Skeletons grow with Magic Power."},
     {STR, CON, ATTR_COUNT, "Attack builds Strike runes, Defend builds Guard runes. Spend them in pairs."},
 };
+// A longer guide for each class (Hero builds pages).
+const char* const BUILD_GUIDES[CLASS_COUNT] = {
+    "A safe start. Power Strike can stun, so use it on the strongest foe. Defend on warned heavy hits (blocks 80%). Rally heals and cures poison or burn.",
+    "Starts with Venom Arrow, then Volley for groups. Dexterity raises damage and crit. Hunter's Mark makes poisoned foes take more damage.",
+    "Gets stronger at low HP (Rage). Frenzy costs HP but hits very hard. War Cry weakens the biggest hitter. Undying saves you once.",
+    "Fireball for groups, Frost Lance to freeze a big hitter. Low HP: raise Constitution early and kill healers first.",
+    "Poison, stun or freeze a foe first: Backstab then hits it for 2.5x. Smoke Bomb makes foes miss most attacks for 2 turns.",
+    "Use Divine Shield first: Holy Smite then hits 1.9x and heals you. Very strong against undead and demons.",
+    "Use Still Mind, then Iaijutsu, for a sure critical hit. Precision perks add more crit. Good against single bosses.",
+    "Skewer pierces armor: great on Golems and Titans. Sweeping Lance hits every foe in a group.",
+    "Runic Ward gives a barrier; Arcane Edge then hits 1.95x. Mixes Strength and Intelligence.",
+    "Attack to enter Tiger stance (more damage), Defend for Crane (more defense). Flowing Counter punishes warned big hits.",
+    "Grave Touch marks foes; marked kills give Bone charges. Spend them on skeletons or Bone Ward. Skeletons grow with Magic Power.",
+    "Attacks build Strike runes, Defend builds Guard runes. Rune Break spends Strike runes, Mirror Sigil spends Guard runes.",
+};
+
 
 void Game::drawBuildTips() {
     drawTitle(T("HERO BUILDS"), 22.f, 28, sf::Color(235, 190, 90));
     drawTextFit(window, F("{0} attribute points per level. Skill upgrades at levels 3, 6 and 9.", POINTS_PER_LEVEL), WIN_W / 2.f, 58.f, 13, 680.f,
                 sf::Color(200, 190, 170), true);
-    for (int i = 0; i < CLASS_COUNT; ++i) {
+    for (int k = 0; k < REC_PER_PAGE; ++k) {
+        const int i = (recPage - 1 - BESTIARY_PAGES) * REC_PER_PAGE + k;
+        if (i >= CLASS_COUNT) break;
         const ClassStats& c = CLASSES[i];
         const BuildTip& b = BUILD_TIPS[i];
         const bool open = classUnlocked(i);
-        const sf::FloatRect r(42.f + (i % 3) * 240.f, 80.f + (i / 3) * 95.f, 234.f, 89.f);
+        const sf::FloatRect r = recCard(k);
         drawCard(window, r, false, open, open ? c.color : sf::Color(80, 70, 60));
         RS rs;
-        rs.transform.translate(r.left + 34.f, r.top + 44.f).scale(1.05f, 1.05f);
+        rs.transform.translate(r.left + 42.f, r.top + 58.f).scale(1.5f, 1.5f);
         if (!open) g_alpha = 0.45f;
         drawHeroSprite(window, rs, static_cast<ClassType>(i), 0.f, false, time + i);
         g_alpha = 1.f;
-        const float tx = r.left + 70.f, tw = r.width - 78.f;
-        drawTextFit(window, T(c.name), tx, r.top + 4.f, 14, tw, open ? c.color : sf::Color(150, 140, 130));
+        const float tx = r.left + 86.f, tw = r.width - 94.f;
+        drawTextFit(window, T(c.name), tx, r.top + 4.f, 16, tw, open ? c.color : sf::Color(150, 140, 130));
         std::string stats = std::string(T(ATTR_SHORT[b.first])) + " > " + T(ATTR_SHORT[b.second]);
         if (b.third != ATTR_COUNT) stats += std::string(" > ") + T(ATTR_SHORT[b.third]);
-        drawTextFit(window, F("Raise: {0}", stats), tx, r.top + 23.f, 11, tw, sf::Color(140, 220, 150));
-        drawWrapped(window, T(b.tip), tx, r.top + 38.f, 10, tw, 11.5f, sf::Color(195, 185, 170), 4);
+        drawTextFit(window, F("Raise: {0}", stats), tx, r.top + 25.f, 12, tw, sf::Color(140, 220, 150));
+        drawWrappedFit(window, T(BUILD_GUIDES[i]), tx, r.top + 43.f, 12, tw, r.height - 45.f, sf::Color(205, 195, 180));
     }
 }
 
 void Game::drawRecords() {
     drawBackdrop();
     drawPanel(window, {30.f, 14.f, 740.f, 498.f});
-    drawButton(window, REC_PAGE, recPage == 0 ? T("Bestiary") : recPage == 1 ? T("Area bosses") : recPage == 2 ? T("Hero builds") : T("Records"),
+    const int next = (recPage + 1) % REC_PAGES;
+    drawButton(window, REC_PAGE, next == 0 ? T("Records") : next == 1 ? T("Bestiary") : next == 1 + BESTIARY_PAGES ? T("Hero builds") : T("Next page"),
                focused(W_REC_PAGE));
     if (recPage > 0) {
-        if (recPage == 3) drawBuildTips();
+        if (recPage > BESTIARY_PAGES) drawBuildTips();
         else drawBestiary();
+        drawText(window, F("Page {0} / {1}", recPage > BESTIARY_PAGES ? recPage - BESTIARY_PAGES : recPage,
+                           recPage > BESTIARY_PAGES ? BUILD_PAGES : BESTIARY_PAGES), WIN_W / 2.f, 444.f, 12, sf::Color(190, 175, 150), true);
         drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
         return;
     }
@@ -1991,7 +1962,7 @@ void Game::drawRecords() {
     // achievements, two columns
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
     for (int i = 0; i < ACH_DAILY; ++i) {
-        const bool got = profile.ach & (1u << i);
+        const bool got = profile.ach >> i & 1u;
         const float x = 50.f + (i % 2) * 175.f, y = 88.f + (i / 2) * 58.f;
         const sf::FloatRect r(x, y, 168.f, 52.f);
         drawCard(window, r, false, true, got ? sf::Color(220, 180, 80) : sf::Color(80, 70, 60));
@@ -2682,11 +2653,14 @@ void Game::drawEnd() {
     // the hero
     RS rs;
     rs.transform.translate(150.f, 250.f).scale(2.f, 2.f);
-    if (!won) rs.transform.rotate(90.f);
-    g_alpha = won ? 1.f : 0.6f;
+    // a lost run shows the painted defeated picture; without one the idle picture lies on its side
+    const bool downPic = !won && g_art.heroPic(hero.cls, HF_DEFEATED);
+    if (!won && !downPic) rs.transform.rotate(90.f);
+    g_alpha = won || downPic ? 1.f : 0.6f;
     g_heroSkillPose = won;
+    g_heroDefeated = downPic;
     drawHeroSprite(window, rs, hero.cls, 0.f, false, time, false, won ? Pose::Cast : Pose::Idle, won ? std::fmod(time, 1.f) : 0.f);
-    g_heroSkillPose = false;
+    g_heroSkillPose = g_heroDefeated = false;
     g_alpha = 1.f;
     drawTextFit(window, std::string(T(info().name)) + "  " + F("Lv {0}", hero.level), 150.f, 312.f, 17, 230.f,
                 sf::Color(235, 220, 190), true);
@@ -2733,19 +2707,18 @@ void Game::drawEnd() {
     }
 
     drawText(window, F("Score {0}", groupDigits(runScore(won))), WIN_W / 2.f, 362.f, 20, sf::Color(255, 215, 90), true);
-    if (won && !classUnlockNotice.empty() && !curseUnlockNotice.empty()) {
-        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 386.f, 14, 700.f, sf::Color(142, 235, 165), true);
-        drawTextFit(window, curseUnlockNotice, WIN_W / 2.f, 408.f, 14, 700.f, sf::Color(200, 140, 255), true);
-    } else if (won && !classUnlockNotice.empty())
-        drawTextFit(window, classUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(142, 235, 165), true);
-    else if (won && !curseUnlockNotice.empty())
-        drawTextFit(window, curseUnlockNotice, WIN_W / 2.f, 392.f, 15, 700.f, sf::Color(200, 140, 255), true);
-    else if (daily())
-        drawTextFit(window, F("Today's best: {0} (tries: {1})", groupDigits(profile.dailyBest), profile.dailyTries), WIN_W / 2.f, 392.f,
-                    15, 700.f, sf::Color(120, 200, 255), true);
-    else if (!profile.scores.empty() && profile.scores.front().score == runScore(won))
-        drawText(window, T("New high score!"), WIN_W / 2.f, 392.f, 15, alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f)),
-                 true);
+    // up to three notices under the score: new classes, a new curse level, blessing points
+    std::vector<std::pair<std::string, sf::Color>> notes;
+    if (won && !classUnlockNotice.empty()) notes.push_back({classUnlockNotice, sf::Color(142, 235, 165)});
+    if (won && !curseUnlockNotice.empty()) notes.push_back({curseUnlockNotice, sf::Color(200, 140, 255)});
+    if (won && !blessingNotice.empty()) notes.push_back({blessingNotice, sf::Color(255, 215, 110)});
+    if (notes.empty() && daily())
+        notes.push_back({F("Today's best: {0} (tries: {1})", groupDigits(profile.dailyBest), profile.dailyTries), sf::Color(120, 200, 255)});
+    if (notes.empty() && !profile.scores.empty() && profile.scores.front().score == runScore(won))
+        notes.push_back({T("New high score!"), alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f))});
+    const float noteStep = notes.size() > 2 ? 17.f : 22.f;
+    for (std::size_t i = 0; i < notes.size(); ++i)
+        drawTextFit(window, notes[i].first, WIN_W / 2.f, 386.f + i * noteStep, notes.size() > 1 ? 14 : 15, 700.f, notes[i].second, true);
     if (endScreenTime > 1.f) drawButton(window, END_BUTTON, T("Back to menu"), focused(W_END));
 }
 
@@ -2812,8 +2785,9 @@ void Game::drawScene(State s) {
 }
 
 void Game::draw() {
-    const int focusedClass = focusId - W_CLASS;
-    const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING;
+    g_heroAwakened = state != State::Menu && !kingActive && hero.awakened;
+    const int focusedClass = focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT ? focusId - W_CLASS : menuClass;
+    const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO;
     g_art.previewHeroWalk(heroSelection && focusedClass >= 0 && focusedClass < CLASS_COUNT &&
                           classPlayable(focusedClass) ? focusedClass : -1);
     if (state != State::Rest && state != State::Blacksmith) g_art.unloadSmith();
@@ -2832,6 +2806,7 @@ void Game::draw() {
 void Game::openMedals(bool demons, bool fromKing) {
     demonMedals = demons;
     medalsFromKing = fromKing;
+    medalPage = 0;
     state = State::Medals;
     focusId = -1;
 }
@@ -2841,16 +2816,29 @@ void Game::drawMedals() {
     drawTitle(T("Achievements"), 18.f, 30, sf::Color(235, 190, 90));
     drawButton(window, {180.f, 64.f, 210.f, 38.f}, T("Heroes Mode"), focused(W_MEDAL_HERO) || !demonMedals);
     drawButton(window, {410.f, 64.f, 210.f, 38.f}, T("Demon King Mode"), focused(W_MEDAL_KING) || demonMedals);
-    const unsigned bits = demonMedals ? profile.kingMedals : profile.ach;
+    const std::uint64_t bits = demonMedals ? profile.kingMedals : profile.ach;
     const int size = demonMedals ? static_cast<int>(std::size(KING_MEDALS)) : ACH_COUNT;
     const AchDef* medals = demonMedals ? KING_MEDALS : ACHIEVEMENTS;
-    for (int i = 0; i < size; ++i) {
-        const bool got = bits & (1u << i);
-        const sf::FloatRect r{25.f + (i % 3) * 252.f, 113.f + (i / 3) * 56.f, 247.f, 51.f};
+    const int pages = (size + MEDALS_PER_PAGE - 1) / MEDALS_PER_PAGE;
+    medalPage = std::clamp(medalPage, 0, pages - 1);
+    for (int k = 0; k < MEDALS_PER_PAGE; ++k) {
+        const int i = medalPage * MEDALS_PER_PAGE + k;
+        if (i >= size) break;
+        const bool got = bits >> i & 1u;
+        const sf::FloatRect r = medalCard(k);
         drawCard(window, r, false, true, got ? sf::Color(226, 191, 104) : sf::Color(100, 84, 120));
-        drawTextFit(window, T(medals[i].name), r.left + 9, r.top + 5, 14, r.width - 18,
+        if (got) window.draw(circ(9.f, sf::Color(226, 191, 104), {r.left + r.width - 18.f, r.top + 16.f}));
+        drawTextFit(window, T(medals[i].name), r.left + 12, r.top + 8, 17, r.width - 44,
                     got ? sf::Color(250, 222, 150) : sf::Color(171, 155, 178));
-        drawWrapped(window, T(medals[i].desc), r.left + 9, r.top + 24, 11, r.width - 18, 12, sf::Color(205, 193, 207), 2);
+        drawWrapped(window, T(medals[i].desc), r.left + 12, r.top + 36, 13, r.width - 24, 16, sf::Color(205, 193, 207), 3);
     }
-    drawButton(window, REC_BACK, T("Back"), focused(W_HOME_BACK));
+    int earned = 0;
+    for (int i = 0; i < size; ++i) earned += static_cast<int>(bits >> i & 1u);
+    drawText(window, F("Page {0} / {1}", medalPage + 1, pages) + "   -   " + F("{0} / {1} earned", earned, size), WIN_W / 2.f, 434.f, 14,
+             sf::Color(220, 200, 160), true);
+    drawButton(window, MEDAL_PREV, T("Previous"), focused(W_MEDAL_PREV));
+    drawButton(window, MEDAL_NEXT, T("Next"), focused(W_MEDAL_NEXT));
+    drawButton(window, MEDAL_BACK, T("Back"), focused(W_HOME_BACK));
 }
+
+#include "heroes_menu.hpp"

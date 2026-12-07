@@ -972,6 +972,23 @@ void Game::finishInvasion(bool won) {
         if (king.bounty) awardKingMedal(6);
         if (!won && king.rule == KingRule::Persistent) awardKingMedal(7);
         if (king.showVictory) awardKingMedal(8);
+        if (king.completed && !king.dailyDay && king.difficulty >= 0 && king.difficulty <= 2) awardKingMedal(9 + king.difficulty);
+        if (king.wins >= 10) awardKingMedal(12);
+        if (king.wins >= 20) awardKingMedal(13);
+        if (king.level() >= 10) awardKingMedal(14);
+        if (king.totalKilled >= 50) awardKingMedal(15);
+        if (king.vault.size() >= 10) awardKingMedal(16);
+        if (__builtin_popcount(king.built) >= KING_ROOMS) awardKingMedal(17);
+        if (king.roster.size() >= 12) awardKingMedal(18);
+        int evolved = 0;
+        for (const auto& unit : king.roster) {
+            if (unit.level() >= 5) awardKingMedal(19);
+            evolved += unit.evolved;
+        }
+        if (evolved >= 3) awardKingMedal(20);
+        if (king.perks[2] >= 0) awardKingMedal(21);
+        if (king.dailyDay && king.completed) awardKingMedal(22);
+        if (king.dp >= 1000) awardKingMedal(23);
     }
     if (saved && king.dailyOfficial && king.dailyDay == profile.kingDailyDay && (king.lost || king.completed)) {
         profile.kingDailyBest = std::max(profile.kingDailyBest, kingDailyScore());
@@ -2430,8 +2447,11 @@ void Game::kingFinishTrail(bool defeated) {
 }
 
 void Game::awardKingMedal(int i) {
-    const unsigned bit = 1u << i;
-    if (!(profile.kingMedals & bit)) { profile.kingMedals |= bit; saveProfile(); }
+    const std::uint64_t bit = 1ull << i;
+    if (profile.kingMedals & bit) return;
+    profile.kingMedals |= bit;
+    toast(T("Medal earned!"), T(KING_MEDALS[i].name), sf::Color(200, 160, 255));
+    saveProfile();
 }
 
 void Game::drawKingGrid(bool travel) {

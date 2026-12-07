@@ -87,11 +87,11 @@ const ClassStats CLASSES[CLASS_COUNT] = {
       {{"Chain Bolt", "Arcane Bolt also hits every other foe for 50%"}, {"Mana Flow", "+4 Mana per turn"}},
       {{"Archmage", "+25% spell damage"}, {"Mana Shield", "30% of damage taken is paid with Mana"}}},
      true, 6, false, {1, 3, 7, 4}, 52, 2, 6, 1, 6, 5, 5, sf::Color(130, 110, 235), W_STAFF, false},
-    {"Rogue", "Attacks steal gold and can poison. An opening Stab always crits", "Stab",
+    {"Rogue", "Attacks steal gold and can poison. An opening Stab gets +30% crit chance", "Stab",
      {{"Backstab", "1.55x physical Attack, 2.5x against stunned, frozen or poisoned foes", 10, 2},
       {"Smoke Bomb", "Foes miss 70% of their attacks for 2 turns", 10, 5}},
      {{{"Assassinate", "Backstab deals 3.1x Attack against stunned, frozen or poisoned foes"}, {"Toxic Blades", "Attacks poison 60% of the time"}},
-      {{"Pickpocket", "Triple gold on a successful Stab or Smoke Bomb, once per enemy. Stab may steal a potion"}, {"Shadowstep", "Smoke Bomb makes your next hit a crit"}},
+      {{"Pickpocket", "Triple gold on a successful Stab or Smoke Bomb, once per enemy. Stab may steal a potion"}, {"Shadowstep", "Smoke Bomb gives your next hit +30% crit chance"}},
       {{"Fan of Knives", "Backstab hits other foes for 0.65x Attack, without crits"}, {"Ghost", "+10% dodge, counter-attack after dodging"}}},
      false, 3, true, {3, 7, 2, 4}, 60, 2, 0, 2, 3, 12, 10, sf::Color(150, 150, 170), W_DAGGER, false},
     {"Paladin", "Attacks are Holy: strong against undead and demons", "Attack",
@@ -243,6 +243,19 @@ const char* const MODE_NAMES[MODE_COUNT] = {"Story", "Endless", "Daily", "Demon 
 // its own rule on top of every lower level, and raises the score.
 constexpr int CURSE_DIFFICULTY = 2;      // only Hard runs can be cursed
 constexpr int MAX_CURSE = 10;
+
+// ---------- Blessing points, upgrades and awakened heroes ----------
+// Winning Story on Hard with a curse gives blessing points: score / 100, plus 25% per
+// curse level above the first (so every curse level gives more than the one before).
+constexpr int LATE_CLASS_CURSE = 5;       // a Story win on Hard at this curse unlocks the last three classes
+constexpr int ROGUE_OPENING_CRIT = 30;     // opening Stab and Shadowstep: extra crit chance, in %
+constexpr int UPGRADE_MAX = 5;            // starting stat upgrades per attribute, normal heroes
+constexpr int AWAKEN_UPGRADE_MAX = 10;    // the same for awakened heroes
+constexpr int AWAKEN_COST = 300;          // blessing points to awaken a hero
+constexpr int AWAKEN_ATTR_BONUS = 3;      // awakened heroes start with +3 in every attribute
+constexpr float AWAKEN_DAMAGE = 1.2f;     // and hit 20% harder; their skills cool down 1 turn faster
+inline int blessingReward(int score, int curse) { return curse < 1 ? 0 : score * (4 + curse - 1) / 400; }
+inline int upgradeCost(int level, bool awakened) { return (awakened ? 30 : 20) + level * 10; }   // price of the next point
 constexpr float CURSE_SCORE_STEP = 0.15f;
 enum CurseRule { CU_ATK1 = 1, CU_SHOP, CU_POTION, CU_ELITE_HP, CU_HP, CU_REST, CU_GOLD, CU_BOSS_HP, CU_ATK2, CU_POTION_HEAL };
 const char* const CURSE_DESCS[MAX_CURSE + 1] = {
@@ -279,6 +292,34 @@ const char* const BESTIARY_NOTES[ENEMY_KINDS] = {
     "Only drinks on special occasions. Every fight is one.", "Reads your future. It is short.",
     "The richest chest in the dungeon. Also the hungriest.", "Came back for the Queen. Brought a bigger sword.",
 };
+
+// How to beat each monster (Bestiary, under its note).
+const char* const BESTIARY_TACTICS[ENEMY_KINDS] = {
+    "Burn it: fire stops the regrowth. Kill it fast before its acid wears your armor down.",
+    "Hard to hit. Use skills that never miss or hit everyone, and frost or arcane magic.",
+    "Holy damage breaks it. When it raises Bone Shield, defend or hit something else.",
+    "Its Venom Bite poisons you. Freeze it or kill it before the poison stacks.",
+    "Kill it first: it heals its friends and weakens you. Fire and weapons both work.",
+    "When it phases out, weapons barely hurt. Use fire or holy magic, or wait it out.",
+    "Its Club Smash is shown a turn early: defend that turn, then hit back hard.",
+    "Very tough armor. Use magic, frost or arcane. Defend when it warns of a Quake.",
+    "Fire Breath hurts a lot: defend when warned. At half health it turns into the Magma Dragon and heals.",
+    "Its Dark Pact makes it stronger. Holy and frost hurt it; fire does almost nothing.",
+    "The final boss. Holy damage works best. At half health the Demon King joins her and heals her.",
+    "Hits hard and steals gold. Fire works. Kill it quickly to keep your coins.",
+    "A bigger Slime: burn it so it can't regrow, and watch your armor.",
+    "Uses Bone Shield and heavy blows. Holy damage and defending at the right time win.",
+    "Poisons you over and over. Bring potions, freeze it, and keep the fight short.",
+    "Phases out like a Wraith and drains life. Holy magic is the answer.",
+    "Huge heavy blows, shown in advance. Defend on the warning turn, frost slows it.",
+    "Thick armor and Quake. Arcane magic goes through it; weapons do little.",
+    "Dark Hellfire hurts. Holy damage is strong against it; fire does nothing.",
+    "After Blood Feast, it dodges every critical hit for 3 actions. Use plain hits then; holy and fire hurt.",
+    "Its Evil Eye weakens you, so strike hard before it lands. Fire hurts it. At depth 18 it fights beside another boss.",
+    "Chest Bite is warned: defend it. Golden Shell raises its armor; use magic then.",
+    "Abyss Cleave is warned a turn early: defend. Crown of Ruin is dark magic, so Magic Res helps.",
+};
+
 
 // ---------- Rooms ----------
 enum class Theme { Moss, Bones, Swamp, Crypt, Hall, Forge, Lair, Hell, Throne };
@@ -543,7 +584,20 @@ constexpr int BAG_SIZE = 8;
 
 // ---------- Achievements and relics ----------
 enum Ach { ACH_FIRST, ACH_DRAGON, ACH_QUEEN, ACH_HARD, ACH_ELITE, ACH_RICH, ACH_LEGEND, ACH_MIMIC,
-           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COURT, ACH_DAILY, ACH_SMITH, ACH_MYSTERY, ACH_ENDLESS, ACH_ESCALATION, ACH_COUNT };
+           ACH_ABYSS, ACH_UNTOUCH, ACH_MASTER, ACH_BLOOD, ACH_COURT, ACH_DAILY, ACH_SMITH, ACH_MYSTERY, ACH_ENDLESS, ACH_ESCALATION,
+           // one boss per class (ACH_CLASS_BOSS + class index, see CLASS_BOSS_ACH)
+           ACH_CLASS_BOSS, ACH_CLASS_BOSS_END = ACH_CLASS_BOSS + 12,
+           // Story wins on each difficulty and curse
+           ACH_WIN_EASY = ACH_CLASS_BOSS_END, ACH_WIN_NORMAL, ACH_CURSE1, ACH_CURSE3, ACH_CURSE5, ACH_CURSE7, ACH_CURSE10,
+           // the new bosses
+           ACH_VAMPIRE, ACH_ELDER, ACH_MIMIC_KING, ACH_MAGMA, ACH_DEMON_KING, ACH_GUARDIANS,
+           // awakening and blessing points
+           ACH_AWAKEN1, ACH_AWAKEN6, ACH_AWAKEN12, ACH_STAT_MAX, ACH_BLESSING, ACH_AWAKENED_WIN,
+           // everything else
+           ACH_SCHOLAR, ACH_SLAYER, ACH_SIX, ACH_ALL_CLASSES, ACH_NO_POTION, ACH_SPEED, ACH_BIG_HIT, ACH_LEGEND_DEEP,
+           ACH_CURSED_ROOM, ACH_ESCALATION_100, ACH_FULL_POTENTIAL,
+           ACH_COUNT };
+static_assert(ACH_COUNT == 60 && ACH_COUNT <= 64, "achievements are saved as 64 bits, shown 6 per page on 10 pages");
 
 struct AchDef {
     const char* name;
@@ -569,6 +623,48 @@ const AchDef ACHIEVEMENTS[ACH_COUNT] = {
     {"Curious Traveler", "Resolve a mystery room"},
     {"Into the Deep", "Go 16 depths past the Demon Queen in Endless"},
     {"Final Challenge", "Clear Story on Infinite Escalation"},
+    {"Blade of the Queen's End", "Defeat the Demon Queen as the Swordsman"},
+    {"Dragon Archer", "Defeat the Red Dragon as the Archer"},
+    {"Shaman Breaker", "Defeat the Great Goblin Shaman as the Berserker"},
+    {"Fire Against Fire", "Defeat the Red Dragon in its Magma form as the Mage"},
+    {"Shadow Against Shadow", "Defeat the Vampire Lord as the Rogue"},
+    {"Light Over Death", "Defeat the Lich as the Paladin"},
+    {"Kingslayer's Edge", "Defeat the Demon King as the Samurai"},
+    {"Titan Piercer", "Defeat the Forge Titan as the Lancer"},
+    {"Spell and Scale", "Defeat the Red Dragon as the Spellblade"},
+    {"Bare-Handed Chief", "Defeat the Ogre Chief as the Martial Artist"},
+    {"Master of Bones", "Defeat the Bone Lord as the Necromancer"},
+    {"Rune Lock", "Defeat the Mimic King as the Runesmith"},
+    {"First Steps", "Beat the game on Easy"},
+    {"True Adventurer", "Beat the game on Normal"},
+    {"Cursed Path", "Beat the game on Hard, Curse 1"},
+    {"Deeper Curse", "Beat the game on Hard, Curse 3"},
+    {"Half Damned", "Beat the game on Hard, Curse 5"},
+    {"Curse Walker", "Beat the game on Hard, Curse 7"},
+    {"Unbreakable", "Beat the game on Hard, Curse 10"},
+    {"Dawn Breaker", "Defeat the Vampire Lord"},
+    {"Totem Toppler", "Defeat the Great Goblin Shaman"},
+    {"Royal Treasure", "Defeat the Mimic King"},
+    {"Molten Victory", "Defeat the Red Dragon in its Magma form"},
+    {"Fallen Crown", "Defeat the Demon King in Heroes Mode"},
+    {"Guardian Hunter", "Defeat every mini-boss at least once"},
+    {"Awakening", "Awaken your first hero"},
+    {"Rising Legends", "Awaken 6 heroes"},
+    {"Hall of Legends", "Awaken all 12 heroes"},
+    {"Honed", "Upgrade one starting stat of a hero to its limit"},
+    {"Blessed", "Earn 1,000 blessing points in total"},
+    {"Awakened Victory", "Beat the game with an awakened hero"},
+    {"Monster Scholar", "Defeat every kind of monster at least once"},
+    {"Slayer of Hundreds", "Defeat 500 monsters in total"},
+    {"Champion of Six", "Win with 6 different classes"},
+    {"Master of All", "Win with all 12 classes"},
+    {"Iron Will", "Beat the game without drinking a potion"},
+    {"Swift Victory", "Beat the game in under 30 minutes"},
+    {"Heavy Hitter", "Deal 300 damage in one hit"},
+    {"Endless Legend", "Go 24 depths past the Demon Queen in Endless"},
+    {"Curse Breaker", "Clear a Cursed Elites room"},
+    {"Unstoppable", "Defeat 100 monsters in one Infinite Escalation run"},
+    {"Full Potential", "Upgrade every starting stat of one hero to its limit"},
 };
 
 struct RelicDef {

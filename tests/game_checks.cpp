@@ -640,7 +640,7 @@ void checkRotatingAltarOffers(Game& game) {
     win();
     assert(game.hero.bossBlessing == BossBlessing::None);
 
-    game.profile.ach &= ~(1u << ACH_COURT);
+    game.profile.ach &= ~(1ull << ACH_COURT);
     game.acceptAltarBargain(prepare(QUEENS_COURT));
     game.depth = QUEEN_DEPTH;
     game.beginNode(NodeType::Boss, static_cast<int>(Theme::Throne));
@@ -648,7 +648,7 @@ void checkRotatingAltarOffers(Game& game) {
     assert(game.foeCount() == 3 && game.foes()[0].kind == EnemyKind::Queen &&
            game.foes()[1].kind == EnemyKind::Shaman && game.foes()[2].kind == EnemyKind::Golem);
     win();
-    assert(game.profile.ach & (1u << ACH_COURT));
+    assert(game.profile.ach >> ACH_COURT & 1u);
 }
 
 void checkAltarRarity(Game& game) {

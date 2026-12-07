@@ -6,17 +6,28 @@ No DLLs or other files are needed: SFML, OpenAL (sound) and the font are all bui
 Your settings, achievements and saved run are kept in %APPDATA%\DungeonOfTheDemonQueen
 (the Options screen shows the folder), so the exe can be in any folder.
 
-Menu
-  Pick a class (click it, or 1 - 9), the difficulty, the mode (Story / Endless / Daily) and a relic.
+Heroes Mode menu
+  Start Campaign -> pick a mode (Story, Infinite, Daily) -> a difficulty -> your hero and relic -> Start Run.
+  Difficulties unlock one by one: win Story on Easy to open Normal, Normal to open Hard,
+    Hard to open Hard Curse 1, and so on up to Hard Curse 10. Winning Curse 10 opens Infinite Escalation.
+    Each curse level adds one rule and 15% score.
   You start with Swordsman, Archer and Berserker. Win Story mode to unlock more:
     Normal or higher -> Mage, Rogue, Paladin
     Hard or higher -> Samurai, Lancer, Spellblade
-    Infinite Escalation -> Martial Artist, Necromancer, Runesmith
-  Curse levels: win Story on Hard to unlock Curse 1, then win at each level to unlock the next (up to 10).
-    Pick them by clicking Difficulty again on Hard. Each level makes the run harder and adds 15% score.
-  Records -> Bestiary: every monster you have defeated, its weak spots and how many you've slain.
+    Hard, Curse 5 (or Infinite Escalation) -> Martial Artist, Necromancer, Runesmith
+  Blessing points: win Story on Hard with a curse. The higher the score and the curse, the more you get.
+  Hero Awakening: spend 300 Blessing points to awaken a hero: +3 to every attribute, 20% more damage,
+    skills ready one turn sooner and a golden glow. Turn it on or off on the hero screen.
+  Upgrade Heroes: spend Blessing points to raise a hero's starting attributes
+    (up to +5 each, or +10 for awakened heroes). They apply to every run except the Daily.
+  Achievements: 60 for Heroes Mode (some for beating a boss with a certain hero) and 24 medals
+    for Demon King mode, 6 per page.
+  Records -> Bestiary: every monster you have defeated, its weak spots, how to beat it and how many you've slain.
   Records -> Hero builds: which attributes to raise for each class, with a tip for its skills.
   Heroes and monsters have painted attack, special, hurt and defeated poses in battle.
+  Skill buttons count down the turns until they are ready ("wait 2", "wait 1").
+  Rogue: the opening Stab and Shadowstep give +30% crit chance instead of a sure crit.
+  Monster attacks and specials show their painted effects (claws, fire, magic and more).
   Hero attacks and skills move more smoothly: the frames between poses are sharp, with no ghost outlines.
   Demon King: more hero groups attack in late invasions (2 from invasion 6, 3 from 12, 4 from 20,
     5 from 28, 6 in the last one). Between groups your defenders get back half their HP.
@@ -24,10 +35,10 @@ Menu
   New bosses: the Vampire Lord and the Mimic King join the depth 18 mini-bosses, and the
     Great Goblin Shaman joins the depth 6 ones. On depth 18 the Shaman always comes along.
     After his Blood Feast the Vampire Lord dodges every critical hit for 3 turns
-    (against a Rogue it also lowers crit chance and blocks sure crits).
+    (against a Rogue it also lowers crit chance and removes the +30% opening crit bonus).
   At half health the Red Dragon turns into the Magma Dragon: it heals 20% and gets 20% stronger.
   At half health the Demon Queen calls the Demon King: he heals her and they fight together.
-  Daily challenge: set Mode to Daily. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
+  Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
   Heroes start with four unspent attribute points and earn four per level.
