@@ -137,6 +137,11 @@ void Game::startBattle(int mobIdx) {
     } else if (battleBlessing == BossBlessing::Renewal) {
         hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * 4 / 10);
     }
+    openerReady = awakePerk(AP_OPENER) > 0;
+    if (awakePerk(AP_SHIELD) > 0 && hero.barrier < hero.maxHp * 15 / 100) {   // awakened perk
+        hero.barrier = hero.maxHp * 15 / 100;
+        hero.barrierTurns = std::max(hero.barrierTurns, 2);
+    }
     hero.undyingUsed = hero.layUsed = hero.nextCrit = false;
     hero.firstHit = true;
     hero.critCurseTurns = 0;
@@ -260,6 +265,14 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     }
     float a = (magic ? heroSpellPower() : heroAttackPower()) * mult + flat;
     if (hero.awakened && !kingActive) a *= AWAKEN_DAMAGE;
+    if (awakeActive()) {   // awakened perks (no random rolls, so normal battles stay the same)
+        if (skillCasting && awakePerk(AP_SKILL) > 0) a *= 1.15f;
+        if (skillCasting && awakePerk(castingSkill == 0 ? AP_SKILL1 : AP_SKILL2) > 0) a *= 1.3f;
+        if (basicCasting && awakePerk(AP_BASIC) > 0) a *= 1.25f;
+        if (awakePerk(AP_EXECUTE) > 0 && e.hp * 10LL < e.maxHp * 3LL) a *= 1.3f;
+        if (openerReady) { a *= 1.5f; openerReady = false; }
+        if (crit && awakePerk(AP_CRITDMG) > 0) a *= 1.3f;
+    }
     if (crit) a *= heroCritMultiplier(magic);
     if (!magic && e.phaseTurns > 0) a *= 0.4f;     // a phased wraith barely feels weapons
     if (hero.cls == ClassType::Swordsman && hasPerk(2, 0) && e.hp * 10LL < e.maxHp * 3LL) a *= 1.5f;
@@ -274,6 +287,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     e.hp -= dealt;
     hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
     if (dealt >= 300) unlock(ACH_BIG_HIT);
+    if (awakePerk(AP_LIFESTEAL) > 0 && dealt > 0 && hero.hp > 0) hero.hp = std::min(hero.maxHp, hero.hp + std::max(1, dealt / 10));
     sf::Color col = el == E_PHYS ? sf::Color::White : ELEM_COLORS[el];
     std::string s = std::to_string(dealt);
     if (crit) { s = F("CRIT {0}!", dealt); col = sf::Color(255, 220, 60); }
@@ -313,6 +327,7 @@ void Game::killCheck(int fi, float delay) {
 
 // ---------- Hero actions ----------
 void Game::basicAttack() {
+    struct BasicFlag { bool& f; explicit BasicFlag(bool& b) : f(b) { f = true; } ~BasicFlag() { f = false; } } basic(basicCasting);
     const int fi = targetIdx;
     Enemy& e = foes()[fi];
     const std::string name = foeName(e);
@@ -399,6 +414,8 @@ bool Game::useSkill(int idx) {
     const float sc = foeScale(fi);
     const sf::Vector2f at = foeBase(fi) + sf::Vector2f(-10.f, -8.f * sc);
     const bool aw = hero.awakened && !kingActive;   // awakened heroes use stronger versions (AWAKEN_SKILLS)
+    struct CastFlag { bool& f; explicit CastFlag(bool& b) : f(b) { f = true; } ~CastFlag() { f = false; } } casting(skillCasting);
+    castingSkill = idx;
     switch (hero.cls) {
         case ClassType::Swordsman:
             if (idx == 0) {
@@ -423,7 +440,7 @@ bool Game::useSkill(int idx) {
                 hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
                 if (aw) { hero.barrier = std::max(hero.barrier, hero.maxHp * 15 / 100); hero.barrierTurns = 2; }
                 // battleAction deducts the skill cost after it resolves.
-                hero.mp = std::min(hero.maxMp + info().skills[1].cost, hero.mp + 12);
+                hero.mp = std::min(hero.maxMp + skillCost(1), hero.mp + 12);
                 setPose(Pose::Cast, 0.6f, true);
                 addLog(F("RALLY! +{0} HP, ailments cured.", hero.hp - before));
                 floatText(heroEffectOrigin() + sf::Vector2f(0, -70), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120), 22);
@@ -880,7 +897,7 @@ void Game::battleAction(int choice) {
                     audio.play(Sfx::Error);
                     return;
                 }
-                if (hero.mp < sk.cost) {
+                if (hero.mp < skillCost(idx)) {
                     addLog(F("Not enough {0} for {1}. Defend to recover.", T(resName()), T(sk.name)));
                     audio.play(Sfx::Error);
                     return;
@@ -888,8 +905,8 @@ void Game::battleAction(int choice) {
                 acted = useSkill(idx);
                 if (acted) {
                     heroSkillIndex = idx;
-                    hero.skillCd[idx] = hero.awakened && !kingActive ? std::max(1, sk.cooldown - 1) : sk.cooldown;
-                    hero.mp -= sk.cost;
+                    hero.skillCd[idx] = skillCooldown(idx);
+                    hero.mp -= skillCost(idx);
                     if (hero.cls == ClassType::Archer && idx == 0) extraDelay = 0.45f;
                 }
                 break;
@@ -1071,6 +1088,13 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         dmg -= paid;
     }
     applyHeroDamage(dmg);
+    if (fromFoe >= 0 && awakePerk(AP_THORNS) > 0 && foes()[fromFoe].alive) {   // awakened perk: hurt the attacker back
+        Enemy& att = foes()[fromFoe];
+        const int back = std::min(att.hp, std::max(1, dmg / 5));
+        att.hp -= back;
+        floatText(foeBase(fromFoe) + sf::Vector2f(0.f, -16.f * foeScale(fromFoe)), std::to_string(back), sf::Color(255, 200, 120), 18, 0.1f);
+        killCheck(fromFoe, 0.2f);
+    }
     if (fromFoe >= 0 && foes()[fromFoe].alive && foes()[fromFoe].elite == ELITE_VAMPIRIC) healEnemy(fromFoe, std::min(dmg / 3, foes()[fromFoe].maxHp / 8), 0.2f);
     heroFlash = 0.25f;
     if (heroPose == Pose::Idle) setPose(Pose::Hurt, 0.35f);
@@ -1964,7 +1988,7 @@ void Game::tickHeroStatus() {
     classCombat.counterReady = false;
     for (int& c : hero.skillCd) if (c > 0) --c;
     const int regen = info().regen + (hero.cls == ClassType::Mage && hasPerk(1, 1) ? 4 : 0)
-                    + (hero.cls == ClassType::MartialArtist && hasPerk(2, 0) ? 2 : 0);
+                    + (hero.cls == ClassType::MartialArtist && hasPerk(2, 0) ? 2 : 0) + 3 * awakePerk(AP_REGEN);
     hero.mp = std::min(hero.maxMp, hero.mp + regen);
     hero.defending = false;
 }
@@ -1987,6 +2011,7 @@ void Game::onFoeDeath(int fi, float delay) {
     e.hp = 0;
     e.death = -delay;
     if (kingActive) return;
+    if (awakePerk(AP_KILLHEAL) > 0 && hero.hp > 0) hero.hp = std::min(hero.maxHp, hero.hp + std::max(1, hero.maxHp * 8 / 100));
     battleXp += static_cast<int>(st.xp * diff().xpMul * (e.elite >= 0 ? 2.f : 1.f) * (e.follower ? 0.7f : 1.f));
     battleGold += static_cast<int>(st.gold * (e.elite >= 0 ? 3.f : 1.f) * (e.follower ? 0.6f : 1.f) * randFloat(0.8f, 1.2f) *
                                    (cursed(CU_GOLD) ? 0.75f : 1.f));

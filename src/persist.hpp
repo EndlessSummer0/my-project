@@ -335,6 +335,8 @@ void Game::saveRun() {
     for (int a : h.attr) out << " " << a;
     out << "\nperk";
     for (int p : h.perk) out << " " << p;
+    out << "\naperk";
+    for (int p : h.aperk) out << " " << p;
     out << "\nbonus";
     for (int b : h.bonus) out << " " << b;
     out << "\ncons";
@@ -449,6 +451,8 @@ bool Game::loadRun() {
     for (int i = 0; i < ATTR_COUNT; ++i) h.attr[i] = std::clamp(attr[i], 0, 999);
     const std::vector<int> perk = getInts(kv, "perk");
     for (int t = 0; t < PERK_TIERS && t < static_cast<int>(perk.size()); ++t) h.perk[t] = std::clamp(perk[t], -1, 1);
+    const std::vector<int> aperk = getInts(kv, "aperk");   // missing in older saves: awakened heroes pick again
+    for (int t = 0; t < PERK_TIERS && t < static_cast<int>(aperk.size()); ++t) h.aperk[t] = std::clamp(aperk[t], -1, 1);
     const std::vector<int> bonus = getInts(kv, "bonus");
     for (int s = 0; s < STAT_COUNT && s < static_cast<int>(bonus.size()); ++s) h.bonus[s] = std::clamp(bonus[s], -999, 999);
     const std::vector<int> cons = getInts(kv, "cons");
