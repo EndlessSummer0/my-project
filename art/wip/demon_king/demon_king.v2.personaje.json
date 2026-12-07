@@ -1,0 +1,4630 @@
+{
+ "format": "taller-personaje-v2",
+ "id": "demon-king",
+ "name": "Demon King",
+ "width": 384,
+ "height": 384,
+ "pivot": [
+  250,
+  360
+ ],
+ "layers": [
+  "Back",
+  "Body",
+  "Front arm and sword",
+  "Shoulder and head",
+  "Effects"
+ ],
+ "palette": {
+  "ink": "#240416",
+  "skin": "#c9afd2",
+  "skin2": "#7a5a8c",
+  "skinlit": "#efe0f4",
+  "hair": "#4b1d41",
+  "hair2": "#1c0618",
+  "horn": "#5c2a58",
+  "horn2": "#1e0a1c",
+  "hornlit": "#8f5486",
+  "steel": "#6c244d",
+  "steel2": "#2c0a28",
+  "steellit": "#97456f",
+  "steelhi": "#d79ab4",
+  "gold": "#f7cc62",
+  "gold2": "#b0671e",
+  "goldhi": "#fff2b8",
+  "red": "#aa2b67",
+  "red2": "#4b0d30",
+  "redlit": "#d4588a",
+  "eye": "#ff3a5a",
+  "eyeglow": "#ff3a6a66",
+  "core": "#ffe0ea",
+  "gem": "#ff2f63",
+  "gem2": "#7a0a2e",
+  "blade": "#5e3a62",
+  "blade2": "#22101f",
+  "rune": "#ff4a7a",
+  "runeglow": "#ff3a6a55",
+  "smear": "#ff4a8ab0",
+  "smear2": "#ff9ac000",
+  "smearcore": "#ffe0f0f0",
+  "smearcore2": "#ffb0d000",
+  "leather": "#4b1d41",
+  "leather2": "#1c0618",
+  "shade": "#0a061033"
+ },
+ "parts": [
+  {
+   "id": "capa",
+   "layer": 0,
+   "at": [
+    253.5,
+    178.7
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -35.2,
+       -1.8
+      ],
+      [
+       33.4,
+       -5.3
+      ],
+      [
+       54.6,
+       19.4
+      ],
+      [
+       75.7,
+       61.6
+      ],
+      [
+       89.8,
+       109.1
+      ],
+      [
+       95.0,
+       137.3
+      ],
+      [
+       86.2,
+       151.4
+      ],
+      [
+       79.2,
+       140.8
+      ],
+      [
+       72.2,
+       158.4
+      ],
+      [
+       61.6,
+       142.6
+      ],
+      [
+       51.0,
+       160.2
+      ],
+      [
+       40.5,
+       144.3
+      ],
+      [
+       26.4,
+       156.6
+      ],
+      [
+       17.6,
+       137.3
+      ],
+      [
+       3.5,
+       144.3
+      ],
+      [
+       -5.3,
+       123.2
+      ],
+      [
+       -21.1,
+       91.5
+      ],
+      [
+       -33.4,
+       44.0
+      ]
+     ],
+     "fill": "red",
+     "to": "red2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 101
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -35.2,
+       -1.8
+      ],
+      [
+       33.4,
+       -5.3
+      ],
+      [
+       54.6,
+       19.4
+      ],
+      [
+       75.7,
+       61.6
+      ],
+      [
+       89.8,
+       109.1
+      ],
+      [
+       95.0,
+       137.3
+      ],
+      [
+       86.2,
+       151.4
+      ],
+      [
+       79.2,
+       140.8
+      ],
+      [
+       72.2,
+       158.4
+      ],
+      [
+       61.6,
+       142.6
+      ],
+      [
+       51.0,
+       160.2
+      ],
+      [
+       40.5,
+       144.3
+      ],
+      [
+       26.4,
+       156.6
+      ],
+      [
+       17.6,
+       137.3
+      ],
+      [
+       3.5,
+       144.3
+      ],
+      [
+       -5.3,
+       123.2
+      ],
+      [
+       -21.1,
+       91.5
+      ],
+      [
+       -33.4,
+       44.0
+      ]
+     ],
+     "fill": "red",
+     "to": "red2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 118
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -22.9,
+       8.8
+      ],
+      [
+       26.4,
+       5.3
+      ],
+      [
+       45.8,
+       35.2
+      ],
+      [
+       65.1,
+       84.5
+      ],
+      [
+       73.9,
+       132.0
+      ],
+      [
+       61.6,
+       140.8
+      ],
+      [
+       49.3,
+       105.6
+      ],
+      [
+       33.4,
+       61.6
+      ],
+      [
+       5.3,
+       26.4
+      ]
+     ],
+     "fill": "#5f153a",
+     "to": "red2",
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 135
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       35.2,
+       35.2
+      ],
+      [
+       45.8,
+       38.7
+      ],
+      [
+       65.1,
+       105.6
+      ],
+      [
+       77.4,
+       154.9
+      ],
+      [
+       70.4,
+       156.6
+      ],
+      [
+       54.6,
+       103.8
+      ]
+     ],
+     "fill": "red2",
+     "to": "red2",
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 152
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       12.3,
+       52.8
+      ],
+      [
+       19.4,
+       54.6
+      ],
+      [
+       29.9,
+       114.4
+      ],
+      [
+       38.7,
+       158.4
+      ],
+      [
+       31.7,
+       160.2
+      ],
+      [
+       21.1,
+       112.6
+      ]
+     ],
+     "fill": "red2",
+     "to": "red2",
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 169
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -26.4,
+       1.8
+      ],
+      [
+       -5.3,
+       0.0
+      ],
+      [
+       -8.8,
+       35.2
+      ],
+      [
+       -19.4,
+       79.2
+      ],
+      [
+       -26.4,
+       52.8
+      ]
+     ],
+     "fill": "redlit",
+     "to": "red",
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 186
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       38.7,
+       5.3
+      ],
+      [
+       47.5,
+       15.8
+      ],
+      [
+       61.6,
+       52.8
+      ],
+      [
+       54.6,
+       54.6
+      ]
+     ],
+     "fill": "redlit",
+     "to": "red",
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 203
+     }
+    }
+   ]
+  },
+  {
+   "id": "pierna_tras",
+   "layer": 0,
+   "at": [
+    269.4,
+    252.6
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.8,
+       -6.3
+      ],
+      [
+       15.8,
+       -6.3
+      ],
+      [
+       12.3,
+       48.6
+      ],
+      [
+       -17.6,
+       48.6
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 312
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.8,
+       -6.3
+      ],
+      [
+       15.8,
+       -6.3
+      ],
+      [
+       12.3,
+       48.6
+      ],
+      [
+       -17.6,
+       48.6
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 329
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -19.4,
+       52.8
+      ],
+      [
+       7.0,
+       52.8
+      ],
+      [
+       -3.5,
+       90.8
+      ],
+      [
+       -28.2,
+       90.8
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 346
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -19.4,
+       52.8
+      ],
+      [
+       7.0,
+       52.8
+      ],
+      [
+       -3.5,
+       90.8
+      ],
+      [
+       -28.2,
+       90.8
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 363
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -17.6,
+       57.0
+      ],
+      [
+       -10.6,
+       57.0
+      ],
+      [
+       -19.4,
+       86.6
+      ],
+      [
+       -24.6,
+       86.6
+      ]
+     ],
+     "fill": "#3e3650"
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -31.7,
+       86.6
+      ],
+      [
+       -1.8,
+       84.5
+      ],
+      [
+       1.8,
+       99.3
+      ],
+      [
+       -44.0,
+       101.4
+      ],
+      [
+       -49.3,
+       95.0
+      ],
+      [
+       -40.5,
+       88.7
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 397
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -31.7,
+       86.6
+      ],
+      [
+       -1.8,
+       84.5
+      ],
+      [
+       1.8,
+       99.3
+      ],
+      [
+       -44.0,
+       101.4
+      ],
+      [
+       -49.3,
+       95.0
+      ],
+      [
+       -40.5,
+       88.7
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 414
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -5.3,
+      50.7,
+      11.4,
+      8.8
+     ],
+     "fill": "#b8913c",
+     "to": "#6a4012",
+     "stroke": "ink",
+     "line": 4,
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       44.4
+      ],
+      [
+       -5.3,
+       29.6
+      ],
+      [
+       -0.9,
+       44.4
+      ]
+     ],
+     "fill": "#b8913c",
+     "to": "#6a4012",
+     "stroke": "ink",
+     "line": 5,
+     "outline": 0.7
+    }
+   ]
+  },
+  {
+   "id": "pierna_del",
+   "layer": 1,
+   "at": [
+    237.7,
+    252.6
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.8,
+       -6.3
+      ],
+      [
+       15.8,
+       -6.3
+      ],
+      [
+       12.3,
+       48.6
+      ],
+      [
+       -17.6,
+       48.6
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 523
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.8,
+       -6.3
+      ],
+      [
+       15.8,
+       -6.3
+      ],
+      [
+       12.3,
+       48.6
+      ],
+      [
+       -17.6,
+       48.6
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 540
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -19.4,
+       52.8
+      ],
+      [
+       7.0,
+       52.8
+      ],
+      [
+       -3.5,
+       90.8
+      ],
+      [
+       -28.2,
+       90.8
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 557
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -19.4,
+       52.8
+      ],
+      [
+       7.0,
+       52.8
+      ],
+      [
+       -3.5,
+       90.8
+      ],
+      [
+       -28.2,
+       90.8
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 574
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -17.6,
+       57.0
+      ],
+      [
+       -10.6,
+       57.0
+      ],
+      [
+       -19.4,
+       86.6
+      ],
+      [
+       -24.6,
+       86.6
+      ]
+     ],
+     "fill": "steellit",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 591
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -31.7,
+       86.6
+      ],
+      [
+       -1.8,
+       84.5
+      ],
+      [
+       1.8,
+       99.3
+      ],
+      [
+       -44.0,
+       101.4
+      ],
+      [
+       -49.3,
+       95.0
+      ],
+      [
+       -40.5,
+       88.7
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 608
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -31.7,
+       86.6
+      ],
+      [
+       -1.8,
+       84.5
+      ],
+      [
+       1.8,
+       99.3
+      ],
+      [
+       -44.0,
+       101.4
+      ],
+      [
+       -49.3,
+       95.0
+      ],
+      [
+       -40.5,
+       88.7
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 625
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -5.3,
+      50.7,
+      11.4,
+      8.8
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 642
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       44.4
+      ],
+      [
+       -5.3,
+       29.6
+      ],
+      [
+       -0.9,
+       44.4
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 659
+     },
+     "outline": 0.7
+    }
+   ]
+  },
+  {
+   "id": "torso",
+   "layer": 1,
+   "at": [
+    250.0,
+    259.7
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -40.5,
+       -77.4
+      ],
+      [
+       38.7,
+       -79.2
+      ],
+      [
+       35.2,
+       -52.8
+      ],
+      [
+       26.4,
+       -26.4
+      ],
+      [
+       22.9,
+       -3.5
+      ],
+      [
+       -22.9,
+       -3.5
+      ],
+      [
+       -29.9,
+       -28.2
+      ],
+      [
+       -38.7,
+       -52.8
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 734
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -40.5,
+       -77.4
+      ],
+      [
+       38.7,
+       -79.2
+      ],
+      [
+       35.2,
+       -52.8
+      ],
+      [
+       26.4,
+       -26.4
+      ],
+      [
+       22.9,
+       -3.5
+      ],
+      [
+       -22.9,
+       -3.5
+      ],
+      [
+       -29.9,
+       -28.2
+      ],
+      [
+       -38.7,
+       -52.8
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 751
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -35.2,
+       -73.9
+      ],
+      [
+       -7.0,
+       -75.7
+      ],
+      [
+       -12.3,
+       -52.8
+      ],
+      [
+       -26.4,
+       -35.2
+      ],
+      [
+       -33.4,
+       -52.8
+      ]
+     ],
+     "fill": "steellit",
+     "to": "steel",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 768
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -5.3,
+       -75.7
+      ],
+      [
+       1.8,
+       -75.7
+      ],
+      [
+       0.0,
+       -35.2
+      ],
+      [
+       -3.5,
+       -35.2
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 785
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -33.4,
+       -81.0
+      ],
+      [
+       35.2,
+       -82.7
+      ],
+      [
+       29.9,
+       -72.2
+      ],
+      [
+       0.0,
+       -66.9
+      ],
+      [
+       -29.9,
+       -70.4
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 802
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -28.2,
+       -31.7
+      ],
+      [
+       24.6,
+       -33.4
+      ],
+      [
+       22.9,
+       -24.6
+      ],
+      [
+       -26.4,
+       -22.9
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 819
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -1.8,
+      -52.8,
+      7.9,
+      8.8
+     ],
+     "fill": "gem",
+     "to": "gem2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 836
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -4.4,
+      -56.3,
+      2.6,
+      2.6
+     ],
+     "fill": "core",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 853
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -28.2,
+       -7.0
+      ],
+      [
+       26.4,
+       -7.0
+      ],
+      [
+       26.4,
+       5.3
+      ],
+      [
+       -28.2,
+       5.3
+      ]
+     ],
+     "fill": "leather",
+     "to": "leather2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 870
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -8.8,
+       -10.6
+      ],
+      [
+       1.8,
+       -12.3
+      ],
+      [
+       7.0,
+       -0.9
+      ],
+      [
+       -1.8,
+       8.8
+      ],
+      [
+       -10.6,
+       0.0
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 887
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -1.8,
+      -0.9,
+      3.5,
+      3.5
+     ],
+     "fill": "gem",
+     "to": "gem2",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 904
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -14.1,
+       5.3
+      ],
+      [
+       10.6,
+       5.3
+      ],
+      [
+       12.3,
+       26.4
+      ],
+      [
+       7.0,
+       38.7
+      ],
+      [
+       2.6,
+       29.9
+      ],
+      [
+       -1.8,
+       42.2
+      ],
+      [
+       -6.2,
+       31.7
+      ],
+      [
+       -10.6,
+       38.7
+      ],
+      [
+       -15.0,
+       26.4
+      ]
+     ],
+     "fill": "red",
+     "to": "red2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 921
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -14.1,
+       5.3
+      ],
+      [
+       10.6,
+       5.3
+      ],
+      [
+       12.3,
+       26.4
+      ],
+      [
+       7.0,
+       38.7
+      ],
+      [
+       2.6,
+       29.9
+      ],
+      [
+       -1.8,
+       42.2
+      ],
+      [
+       -6.2,
+       31.7
+      ],
+      [
+       -10.6,
+       38.7
+      ],
+      [
+       -15.0,
+       26.4
+      ]
+     ],
+     "fill": "red",
+     "to": "red2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 938
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -35.2,
+       3.5
+      ],
+      [
+       -17.6,
+       3.5
+      ],
+      [
+       -20.2,
+       24.6
+      ],
+      [
+       -37.0,
+       21.1
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 955
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -35.2,
+       3.5
+      ],
+      [
+       -17.6,
+       3.5
+      ],
+      [
+       -20.2,
+       24.6
+      ],
+      [
+       -37.0,
+       21.1
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 972
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       15.8,
+       3.5
+      ],
+      [
+       33.4,
+       3.5
+      ],
+      [
+       35.2,
+       21.1
+      ],
+      [
+       18.5,
+       24.6
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 989
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       15.8,
+       3.5
+      ],
+      [
+       33.4,
+       3.5
+      ],
+      [
+       35.2,
+       21.1
+      ],
+      [
+       18.5,
+       24.6
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1006
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -36.1,
+       17.6
+      ],
+      [
+       -20.2,
+       21.1
+      ],
+      [
+       -20.2,
+       24.6
+      ],
+      [
+       -37.0,
+       21.1
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1023
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       12.3,
+       -73.9
+      ],
+      [
+       35.2,
+       -77.4
+      ],
+      [
+       31.7,
+       -52.8
+      ],
+      [
+       22.9,
+       -28.2
+      ],
+      [
+       19.4,
+       -7.0
+      ],
+      [
+       8.8,
+       -7.0
+      ],
+      [
+       14.1,
+       -35.2
+      ]
+     ],
+     "fill": "#0c081266"
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -26.4,
+       -21.1
+      ],
+      [
+       21.1,
+       -21.1
+      ],
+      [
+       19.4,
+       -12.3
+      ],
+      [
+       -26.4,
+       -12.3
+      ]
+     ],
+     "fill": "#0c081255"
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -31.7,
+       -61.6
+      ],
+      [
+       -26.4,
+       -65.1
+      ],
+      [
+       -21.1,
+       -45.8
+      ],
+      [
+       -26.4,
+       -42.2
+      ]
+     ],
+     "fill": "steelhi",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1074
+     }
+    }
+   ]
+  },
+  {
+   "id": "brazo_tras",
+   "layer": 0,
+   "at": [
+    26.4,
+    -70.4
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       0.0
+      ],
+      [
+       9.7,
+       0.0
+      ],
+      [
+       7.9,
+       31.7
+      ],
+      [
+       -7.9,
+       31.7
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 945
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       0.0
+      ],
+      [
+       9.7,
+       0.0
+      ],
+      [
+       7.9,
+       31.7
+      ],
+      [
+       -7.9,
+       31.7
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 962
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       31.7
+      ],
+      [
+       9.7,
+       31.7
+      ],
+      [
+       8.8,
+       54.6
+      ],
+      [
+       -8.8,
+       54.6
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 979
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       31.7
+      ],
+      [
+       9.7,
+       31.7
+      ],
+      [
+       8.8,
+       54.6
+      ],
+      [
+       -8.8,
+       54.6
+      ]
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 996
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.7,
+       33.4
+      ],
+      [
+       9.7,
+       33.4
+      ],
+      [
+       9.7,
+       38.7
+      ],
+      [
+       -9.7,
+       38.7
+      ]
+     ],
+     "fill": "#b8913c",
+     "to": "#6a4012"
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      0.0,
+      59.8,
+      9.7,
+      8.8
+     ],
+     "fill": "#4b1d41",
+     "to": "#1c0618",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1030
+     },
+     "outline": 0.7
+    }
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "brazo_del",
+   "layer": 2,
+   "at": [
+    -29.9,
+    -70.4
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -10.6,
+       0.0
+      ],
+      [
+       10.6,
+       0.0
+      ],
+      [
+       8.8,
+       31.7
+      ],
+      [
+       -8.8,
+       31.7
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1156
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -10.6,
+       0.0
+      ],
+      [
+       10.6,
+       0.0
+      ],
+      [
+       8.8,
+       31.7
+      ],
+      [
+       -8.8,
+       31.7
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1173
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      0.0,
+      33.4,
+      9.7,
+      7.9
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1190
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -10.6,
+       35.2
+      ],
+      [
+       10.6,
+       35.2
+      ],
+      [
+       9.7,
+       56.3
+      ],
+      [
+       -9.7,
+       56.3
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1207
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -10.6,
+       35.2
+      ],
+      [
+       10.6,
+       35.2
+      ],
+      [
+       9.7,
+       56.3
+      ],
+      [
+       -9.7,
+       56.3
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1224
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -10.6,
+       38.7
+      ],
+      [
+       10.6,
+       38.7
+      ],
+      [
+       10.6,
+       44.0
+      ],
+      [
+       -10.6,
+       44.0
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1241
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -8.8,
+       45.8
+      ],
+      [
+       -3.5,
+       45.8
+      ],
+      [
+       -4.4,
+       54.6
+      ],
+      [
+       -8.8,
+       54.6
+      ]
+     ],
+     "fill": "steellit",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1258
+     }
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      0.0,
+      61.6,
+      11.4,
+      9.7
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1275
+     },
+     "outline": 0.7
+    }
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "espada",
+   "layer": 2,
+   "at": [
+    0.0,
+    61.6
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -4.4,
+       -26.4
+      ],
+      [
+       4.4,
+       -26.4
+      ],
+      [
+       4.4,
+       12.3
+      ],
+      [
+       -4.4,
+       12.3
+      ]
+     ],
+     "fill": "leather",
+     "to": "leather2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1367
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -7.0,
+       -35.2
+      ],
+      [
+       7.0,
+       -35.2
+      ],
+      [
+       5.3,
+       -24.6
+      ],
+      [
+       -5.3,
+       -24.6
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1384
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      0.0,
+      -37.0,
+      5.3,
+      5.3
+     ],
+     "fill": "gem",
+     "to": "gem2",
+     "stroke": "ink",
+     "line": 3,
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1401
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.0,
+       15.8
+      ],
+      [
+       15.0,
+       15.8
+      ],
+      [
+       13.2,
+       121.4
+      ],
+      [
+       0.0,
+       147.8
+      ],
+      [
+       -13.2,
+       121.4
+      ]
+     ],
+     "fill": "blade",
+     "to": "blade2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1418
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -13.2,
+       19.4
+      ],
+      [
+       -8.8,
+       19.4
+      ],
+      [
+       -7.9,
+       119.7
+      ],
+      [
+       0.0,
+       144.3
+      ],
+      [
+       -11.4,
+       119.7
+      ]
+     ],
+     "fill": "steellit",
+     "to": "steelhi",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1435
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -2.6,
+       29.9
+      ],
+      [
+       2.6,
+       29.9
+      ],
+      [
+       1.8,
+       112.6
+      ],
+      [
+       -1.8,
+       112.6
+      ]
+     ],
+     "fill": "rune",
+     "to": "rune",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1452
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -5.3,
+       26.4
+      ],
+      [
+       5.3,
+       26.4
+      ],
+      [
+       4.4,
+       116.2
+      ],
+      [
+       -4.4,
+       116.2
+      ]
+     ],
+     "fill": "runeglow",
+     "to": "runeglow",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1469
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -26.4,
+       8.8
+      ],
+      [
+       -15.8,
+       10.6
+      ],
+      [
+       15.8,
+       10.6
+      ],
+      [
+       26.4,
+       8.8
+      ],
+      [
+       22.9,
+       19.4
+      ],
+      [
+       15.8,
+       15.8
+      ],
+      [
+       -15.8,
+       15.8
+      ],
+      [
+       -22.9,
+       19.4
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1486
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      0.0,
+      13.2,
+      5.3,
+      4.4
+     ],
+     "fill": "gem",
+     "to": "gem2",
+     "stroke": "ink",
+     "line": 3,
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1503
+     },
+     "outline": 0.7
+    }
+   ],
+   "parent": "brazo_del"
+  },
+  {
+   "id": "hombrera",
+   "layer": 3,
+   "at": [
+    -31.7,
+    -68.6
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -20.7,
+       -10.6
+      ],
+      [
+       -23.8,
+       -24.6
+      ],
+      [
+       -11.0,
+       -10.6
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1578
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -20.7,
+       -10.6
+      ],
+      [
+       -23.8,
+       -24.6
+      ],
+      [
+       -11.0,
+       -10.6
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1595
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -8.4,
+       -15.8
+      ],
+      [
+       -9.7,
+       -31.7
+      ],
+      [
+       1.3,
+       -15.8
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1612
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -8.4,
+       -15.8
+      ],
+      [
+       -9.7,
+       -31.7
+      ],
+      [
+       1.3,
+       -15.8
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1629
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -24.6,
+       -5.3
+      ],
+      [
+       -14.1,
+       -17.6
+      ],
+      [
+       8.8,
+       -21.1
+      ],
+      [
+       22.9,
+       -10.6
+      ],
+      [
+       19.4,
+       10.6
+      ],
+      [
+       -21.1,
+       12.3
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1646
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -24.6,
+       -5.3
+      ],
+      [
+       -14.1,
+       -17.6
+      ],
+      [
+       8.8,
+       -21.1
+      ],
+      [
+       22.9,
+       -10.6
+      ],
+      [
+       19.4,
+       10.6
+      ],
+      [
+       -21.1,
+       12.3
+      ]
+     ],
+     "fill": "steel",
+     "to": "steel2",
+     "stroke": "gold",
+     "line": 2.6,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1663
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -21.1,
+       -3.5
+      ],
+      [
+       -10.6,
+       -14.1
+      ],
+      [
+       3.5,
+       -15.8
+      ],
+      [
+       -5.3,
+       -5.3
+      ],
+      [
+       -15.8,
+       5.3
+      ]
+     ],
+     "fill": "steellit",
+     "to": "steel",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1680
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -22.9,
+       7.0
+      ],
+      [
+       19.4,
+       5.3
+      ],
+      [
+       19.4,
+       10.6
+      ],
+      [
+       -21.1,
+       12.3
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1697
+     }
+    }
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "cabeza",
+   "layer": 3,
+   "at": [
+    -7.0,
+    -79.2
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       34.9,
+       -59.2
+      ],
+      [
+       29.8,
+       -64.2
+      ],
+      [
+       25.7,
+       -69.3
+      ],
+      [
+       22.4,
+       -74.7
+      ],
+      [
+       20.0,
+       -80.1
+      ],
+      [
+       18.2,
+       -85.5
+      ],
+      [
+       17.3,
+       -91.0
+      ],
+      [
+       17.2,
+       -96.5
+      ],
+      [
+       18.0,
+       -101.8
+      ],
+      [
+       19.4,
+       -107.1
+      ],
+      [
+       22.0,
+       -112.1
+      ],
+      [
+       25.3,
+       -117.0
+      ],
+      [
+       29.7,
+       -121.4
+      ],
+      [
+       35.1,
+       -125.2
+      ],
+      [
+       41.5,
+       -128.5
+      ],
+      [
+       49.1,
+       -131.1
+      ],
+      [
+       57.6,
+       -132.8
+      ],
+      [
+       57.6,
+       -134.3
+      ],
+      [
+       48.6,
+       -134.3
+      ],
+      [
+       40.1,
+       -133.2
+      ],
+      [
+       32.3,
+       -131.1
+      ],
+      [
+       25.3,
+       -127.9
+      ],
+      [
+       18.9,
+       -123.8
+      ],
+      [
+       13.4,
+       -118.7
+      ],
+      [
+       8.7,
+       -113.0
+      ],
+      [
+       5.1,
+       -106.3
+      ],
+      [
+       2.5,
+       -99.3
+      ],
+      [
+       0.9,
+       -91.6
+      ],
+      [
+       0.5,
+       -83.6
+      ],
+      [
+       1.5,
+       -75.3
+      ],
+      [
+       3.5,
+       -67.1
+      ],
+      [
+       6.9,
+       -58.7
+      ],
+      [
+       11.4,
+       -50.4
+      ],
+      [
+       17.2,
+       -42.7
+      ]
+     ],
+     "fill": "#2e2534",
+     "to": "horn2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1789
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       24.8,
+       -68.8
+      ],
+      [
+       7.7,
+       -59.2
+      ],
+      [
+       11.2,
+       -54.7
+      ],
+      [
+       28.2,
+       -64.3
+      ]
+     ],
+     "fill": "#463a4e",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1806
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       17.3,
+       -85.5
+      ],
+      [
+       1.5,
+       -83.7
+      ],
+      [
+       4.8,
+       -79.2
+      ],
+      [
+       20.8,
+       -81.0
+      ]
+     ],
+     "fill": "#463a4e",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1823
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       17.3,
+       -102.1
+      ],
+      [
+       5.7,
+       -106.1
+      ],
+      [
+       9.2,
+       -101.6
+      ],
+      [
+       20.8,
+       -97.5
+      ]
+     ],
+     "fill": "#463a4e",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1840
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       25.0,
+       -117.2
+      ],
+      [
+       19.3,
+       -123.5
+      ],
+      [
+       22.6,
+       -119.0
+      ],
+      [
+       28.4,
+       -112.7
+      ]
+     ],
+     "fill": "#463a4e",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1857
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.8,
+       -74.4
+      ],
+      [
+       27.0,
+       -69.9
+      ],
+      [
+       56.3,
+       -40.6
+      ],
+      [
+       67.6,
+       6.8
+      ],
+      [
+       49.5,
+       2.3
+      ],
+      [
+       40.6,
+       33.8
+      ],
+      [
+       24.8,
+       6.8
+      ],
+      [
+       11.3,
+       -15.8
+      ]
+     ],
+     "fill": "hair",
+     "to": "hair2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "tela",
+      "grain": 0.75,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1874
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       18.0,
+       -47.3
+      ],
+      [
+       49.5,
+       -63.1
+      ],
+      [
+       29.3,
+       -29.3
+      ]
+     ],
+     "fill": "skin",
+     "to": "skin2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1891
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -6.8,
+      -38.3,
+      31.5,
+      34.9
+     ],
+     "fill": "skin",
+     "to": "skin2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1908
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       11.3,
+       -56.3
+      ],
+      [
+       24.8,
+       -33.8
+      ],
+      [
+       20.2,
+       -11.3
+      ],
+      [
+       4.5,
+       -4.5
+      ],
+      [
+       13.6,
+       -29.3
+      ]
+     ],
+     "fill": "skin2",
+     "to": "skin2",
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1925
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -33.8,
+       -51.8
+      ],
+      [
+       -20.2,
+       -65.3
+      ],
+      [
+       -9.0,
+       -67.6
+      ],
+      [
+       -24.8,
+       -54.0
+      ]
+     ],
+     "fill": "skinlit",
+     "to": "skin",
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1942
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -38.3,
+       -24.8
+      ],
+      [
+       -22.5,
+       -2.3
+      ],
+      [
+       -4.5,
+       -4.5
+      ],
+      [
+       -13.6,
+       -24.8
+      ]
+     ],
+     "fill": "skin2",
+     "to": "skin2",
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1959
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -38.3,
+       -42.8
+      ],
+      [
+       -18.0,
+       -40.6
+      ],
+      [
+       -18.0,
+       -36.1
+      ],
+      [
+       -33.8,
+       -36.1
+      ]
+     ],
+     "fill": "eye",
+     "to": "eye",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1976
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -9.0,
+       -41.7
+      ],
+      [
+       2.3,
+       -42.8
+      ],
+      [
+       2.3,
+       -37.1
+      ],
+      [
+       -6.8,
+       -37.1
+      ]
+     ],
+     "fill": "eye",
+     "to": "eye",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 1993
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -42.8,
+       -49.5
+      ],
+      [
+       -15.8,
+       -45.1
+      ],
+      [
+       -15.8,
+       -40.6
+      ],
+      [
+       -38.3,
+       -43.9
+      ]
+     ],
+     "fill": "ink"
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -11.3,
+       -47.3
+      ],
+      [
+       4.5,
+       -49.5
+      ],
+      [
+       4.5,
+       -45.1
+      ],
+      [
+       -9.0,
+       -42.8
+      ]
+     ],
+     "fill": "ink"
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -33.8,
+       -18.0
+      ],
+      [
+       -11.3,
+       -15.8
+      ],
+      [
+       -13.6,
+       -11.3
+      ],
+      [
+       -31.5,
+       -13.6
+      ]
+     ],
+     "fill": "ink"
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -29.3,
+       -16.9
+      ],
+      [
+       -24.8,
+       -16.9
+      ],
+      [
+       -27.0,
+       -9.0
+      ]
+     ],
+     "fill": "#f2ead8",
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2061
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -18.0,
+       -15.8
+      ],
+      [
+       -13.6,
+       -15.8
+      ],
+      [
+       -15.8,
+       -9.0
+      ]
+     ],
+     "fill": "#f2ead8",
+     "material": {
+      "kind": "piel",
+      "grain": 0.5,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2078
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -4.0,
+       -68.4
+      ],
+      [
+       -9.8,
+       -74.1
+      ],
+      [
+       -14.5,
+       -80.0
+      ],
+      [
+       -18.4,
+       -86.2
+      ],
+      [
+       -21.3,
+       -92.4
+      ],
+      [
+       -23.2,
+       -98.6
+      ],
+      [
+       -24.2,
+       -105.1
+      ],
+      [
+       -24.3,
+       -111.3
+      ],
+      [
+       -23.6,
+       -117.5
+      ],
+      [
+       -21.7,
+       -123.6
+      ],
+      [
+       -18.8,
+       -129.4
+      ],
+      [
+       -15.0,
+       -134.8
+      ],
+      [
+       -9.9,
+       -139.9
+      ],
+      [
+       -3.7,
+       -144.5
+      ],
+      [
+       3.7,
+       -148.2
+      ],
+      [
+       12.4,
+       -151.3
+      ],
+      [
+       22.3,
+       -153.3
+      ],
+      [
+       22.3,
+       -154.9
+      ],
+      [
+       11.8,
+       -155.0
+      ],
+      [
+       2.1,
+       -153.7
+      ],
+      [
+       -6.9,
+       -151.3
+      ],
+      [
+       -15.1,
+       -147.6
+      ],
+      [
+       -22.4,
+       -142.8
+      ],
+      [
+       -28.7,
+       -137.1
+      ],
+      [
+       -34.1,
+       -130.3
+      ],
+      [
+       -38.3,
+       -122.8
+      ],
+      [
+       -41.4,
+       -114.4
+      ],
+      [
+       -43.1,
+       -105.7
+      ],
+      [
+       -43.5,
+       -96.4
+      ],
+      [
+       -42.5,
+       -86.9
+      ],
+      [
+       -40.1,
+       -77.3
+      ],
+      [
+       -36.3,
+       -67.7
+      ],
+      [
+       -31.1,
+       -58.3
+      ],
+      [
+       -24.5,
+       -49.2
+      ]
+     ],
+     "fill": "horn",
+     "to": "horn2",
+     "stroke": "ink",
+     "line": 7,
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2095
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.7,
+       -79.4
+      ],
+      [
+       -35.3,
+       -68.4
+      ],
+      [
+       -31.9,
+       -63.9
+      ],
+      [
+       -12.3,
+       -74.9
+      ]
+     ],
+     "fill": "hornlit",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2112
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -24.2,
+       -98.6
+      ],
+      [
+       -42.5,
+       -96.5
+      ],
+      [
+       -39.1,
+       -92.0
+      ],
+      [
+       -20.9,
+       -94.1
+      ]
+     ],
+     "fill": "hornlit",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2129
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -24.2,
+       -117.8
+      ],
+      [
+       -37.7,
+       -122.4
+      ],
+      [
+       -34.2,
+       -117.9
+      ],
+      [
+       -20.9,
+       -113.3
+      ]
+     ],
+     "fill": "hornlit",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2146
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -15.3,
+       -135.3
+      ],
+      [
+       -22.0,
+       -142.4
+      ],
+      [
+       -18.6,
+       -137.9
+      ],
+      [
+       -12.0,
+       -130.8
+      ]
+     ],
+     "fill": "hornlit",
+     "material": {
+      "kind": "cuerno",
+      "grain": 0.8,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2163
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -40.6,
+       -60.8
+      ],
+      [
+       27.0,
+       -69.9
+      ],
+      [
+       29.3,
+       -54.0
+      ],
+      [
+       -38.3,
+       -47.3
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 4,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2180
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -40.0,
+       -59.5
+      ],
+      [
+       -36.1,
+       -79.7
+      ],
+      [
+       -27.6,
+       -59.5
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2197
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -24.2,
+       -61.6
+      ],
+      [
+       -19.2,
+       -90.9
+      ],
+      [
+       -11.8,
+       -61.6
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2214
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -7.3,
+       -63.9
+      ],
+      [
+       -1.1,
+       -97.7
+      ],
+      [
+       5.1,
+       -63.9
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2231
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       9.6,
+       -66.1
+      ],
+      [
+       16.9,
+       -90.9
+      ],
+      [
+       22.0,
+       -66.1
+      ]
+     ],
+     "fill": "gold",
+     "to": "gold2",
+     "stroke": "ink",
+     "line": 5,
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2248
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "ellipse",
+     "box": [
+      -4.5,
+      -58.6,
+      5.6,
+      4.5
+     ],
+     "fill": "gem",
+     "to": "gem2",
+     "stroke": "ink",
+     "line": 3,
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2265
+     },
+     "outline": 0.7
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -38.3,
+       -56.3
+      ],
+      [
+       24.8,
+       -65.3
+      ],
+      [
+       24.8,
+       -62.0
+      ],
+      [
+       -38.3,
+       -53.0
+      ]
+     ],
+     "fill": "goldhi",
+     "material": {
+      "kind": "metal",
+      "grain": 0.7,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2282
+     }
+    }
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "estela",
+   "layer": 4,
+   "at": [
+    216.6,
+    215.7
+   ],
+   "shapes": [
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -26.9,
+       -152.5
+      ],
+      [
+       -41.5,
+       -149.2
+      ],
+      [
+       -55.7,
+       -144.5
+      ],
+      [
+       -69.4,
+       -138.4
+      ],
+      [
+       -82.5,
+       -131.1
+      ],
+      [
+       -94.8,
+       -122.5
+      ],
+      [
+       -106.1,
+       -112.7
+      ],
+      [
+       -116.6,
+       -102.0
+      ],
+      [
+       -125.8,
+       -90.2
+      ],
+      [
+       -134.0,
+       -77.6
+      ],
+      [
+       -140.9,
+       -64.3
+      ],
+      [
+       -146.4,
+       -50.4
+      ],
+      [
+       -150.7,
+       -36.1
+      ],
+      [
+       -153.4,
+       -21.3
+      ],
+      [
+       -154.8,
+       -6.4
+      ],
+      [
+       -154.6,
+       8.6
+      ],
+      [
+       -153.1,
+       23.5
+      ],
+      [
+       -150.1,
+       38.2
+      ],
+      [
+       -145.7,
+       52.5
+      ],
+      [
+       -139.9,
+       66.4
+      ],
+      [
+       -132.9,
+       79.6
+      ],
+      [
+       -124.6,
+       92.0
+      ],
+      [
+       -115.1,
+       103.7
+      ],
+      [
+       -115.1,
+       103.7
+      ],
+      [
+       -120.1,
+       88.7
+      ],
+      [
+       -124.7,
+       74.6
+      ],
+      [
+       -128.1,
+       60.7
+      ],
+      [
+       -130.5,
+       47.1
+      ],
+      [
+       -131.8,
+       33.5
+      ],
+      [
+       -132.3,
+       20.3
+      ],
+      [
+       -131.6,
+       7.3
+      ],
+      [
+       -130.3,
+       -5.4
+      ],
+      [
+       -128.1,
+       -17.8
+      ],
+      [
+       -125.1,
+       -29.9
+      ],
+      [
+       -121.4,
+       -41.8
+      ],
+      [
+       -117.0,
+       -53.5
+      ],
+      [
+       -111.9,
+       -64.9
+      ],
+      [
+       -106.0,
+       -75.9
+      ],
+      [
+       -99.3,
+       -86.9
+      ],
+      [
+       -91.7,
+       -97.4
+      ],
+      [
+       -83.2,
+       -107.6
+      ],
+      [
+       -73.9,
+       -117.4
+      ],
+      [
+       -63.5,
+       -126.7
+      ],
+      [
+       -52.3,
+       -135.6
+      ],
+      [
+       -40.0,
+       -143.9
+      ],
+      [
+       -26.9,
+       -152.5
+      ]
+     ],
+     "fill": "smear",
+     "to": "smear2",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2000
+     }
+    },
+    {
+     "kind": "poly",
+     "points": [
+      [
+       -57.7,
+       -142.8
+      ],
+      [
+       -69.3,
+       -137.5
+      ],
+      [
+       -80.3,
+       -131.4
+      ],
+      [
+       -90.9,
+       -124.3
+      ],
+      [
+       -100.8,
+       -116.4
+      ],
+      [
+       -110.1,
+       -107.7
+      ],
+      [
+       -118.6,
+       -98.2
+      ],
+      [
+       -126.3,
+       -88.1
+      ],
+      [
+       -133.1,
+       -77.4
+      ],
+      [
+       -139.0,
+       -66.2
+      ],
+      [
+       -144.1,
+       -54.5
+      ],
+      [
+       -148.0,
+       -42.4
+      ],
+      [
+       -151.0,
+       -30.1
+      ],
+      [
+       -153.0,
+       -17.5
+      ],
+      [
+       -153.9,
+       -4.9
+      ],
+      [
+       -153.8,
+       7.8
+      ],
+      [
+       -152.6,
+       20.5
+      ],
+      [
+       -150.4,
+       33.0
+      ],
+      [
+       -147.2,
+       45.2
+      ],
+      [
+       -143.0,
+       57.2
+      ],
+      [
+       -137.8,
+       68.8
+      ],
+      [
+       -131.6,
+       79.9
+      ],
+      [
+       -124.6,
+       90.6
+      ],
+      [
+       -124.6,
+       90.6
+      ],
+      [
+       -129.9,
+       78.8
+      ],
+      [
+       -134.6,
+       67.2
+      ],
+      [
+       -138.5,
+       55.4
+      ],
+      [
+       -141.5,
+       43.6
+      ],
+      [
+       -143.7,
+       31.5
+      ],
+      [
+       -144.9,
+       19.4
+      ],
+      [
+       -145.4,
+       7.4
+      ],
+      [
+       -144.9,
+       -4.6
+      ],
+      [
+       -143.7,
+       -16.5
+      ],
+      [
+       -141.6,
+       -28.2
+      ],
+      [
+       -138.7,
+       -39.8
+      ],
+      [
+       -135.1,
+       -51.1
+      ],
+      [
+       -130.6,
+       -62.1
+      ],
+      [
+       -125.4,
+       -73.0
+      ],
+      [
+       -119.4,
+       -83.3
+      ],
+      [
+       -112.6,
+       -93.3
+      ],
+      [
+       -105.2,
+       -102.9
+      ],
+      [
+       -97.0,
+       -111.9
+      ],
+      [
+       -88.1,
+       -120.5
+      ],
+      [
+       -78.5,
+       -128.4
+      ],
+      [
+       -68.4,
+       -135.7
+      ],
+      [
+       -57.7,
+       -142.8
+      ]
+     ],
+     "fill": "smearcore",
+     "to": "smearcore2",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2017
+     }
+    }
+   ]
+  },
+  {
+   "id": "brillo_ojos",
+   "layer": 4,
+   "at": [
+    0.0,
+    0.0
+   ],
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "box": [
+      -29.3,
+      -39.4,
+      13.6,
+      7.9
+     ],
+     "fill": "eyeglow",
+     "material": {
+      "kind": "luz",
+      "grain": 0.0,
+      "scale": 1.0,
+      "relief": 1.0,
+      "seed": 2211
+     }
+    }
+   ],
+   "parent": "cabeza"
+  }
+ ],
+ "poses": {
+  "ataque": {
+   "ms": 760,
+   "still": 0.5,
+   "event": 0.5,
+   "keys": [
+    {
+     "t": 0,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    },
+    {
+     "t": 0.3,
+     "parts": {
+      "torso": [
+       6,
+       0,
+       8,
+       1,
+       1,
+       1
+      ],
+      "brazo_del": [
+       0,
+       0,
+       -150,
+       1,
+       1,
+       1
+      ],
+      "brazo_tras": [
+       0,
+       0,
+       -140,
+       1,
+       1,
+       1
+      ],
+      "capa": [
+       0,
+       0,
+       -4,
+       1,
+       1,
+       1
+      ],
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    },
+    {
+     "t": 0.5,
+     "parts": {
+      "torso": [
+       -10,
+       6,
+       -12,
+       1,
+       1,
+       1
+      ],
+      "pierna_del": [
+       -10,
+       -4,
+       24,
+       1,
+       1,
+       1
+      ],
+      "pierna_tras": [
+       10,
+       -2,
+       -22,
+       1,
+       1,
+       1
+      ],
+      "brazo_del": [
+       0,
+       0,
+       62,
+       1,
+       1,
+       1
+      ],
+      "brazo_tras": [
+       0,
+       0,
+       70,
+       1,
+       1,
+       1
+      ],
+      "espada": [
+       0,
+       0,
+       -8,
+       1,
+       1,
+       1
+      ],
+      "capa": [
+       6,
+       0,
+       14,
+       1.08,
+       1,
+       1
+      ],
+      "cabeza": [
+       0,
+       0,
+       6,
+       1,
+       1,
+       1
+      ],
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "t": 0.7,
+     "parts": {
+      "torso": [
+       -10,
+       6,
+       -12,
+       1,
+       1,
+       1
+      ],
+      "pierna_del": [
+       -10,
+       -4,
+       24,
+       1,
+       1,
+       1
+      ],
+      "pierna_tras": [
+       10,
+       -2,
+       -22,
+       1,
+       1,
+       1
+      ],
+      "brazo_del": [
+       0,
+       0,
+       62,
+       1,
+       1,
+       1
+      ],
+      "brazo_tras": [
+       0,
+       0,
+       70,
+       1,
+       1,
+       1
+      ],
+      "espada": [
+       0,
+       0,
+       -8,
+       1,
+       1,
+       1
+      ],
+      "capa": [
+       6,
+       0,
+       14,
+       1.08,
+       1,
+       1
+      ],
+      "cabeza": [
+       0,
+       0,
+       6,
+       1,
+       1,
+       1
+      ],
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "t": 1,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  "especial": {
+   "ms": 760,
+   "still": 0.5,
+   "keys": [
+    {
+     "t": 0,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    },
+    {
+     "t": 1,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  "herido": {
+   "ms": 760,
+   "still": 0.5,
+   "keys": [
+    {
+     "t": 0,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    },
+    {
+     "t": 1,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  "derrota": {
+   "ms": 760,
+   "still": 1,
+   "keys": [
+    {
+     "t": 0,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    },
+    {
+     "t": 1,
+     "parts": {
+      "estela": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "light": [
+  -0.62,
+  -0.7
+ ],
+ "intensity": 1.0
+}

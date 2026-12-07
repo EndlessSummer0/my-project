@@ -13,9 +13,14 @@ from PIL import Image
 
 CLASSES = ("swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade", "martial_artist", "necromancer", "runesmith")
 ART = Path("art/game")
-PIXELS_PER_UNIT = 4
-ANCHOR = (128, 265)
-SIZE = (320, 288)
+# Frames are made at the painted pictures' own size (6.5 px per game unit), so the
+# figure does not go soft between the sharp key pictures. The motion is matched at
+# 4 px per unit (MATCH), where the flow is steadier, and scaled up for the warp.
+PIXELS_PER_UNIT = 6.5
+MATCH = 4 / PIXELS_PER_UNIT
+ANCHOR = (208, 431)
+SIZE = (520, 468)
+MATCH_SIZE = (round(SIZE[0] * MATCH), round(SIZE[1] * MATCH))
 GRID = np.dstack(np.meshgrid(np.arange(SIZE[0]), np.arange(SIZE[1]))).astype(np.float32)
 FLOW = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
 
@@ -40,13 +45,23 @@ def motion(a, b):
         return ((cv2.cvtColor(pose[:, :, :3], cv2.COLOR_BGR2GRAY) * 150
                  + pose[:, :, 3] * 105) * solid).astype(np.uint8)
 
-    first, second = gray(a), gray(b)
-    return FLOW.calc(first, second, None), FLOW.calc(second, first, None)
+    small = lambda img: cv2.resize(img, MATCH_SIZE, interpolation=cv2.INTER_AREA)
+    first, second = gray(small(a)), gray(small(b))
+
+    def full(flow):
+        return cv2.resize(flow, SIZE, interpolation=cv2.INTER_LINEAR) / MATCH
+    return full(FLOW.calc(first, second, None)), full(FLOW.calc(second, first, None))
 
 
-def inbetween(a, b, forward, backward, progress):
+def inbetween(a, b, forward, backward, progress, single=False):
     first = cv2.remap(a, GRID - forward * progress, None, cv2.INTER_LINEAR)
     second = cv2.remap(b, GRID - backward * (1 - progress), None, cv2.INTER_LINEAR)
+    if single:
+        # One drawing, bent towards the other: no faint second outline ("ghost").
+        result = (first if progress < 0.5 else second).copy()
+        alpha = result[:, :, 3:4]
+        result[:, :, :3] /= np.maximum(alpha, 1 / 255)
+        return np.clip(np.rint(result * 255), 0, 255).astype(np.uint8)
     # Blend matched surfaces. Prefer the nearer drawing where silhouettes
     # disagree so displaced weapons and feet don't leave a second outline.
     a_alpha, b_alpha = first[:, :, 3:4], second[:, :, 3:4]
@@ -104,7 +119,7 @@ def main():
             forward, backward = motion(idle, action)
             for i, progress in enumerate((0.2, 0.4, 0.65, 0.85)):
                 generated.append(save(f"pose_{cls}_{pose}_{i}",
-                                      inbetween(idle, action, forward, backward, progress)))
+                                      inbetween(idle, action, forward, backward, progress, True)))
     path.write_text("\n".join(lines + generated) + "\n")
 
 
