@@ -267,7 +267,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     if (hero.cls == ClassType::Mage && hasPerk(2, 0) && magic) a *= 1.25f;
     const float em = elemMul(e, el);
     int defense = magic ? effMr(e) : effDef(e);
-    if (!magic && hero.cls == ClassType::Lancer) defensePierce = hasPerk(2, 0) ? 45 : 25;
+    if (!magic && hero.cls == ClassType::Lancer) defensePierce = std::max(defensePierce, hasPerk(2, 0) ? 45 : 25);
     defense = static_cast<int>(defense * (100LL - defensePierce) / 100);
     const int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
     const int dealt = std::min(e.hp, dmg);
@@ -398,6 +398,7 @@ bool Game::useSkill(int idx) {
     const std::string name = foeName(e);
     const float sc = foeScale(fi);
     const sf::Vector2f at = foeBase(fi) + sf::Vector2f(-10.f, -8.f * sc);
+    const bool aw = hero.awakened && !kingActive;   // awakened heroes use stronger versions (AWAKEN_SKILLS)
     switch (hero.cls) {
         case ClassType::Swordsman:
             if (idx == 0) {
@@ -407,7 +408,7 @@ bool Game::useSkill(int idx) {
                 const int d = heroHit(fi, 2.f, E_PHYS, 0.22f);
                 burst(foeBase(fi), 24, sf::Color(140, 190, 255), 100.f, 300.f, 2.f, 4.f, 0.5f, 0.f, true);
                 std::string msg = d > 0 ? F("POWER STRIKE! {0} damage.", d) : std::string(T("Power Strike misses!"));
-                if (d > 0 && e.hp > 0 && chance(hasPerk(0, 0) ? 75 : 40)) { stunEnemy(fi, false, 0.3f); msg += " " + std::string(T("Stunned!")); }
+                if (d > 0 && e.hp > 0 && (aw || chance(hasPerk(0, 0) ? 75 : 40))) { stunEnemy(fi, false, 0.3f); msg += " " + std::string(T("Stunned!")); }
                 if (hasPerk(1, 0))
                     for (int j = 0; j < foeCount(); ++j)
                         if (j != fi && foes()[j].alive) {
@@ -418,8 +419,9 @@ bool Game::useSkill(int idx) {
                 audio.play(Sfx::Swing);
             } else {
                 const int before = hero.hp;
-                hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * (hasPerk(0, 1) ? 40 : 25) / 100);
+                hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * ((hasPerk(0, 1) ? 40 : 25) + (aw ? 15 : 0)) / 100);
                 hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                if (aw) { hero.barrier = std::max(hero.barrier, hero.maxHp * 15 / 100); hero.barrierTurns = 2; }
                 // battleAction deducts the skill cost after it resolves.
                 hero.mp = std::min(hero.maxMp + info().skills[1].cost, hero.mp + 12);
                 setPose(Pose::Cast, 0.6f, true);
@@ -433,7 +435,7 @@ bool Game::useSkill(int idx) {
         case ClassType::Archer:
             if (idx == 0) {
                 setPose(Pose::Shoot, 0.7f, true);
-                const int arrows = hasPerk(0, 0) ? 5 : 3;
+                const int arrows = (hasPerk(0, 0) ? 5 : 3) + (aw ? 2 : 0);
                 int total = 0;
                 std::vector<int> alive;
                 for (int j = 0; j < foeCount(); ++j) if (foes()[j].alive) alive.push_back(j);
@@ -457,6 +459,13 @@ bool Game::useSkill(int idx) {
                     addLog(F("VENOM ARROW! {0} damage, {1} is poisoned.", d, name));
                     floatText(foeBase(fi) + sf::Vector2f(0, -30.f * sc), T("POISONED"), sf::Color(150, 255, 90), 16, 0.4f);
                     playLater(Sfx::Bubble, 0.4f);
+                    if (aw)   // the venom spreads to every other foe
+                        for (int j = 0; j < foeCount(); ++j)
+                            if (j != fi && foes()[j].alive) {
+                                foes()[j].poisonTurns = std::max(foes()[j].poisonTurns, e.poisonTurns);
+                                foes()[j].poisonDmg = std::max(foes()[j].poisonDmg, e.poisonDmg / 2);
+                                floatText(foeBase(j) + sf::Vector2f(0, -30.f * foeScale(j)), T("POISONED"), sf::Color(150, 255, 90), 14, 0.5f);
+                            }
                 } else {
                     addLog(T("The venom arrow misses!"));
                 }
@@ -464,7 +473,7 @@ bool Game::useSkill(int idx) {
             return true;
         case ClassType::Berserker:
             if (idx == 0) {
-                const int cost = std::max(1, hero.maxHp * 10 / 100);
+                const int cost = std::max(1, hero.maxHp * (aw ? 5 : 10) / 100);
                 if (hero.hp <= cost) {
                     addLog(T("You are too weak to use Frenzy!"));
                     audio.play(Sfx::Error);
@@ -488,7 +497,7 @@ bool Game::useSkill(int idx) {
                 }
                 burst(foeBase(fi), 30, sf::Color(255, 80, 50), 100.f, 320.f, 2.f, 4.5f, 0.55f, 200.f, true);
                 std::string msg = F("FRENZY! You bleed {0} and deal {1}.", cost, total);
-                if (hasPerk(0, 0) && total > 0) {
+                if ((hasPerk(0, 0) || aw) && total > 0) {
                     const int heal = std::min({total / 4, hero.maxHp / 5, hero.maxHp - hero.hp});
                     hero.hp = std::min(hero.maxHp, hero.hp + heal);
                     floatText(heroEffectOrigin() + sf::Vector2f(20, -80), "+" + std::to_string(heal), sf::Color(110, 255, 120), 18, 0.4f);
@@ -496,10 +505,10 @@ bool Game::useSkill(int idx) {
                 addLog(msg);
                 audio.play(Sfx::Roar, 60.f);
             } else {
-                const bool all = hasPerk(1, 1);
+                const bool all = hasPerk(1, 1) || aw;
                 for (int j = 0; j < foeCount(); ++j) {
                     if (!foes()[j].alive || (!all && j != fi)) continue;
-                    foes()[j].weakTurns = all ? 4 : 3;
+                    foes()[j].weakTurns = (all ? 4 : 3) + (aw ? 1 : 0);
                     floatText(foeBase(j) + sf::Vector2f(0, -30.f * foeScale(j)), T("WEAKENED"), sf::Color(255, 170, 90), 18);
                 }
                 addLog(all ? std::string(T("WAR CRY! Every foe cowers (-30% damage).")) : F("WAR CRY! {0} cowers (-30% damage).", name));
@@ -523,7 +532,13 @@ bool Game::useSkill(int idx) {
                     floatText(foeBase(fi) + sf::Vector2f(0, -30.f * sc), T("BURNING"), sf::Color(255, 150, 60), 16, 0.5f);
                 }
                 for (int j = 0; j < foeCount(); ++j)
-                    if (j != fi && foes()[j].alive) heroHit(j, 0.5f, E_FIRE, 0.5f, false, true, false);
+                    if (j != fi && foes()[j].alive) {
+                        const int splash = heroHit(j, 0.5f, E_FIRE, 0.5f, false, true, false);
+                        if (aw && splash > 0 && foes()[j].hp > 0) {   // awakened: the blast sets everyone on fire
+                            foes()[j].burnTurns = 3;
+                            foes()[j].burnDmg = (3 + hero.mag / 5) * (hasPerk(0, 0) ? 2 : 1);
+                        }
+                    }
                 addShake(8.f);
                 addLog(F("FIREBALL! {0} damage, {1} is burning.", d, name));
             } else {
@@ -532,7 +547,7 @@ bool Game::useSkill(int idx) {
                 const int d = heroHit(fi, 1.3f, E_FROST, 0.4f, true, true);
                 fx(FxKind::Shards, foeBase(fi) + sf::Vector2f(0.f, 20.f * sc), sf::Color(170, 230, 255), 0.6f, 0.4f, sc / 3.f);
                 std::string msg = F("FROST LANCE! {0} damage.", d);
-                if (d > 0 && e.hp > 0 && chance(hasPerk(0, 1) ? 70 : 45)) { stunEnemy(fi, true, 0.45f); msg += " " + std::string(T("Frozen solid!")); }
+                if (d > 0 && e.hp > 0 && (aw || chance(hasPerk(0, 1) ? 70 : 45))) { stunEnemy(fi, true, 0.45f); msg += " " + std::string(T("Frozen solid!")); }
                 addLog(msg);
             }
             return true;
@@ -540,7 +555,7 @@ bool Game::useSkill(int idx) {
             if (idx == 0) {
                 heroLunge = 0.4f;
                 setPose(Pose::Stab, 0.4f, true);
-                const bool weak = e.stunned || e.frozen || e.poisonTurns > 0;
+                const bool weak = aw || e.stunned || e.frozen || e.poisonTurns > 0;
                 const float mult = weak ? (hasPerk(0, 0) ? 3.1f : 2.5f) : 1.55f;
                 fx(FxKind::Thrust, at, weak ? sf::Color(255, 90, 90) : sf::Color(255, 255, 255), 0.3f, 0.18f, 1.5f);
                 const int d = heroHit(fi, mult, E_PHYS, 0.2f);
@@ -555,6 +570,13 @@ bool Game::useSkill(int idx) {
             } else {
                 hero.smokeTurns = 2;
                 if (hasPerk(1, 1)) hero.nextCrit = true;
+                if (aw)   // awakened: the smoke is poisonous
+                    for (int j = 0; j < foeCount(); ++j)
+                        if (foes()[j].alive) {
+                            foes()[j].poisonTurns = std::max(foes()[j].poisonTurns, 3);
+                            foes()[j].poisonDmg = std::max(foes()[j].poisonDmg, 3 + hero.attr[DEX] / 2);
+                            floatText(foeBase(j) + sf::Vector2f(0, -30.f * foeScale(j)), T("POISONED"), sf::Color(150, 255, 90), 14, 0.4f);
+                        }
                 if (hasPerk(1, 0) && !e.stolen) {
                     e.stolen = true;
                     const int gold = (3 + depth * 2) * 3;
@@ -574,7 +596,7 @@ bool Game::useSkill(int idx) {
         case ClassType::Paladin:
             if (idx == 0) {
                 setPose(Pose::Heavy, 0.55f, true);
-                const bool all = hasPerk(0, 0);
+                const bool all = hasPerk(0, 0) || aw;
                 int total = 0;
                 for (int j = 0; j < foeCount(); ++j) {
                     if (!foes()[j].alive || (!all && j != fi)) continue;
@@ -592,9 +614,14 @@ bool Game::useSkill(int idx) {
                 addLog(F("HOLY SMITE! {0} damage, you heal {1}.", total, heal));
                 audio.play(Sfx::Holy);
             } else {
-                hero.barrier = hero.maxHp * (hasPerk(1, 0) ? 50 : 30) / 100;
+                hero.barrier = hero.maxHp * ((hasPerk(1, 0) ? 50 : 30) + (aw ? 15 : 0)) / 100;
                 hero.barrierTurns = 2;
                 hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                if (aw) {   // awakened: the shield also heals
+                    const int heal = std::min(hero.maxHp * 15 / 100, hero.maxHp - hero.hp);
+                    hero.hp += heal;
+                    if (heal > 0) floatText(heroEffectOrigin() + sf::Vector2f(0, -70), "+" + std::to_string(heal), sf::Color(110, 255, 120), 20, 0.3f);
+                }
                 setPose(Pose::Cast, 0.6f, true);
                 fx(FxKind::Bubble, heroEffectOrigin(), sf::Color(255, 230, 140), 0.7f, 0.f, 1.f);
                 addLog(F("DIVINE SHIELD! It absorbs {0} damage.", hero.barrier));
@@ -607,12 +634,16 @@ bool Game::useSkill(int idx) {
                 heroLunge = 0.4f;
                 setPose(Pose::Swing, 0.46f, true);
                 fx(FxKind::Slash, at, info().color, 0.32f, 0.21f, 1.65f, -15.f);
-                const int hit = heroHit(fi, hasPerk(0, 0) ? 1.9f : 1.6f, E_PHYS, 0.22f);
+                int hit = heroHit(fi, hasPerk(0, 0) ? 1.9f : 1.6f, E_PHYS, 0.22f);
+                if (aw && e.alive && e.hp > 0) {   // awakened: a second, quicker cut
+                    fx(FxKind::Slash, at, info().color, 0.28f, 0.42f, 1.4f, 25.f);
+                    hit += heroHit(fi, 0.6f, E_PHYS, 0.42f, false, false, false);
+                }
                 addLog(F("Iaijutsu deals {0} damage.", hit));
                 playLater(Sfx::Swing, 0.18f);
             } else {
                 hero.nextCrit = true;
-                hero.barrier = hero.maxHp * (hasPerk(0, 1) ? 25 : 15) / 100;
+                hero.barrier = hero.maxHp * ((hasPerk(0, 1) ? 25 : 15) + (aw ? 10 : 0)) / 100;
                 hero.barrierTurns = 2;
                 if (hasPerk(1, 1)) hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
                 setPose(Pose::Block, 0.55f, true);
@@ -630,9 +661,9 @@ bool Game::useSkill(int idx) {
                 if (!foes()[j].alive || (!sweep && j != fi)) continue;
                 const float power = sweep ? (j == fi ? 0.9f : hasPerk(0, 1) ? 0.85f : 0.65f)
                                           : (hasPerk(0, 0) ? 2.05f : 1.75f);
-                const int hit = heroHit(j, power, E_PHYS, 0.24f, j == fi, false, j == fi);
+                const int hit = heroHit(j, power, E_PHYS, 0.24f, j == fi, false, j == fi, 0, aw && !sweep ? 50 : 0);
                 total += hit;
-                if (sweep && hit > 0 && hasPerk(1, 1)) foes()[j].weakTurns = 2;
+                if (sweep && hit > 0 && (hasPerk(1, 1) || aw)) foes()[j].weakTurns = std::max(foes()[j].weakTurns, 2);
                 fx(sweep ? FxKind::Slash : FxKind::Thrust,
                    foeBase(j) + sf::Vector2f(0.f, sweep ? 0.f : -8.f * foeScale(j)),
                    info().color, 0.33f, 0.21f, 1.4f, sweep ? 10.f : 0.f);
@@ -650,12 +681,13 @@ bool Game::useSkill(int idx) {
                 const int bonus = static_cast<int>(hybrid * power) - heroSpellPower();
                 fx(FxKind::Slash, at, ELEM_COLORS[E_ARCANE], 0.42f, 0.24f, 1.75f, -35.f);
                 const int hit = heroHit(fi, 1.f, E_ARCANE, 0.26f, true, true, true, bonus);
+                if (aw && hero.barrier <= 0) { hero.barrier = hero.maxHp * 15 / 100; hero.barrierTurns = 2; }   // awakened: the edge leaves a ward
                 addLog(F("Arcane Edge deals {0} damage.", hit));
                 playLater(Sfx::Zap, 0.22f);
             } else {
-                hero.barrier = hero.maxHp * (hasPerk(0, 1) ? 35 : 25) / 100;
+                hero.barrier = hero.maxHp * ((hasPerk(0, 1) ? 35 : 25) + (aw ? 15 : 0)) / 100;
                 hero.barrierTurns = 2;
-                if (hasPerk(1, 1)) hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
+                if (hasPerk(1, 1) || aw) hero.poisonTurns = hero.burnTurns = hero.weakTurns = hero.sunderTurns = 0;
                 setPose(Pose::Cast, 0.55f, true);
                 fx(FxKind::Rune, heroEffectOrigin(), ELEM_COLORS[E_ARCANE], 0.6f);
                 fx(FxKind::Bubble, heroEffectOrigin(), ELEM_COLORS[E_ARCANE], 0.7f);
@@ -670,11 +702,12 @@ bool Game::useSkill(int idx) {
                 setPose(Pose::Stab, 0.48f, true);
                 const float power = crane ? 1.35f : hasPerk(0, 0) ? 2.1f : 1.85f;
                 const int hit = heroHit(fi, power, E_PHYS, 0.24f);
-                if (crane && hit > 0) e.weakTurns = std::max(e.weakTurns, hasPerk(0, 1) ? 3 : 2);
+                if ((crane || aw) && hit > 0) e.weakTurns = std::max(e.weakTurns, hasPerk(0, 1) ? 3 : 2);
                 fx(FxKind::Impact, at, info().color, 0.33f, 0.24f);
                 addLog(F("Palm Strike deals {0} damage.", hit));
             } else {
                 classCombat.counterReady = true;
+                if (aw) { hero.barrier = std::max(hero.barrier, hero.maxHp * 20 / 100); hero.barrierTurns = 2; }
                 setPose(Pose::Block, 0.5f, true);
                 fx(FxKind::Ring, heroEffectOrigin(), info().color, 0.52f);
                 addLog(T("Flowing Counter is ready."));
@@ -689,7 +722,7 @@ bool Game::useSkill(int idx) {
             }
             if (idx == 1 && classCombat.skeletonTurns > 0) {
                 classCombat.skeletonTurns = 0;
-                hero.barrier = hero.maxHp * (hasPerk(1, 0) ? 45 : 35) / 100;
+                hero.barrier = hero.maxHp * ((hasPerk(1, 0) ? 45 : 35) + (aw ? 15 : 0)) / 100;
             } else {
                 if (classCombat.bones == 0) {
                     addLog(T("You need a Bone charge."));
@@ -697,8 +730,8 @@ bool Game::useSkill(int idx) {
                     return false;
                 }
                 --classCombat.bones;
-                if (idx == 0) classCombat.skeletonTurns = hasPerk(0, 1) ? 4 : 3;
-                else hero.barrier = hero.maxHp * (hasPerk(1, 0) ? 30 : 20) / 100;
+                if (idx == 0) classCombat.skeletonTurns = (hasPerk(0, 1) ? 4 : 3) + (aw ? 2 : 0);
+                else hero.barrier = hero.maxHp * ((hasPerk(1, 0) ? 30 : 20) + (aw ? 15 : 0)) / 100;
             }
             setPose(idx == 0 ? Pose::Cast : Pose::Block, 0.55f, true);
             if (idx == 0) {
@@ -714,7 +747,7 @@ bool Game::useSkill(int idx) {
             return true;
         case ClassType::Runesmith:
             if (idx == 0) {
-                const int runes = classCombat.strikeRunes;
+                const int runes = classCombat.strikeRunes + (aw ? 1 : 0);   // awakened: one free rune
                 classCombat.strikeRunes = 0;
                 heroLunge = 0.4f;
                 setPose(Pose::Heavy, 0.52f, true);
@@ -725,7 +758,7 @@ bool Game::useSkill(int idx) {
                 playLater(Sfx::Smash, 0.26f);
                 addLog(F("Rune Break deals {0} damage.", hit));
             } else {
-                const int percent = 10 + 10 * classCombat.guardRunes + (hasPerk(1, 1) ? 10 : 0);
+                const int percent = 10 + 10 * classCombat.guardRunes + (hasPerk(1, 1) ? 10 : 0) + (aw ? 20 : 0);
                 classCombat.guardRunes = 0;
                 classCombat.mirrorPercent = hasPerk(1, 0) ? 75 : 50;
                 hero.barrier = hero.maxHp * percent / 100;

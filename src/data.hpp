@@ -247,6 +247,21 @@ constexpr int MAX_CURSE = 10;
 // ---------- Blessing points, upgrades and awakened heroes ----------
 // Winning Story on Hard with a curse gives blessing points: score / 100, plus 25% per
 // curse level above the first (so every curse level gives more than the one before).
+// What each skill gains when the hero is awakened (see useSkill, `aw`).
+const char* const AWAKEN_SKILLS[12][2] = {
+    {"Always stuns", "Heals 15% more and adds a small shield"},
+    {"Fires 2 more arrows", "The poison spreads to every foe"},
+    {"Costs half the HP and always heals you", "Weakens every foe for 1 more turn"},
+    {"Sets every foe on fire", "Always freezes"},
+    {"Always hits as if the foe were helpless", "The smoke poisons every foe"},
+    {"Hits every foe", "Stronger shield that also heals 15%"},
+    {"Cuts a second time", "Bigger shield"},
+    {"Ignores half the armor", "Weakens every foe it hits"},
+    {"Leaves a small shield", "Bigger shield and cures ailments"},
+    {"Weakens the foe in any stance", "Also gives a shield"},
+    {"The skeleton stays 2 more turns", "Bigger shield"},
+    {"Counts one extra rune", "Bigger shield"},
+};
 constexpr int LATE_CLASS_CURSE = 5;       // a Story win on Hard at this curse unlocks the last three classes
 constexpr int ROGUE_OPENING_CRIT = 30;     // opening Stab and Shadowstep: extra crit chance, in %
 constexpr int UPGRADE_MAX = 5;            // starting stat upgrades per attribute, normal heroes
