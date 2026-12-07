@@ -22,6 +22,7 @@ int main() {
     game.window.setFramerateLimit(0);
     const auto frame = [&] {
         game.time += 1.f / 60.f;
+        game.fade = 0.f;
         game.layoutWidgets();
         game.draw();
         glFinish();
@@ -52,53 +53,55 @@ int main() {
         std::cout << scene << ',' << memoryKiB("VmRSS:") << ',' << memoryKiB("VmHWM:")
                   << ',' << times[59] << ',' << times[113] << ',' << times[118] << ',' << walkCount << ',' << walkBytes << std::endl;
     };
-    sample("menu");
-    game.activate(W_HOME_HEROES);
-    game.focusId = W_CLASS;
-    sample("selection");
-    game.newRun(ClassType::Swordsman);
-    game.runSeed = 71517;
-    game.loadRoom();
-    game.mobs[0].squad = {game.makeEnemy(EnemyKind::Slime, false, ELITE_NONE),
-                         game.makeEnemy(EnemyKind::Bat, true, ELITE_NONE),
-                         game.makeEnemy(EnemyKind::Skeleton, true, ELITE_NONE)};
-    sample("exploration");
-    game.startBattle(0);
-    game.battleIntro = game.flashWhite = 0.f;
-    sample("battle");
-    game.returnToMenu();
-    game.openKing();
-    game.newKing();
-    game.king.seed = 71517;
-    game.kingSelected = KING_THRONE;
-    game.kingRecruit(0);
-    game.king.command = true;
-    game.startInvasion();
-    game.king.room = KING_THRONE;
-    game.enterKingRoom();
-    sample("command");
-    game.king.command = false;
-    sample("watch");
+    const char* captureDir = std::getenv("DQ_RENDER_CAPTURES");
+    if (!captureDir) {
+        sample("menu");
+        game.activate(W_HOME_HEROES);
+        game.focusId = W_CLASS;
+        sample("selection");
+        game.newRun(ClassType::Swordsman);
+        game.runSeed = 71517;
+        game.loadRoom();
+        game.mobs[0].squad = {game.makeEnemy(EnemyKind::Slime, false, ELITE_NONE),
+                             game.makeEnemy(EnemyKind::Bat, true, ELITE_NONE),
+                             game.makeEnemy(EnemyKind::Skeleton, true, ELITE_NONE)};
+        sample("exploration");
+        game.startBattle(0);
+        game.battleIntro = game.flashWhite = 0.f;
+        sample("battle");
+        game.returnToMenu();
+        game.openKing();
+        game.newKing();
+        game.king.seed = 71517;
+        game.kingSelected = KING_THRONE;
+        game.kingRecruit(0);
+        game.king.command = true;
+        game.startInvasion();
+        game.king.room = KING_THRONE;
+        game.enterKingRoom();
+        sample("command");
+        game.king.command = false;
+        sample("watch");
 
-    if (std::getenv("DQ_RENDER_SOAK"))
-        for (int cycle = 0; cycle < 24; ++cycle) {
-            game.returnToMenu();
-            game.activate(W_HOME_HEROES);
-            game.focusId = W_CLASS;
-            sample("soak_selection");
-            game.newRun(static_cast<ClassType>(cycle % Art::PAINTED_HERO_COUNT));
-            game.runSeed = 71517;
-            game.loadRoom();
-            game.startBattle(0);
-            game.battleIntro = game.flashWhite = 0.f;
-            sample("soak_battle");
-            game.returnToMenu();
-            game.openKing();
-            game.newKing();
-            sample("soak_king");
-        }
+        if (std::getenv("DQ_RENDER_SOAK"))
+            for (int cycle = 0; cycle < 24; ++cycle) {
+                game.returnToMenu();
+                game.activate(W_HOME_HEROES);
+                game.focusId = W_CLASS;
+                sample("soak_selection");
+                game.newRun(static_cast<ClassType>(cycle % Art::PAINTED_HERO_COUNT));
+                game.runSeed = 71517;
+                game.loadRoom();
+                game.startBattle(0);
+                game.battleIntro = game.flashWhite = 0.f;
+                sample("soak_battle");
+                game.returnToMenu();
+                game.openKing();
+                game.newKing();
+                sample("soak_king");
+            }
 
-    if (const char* captureDir = std::getenv("DQ_RENDER_CAPTURES")) {
+    } else {
         game.returnToMenu();
         game.newRun(ClassType::Swordsman);
         game.runSeed = 71517;
@@ -106,7 +109,7 @@ int main() {
         game.mobs[0].squad = {game.makeEnemy(EnemyKind::Dragon, false, ELITE_NONE)};
         game.mobs[0].squad[0].phase2 = true;
         game.startBattle(0);
-        game.battleIntro = game.flashWhite = 0.f;
+        game.battleIntro = game.flashWhite = game.fade = 0.f;
         auto& dragon = game.foes()[0];
         const auto snap = [&](const char* name) {
             game.layoutWidgets();
