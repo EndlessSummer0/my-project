@@ -1155,8 +1155,7 @@ void Game::drawWorld() {
                     drawMerchant(window, rs, time);
                     break;
                 case PROP_FIRE:
-                    drawCampfire(window, rs, time);
-                    if (randInt(0, 3) == 0)
+                    if (!drawCampfire(window, rs, time) && randInt(0, 3) == 0)
                         particles.push_back(Particle{p.pos + sf::Vector2f(randFloat(-6, 6), -8.f), {randFloat(-8, 8), randFloat(-60, -30)},
                                                      1.f, 1.f, 1.5f, 0.f, 1.f, sf::Color(255, 170, 60), true});
                     break;
@@ -2299,7 +2298,7 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
         case NodeType::Rest: {
             RS r2 = rs;
             r2.transform.translate(0.f, 6.f);
-            drawCampfire(window, r2, time);
+            drawCampfire(window, r2, time, false);
             break;
         }
         case NodeType::Treasure: {
@@ -2855,7 +2854,13 @@ void Game::draw() {
     const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO;
     g_art.previewHeroWalk(heroSelection && focusedClass >= 0 && focusedClass < CLASS_COUNT &&
                           classPlayable(focusedClass) ? focusedClass : -1);
-    if (state != State::Rest && state != State::Blacksmith) g_art.unloadSmith();
+    if (scene != State::Rest && scene != State::Blacksmith) {
+        g_art.unloadSmith();
+        g_art.unloadServiceMotion(g_art.smithMotion);
+    }
+    if (kingActive || nodeType != NodeType::Rest ||
+        (scene != State::Rest && scene != State::Blacksmith && scene != State::Exploring && scene != State::Character))
+        g_art.unloadServiceMotion(g_art.fireMotion);
     if (state == State::Menu) {
         g_art.unloadBackground();
         g_art.unloadHeroMotion();

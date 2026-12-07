@@ -106,3 +106,4 @@ Awakening: earn cursed points in Demon King campaign and spend them in the thron
 Awakened enemies appear in cursed Story and from the second mini-boss in Infinite Escalation.
 
 Artwork: new campfire, merchant, blacksmith and three altar designs.
+The campfire and blacksmith each have a new 24-frame animation.

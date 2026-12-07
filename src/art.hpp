@@ -5,6 +5,7 @@
 #pragma once
 #include <string_view>
 #include "data.hpp"
+#include "service_motion_data.hpp"
 
 #if defined(__has_include)
 #  if __has_include("../art_data.hpp")
@@ -21,6 +22,17 @@ struct ArtPic {
     float upp = 1.f, foot = 0.f;
     bool ok = false;
 };
+
+struct ServiceMotion {
+    std::array<ArtPic, 24> frames;
+    bool attempted = false;
+    bool ready = false;
+};
+
+int serviceFrame(float seconds, const std::array<int, 24>& ends) {
+    const auto ms = std::fmod(std::max(0.0, static_cast<double>(seconds)) * 1000.0, ends.back());
+    return static_cast<int>(std::upper_bound(ends.begin(), ends.end(), ms) - ends.begin());
+}
 
 enum ArtIcon {
     ICON_SWORD, ICON_BOW, ICON_AXE, ICON_STAFF, ICON_DAGGERS, ICON_MACE,
@@ -74,6 +86,7 @@ struct Art {
     ArtPic prop[ART_PROP_COUNT];
     static constexpr int SMITH_FRAMES = 22;   // Blacksmith hammer animation (smith_0..21)
     ArtPic smith[SMITH_FRAMES];
+    ServiceMotion fireMotion, smithMotion;
     ArtPic icon[ICON_COUNT];
     ArtPic node[NODE_TYPES];
     ArtPic fx[FXA_COUNT];
@@ -300,6 +313,37 @@ struct Art {
         bgLoaded = -1;
     }
 
+    const ArtPic* servicePic(ServiceMotion& clip, const char* prefix, const std::array<int, 24>& ends, float time) {
+#ifdef DUNGEON_EMBED_ART
+        if (!on()) return nullptr;
+        if (!clip.attempted) {
+            clip.attempted = true;
+            const std::string_view stem = prefix;
+            for (const auto& blob : ART_BLOBS) {
+                const std::string_view name = blob.name;
+                if (name.rfind(stem, 0) != 0) continue;
+                const auto suffix = name.substr(stem.size());
+                if (suffix.empty() || suffix.size() > 2 || suffix[0] < '0' || suffix[0] > '9' ||
+                    (suffix.size() == 2 && (suffix[1] < '0' || suffix[1] > '9'))) continue;
+                const unsigned index = suffix.size() == 1 ? suffix[0] - '0' : 10 * (suffix[0] - '0') + suffix[1] - '0';
+                if (index < clip.frames.size()) loadPic(blob, &clip.frames[index]);
+            }
+            clip.ready = std::all_of(clip.frames.begin(), clip.frames.end(), [](const ArtPic& pic) { return pic.ok; });
+            if (!clip.ready) for (auto& pic : clip.frames) if (pic.ok) pic = ArtPic{};
+        }
+        if (clip.ready) return &clip.frames[serviceFrame(time, ends)];
+#else
+        (void)clip; (void)prefix; (void)ends; (void)time;
+#endif
+        return nullptr;
+    }
+
+    void unloadServiceMotion(ServiceMotion& clip) {
+        if (!clip.attempted) return;
+        for (auto& pic : clip.frames) if (pic.ok) pic = ArtPic{};
+        clip.ready = clip.attempted = false;
+    }
+
     void loadSmith() {
 #ifdef DUNGEON_EMBED_ART
         if (!on() || smithLoaded) return;
@@ -367,7 +411,8 @@ struct Art {
                         motionIndex[id][next[id]++] = {&blob, destination};
                     break;
                 }
-            } else if (name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 && !monsterPoseName(name))
+            } else if (name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 &&
+                       name.rfind("firemotion_", 0) != 0 && name.rfind("smithmotion_", 0) != 0 && !monsterPoseName(name))
                 count += loadPic(blob);
         }
 #endif

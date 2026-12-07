@@ -626,13 +626,14 @@ void drawChest(sf::RenderTarget& t, RS rs, float time, bool open) {
     }
 }
 
-void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
-    if (const ArtPic* p = g_art.propPic(ART_CAMPFIRE)) {
+// Returns true when the painted frames already supply their own embers.
+bool drawCampfire(sf::RenderTarget& t, RS rs, float time, bool animate = true) {
+    const ArtPic* frame = animate ? g_art.servicePic(g_art.fireMotion, "firemotion_", FIREMOTION_FRAME_END_MS, time) : nullptr;
+    if (const ArtPic* p = frame ? frame : g_art.propPic(ART_CAMPFIRE)) {
         const float f = 0.5f + 0.5f * std::sin(time * 11.f) * std::sin(time * 7.f + 1.f);
         t.draw(circ(20.f + f * 3.f, sf::Color(255, 140, 50, u8(45 + 25 * f)), {0.f, -2.f}), RS(sf::BlendAdd).transform * rs.transform);
-        // the flames stretch a little, the stones stay put
-        drawPic(t, *p, rs, {0.f, 0.f}, 1.f - f * 0.03f, 1.f + f * 0.06f);
-        return;
+        drawPic(t, *p, rs);
+        return frame != nullptr;
     }
     t.draw(circ(18.f, sf::Color(0, 0, 0, 70), {0.f, 10.f}, NONE, 0.f, {1.2f, 0.3f}), rs);
     for (int i = 0; i < 7; ++i) {
@@ -648,11 +649,15 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
                     k == 1 ? sf::Color(255, 200, 70) : sf::Color(255, 120, 40)), rs);
     }
     t.draw(poly({{-2.5f, 6.f}, {2.5f, 6.f}, {0.f, -4.f}}, sf::Color(255, 245, 180)), rs);
+    return false;
 }
 
-// Prefer the current design and animate its existing impact effects in code.
-// The previous painted cycle is retained as a fallback.
+// Play the authored cycle first. Fallback drawings supply their own impact effects.
 void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
+    if (const ArtPic* frame = g_art.servicePic(g_art.smithMotion, "smithmotion_", SMITHMOTION_FRAME_END_MS, time)) {
+        drawPic(t, *frame, rs);
+        return;
+    }
     const ArtPic* p = g_art.propPic(ART_BLACKSMITH);
     if (!p) {
         g_art.loadSmith();

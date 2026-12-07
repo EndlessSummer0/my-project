@@ -1,0 +1,112 @@
+{
+  "format": "taller-sprites-export-v1",
+  "name": "Dungeon · Fogata · 24 cuadros",
+  "width": 320,
+  "height": 320,
+  "pivot": {
+    "x": 160,
+    "y": 302
+  },
+  "frames": [
+    {
+      "file": "campfire_00.png",
+      "ms": 65,
+      "event": "inicio"
+    },
+    {
+      "file": "campfire_01.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_02.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_03.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_04.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_05.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_06.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_07.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_08.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_09.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_10.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_11.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_12.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_13.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_14.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_15.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_16.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_17.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_18.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_19.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_20.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_21.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_22.png",
+      "ms": 65
+    },
+    {
+      "file": "campfire_23.png",
+      "ms": 65
+    }
+  ],
+  "footY": 14,
+  "unidadesPorPixel": 0.07534,
+  "loop": true
+}

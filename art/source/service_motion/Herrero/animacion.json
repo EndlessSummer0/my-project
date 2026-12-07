@@ -1,0 +1,124 @@
+{
+  "format": "taller-sprites-export-v1",
+  "name": "Dungeon · Herrero · 24 cuadros",
+  "width": 320,
+  "height": 320,
+  "pivot": {
+    "x": 160,
+    "y": 302
+  },
+  "frames": [
+    {
+      "file": "smith_00.png",
+      "ms": 80,
+      "event": "inicio"
+    },
+    {
+      "file": "smith_01.png",
+      "ms": 60
+    },
+    {
+      "file": "smith_02.png",
+      "ms": 63
+    },
+    {
+      "file": "smith_03.png",
+      "ms": 75,
+      "event": "preparacion"
+    },
+    {
+      "file": "smith_04.png",
+      "ms": 60
+    },
+    {
+      "file": "smith_05.png",
+      "ms": 52
+    },
+    {
+      "file": "smith_06.png",
+      "ms": 45
+    },
+    {
+      "file": "smith_07.png",
+      "ms": 42,
+      "event": "bajada"
+    },
+    {
+      "file": "smith_08.png",
+      "ms": 40
+    },
+    {
+      "file": "smith_09.png",
+      "ms": 40
+    },
+    {
+      "file": "smith_10.png",
+      "ms": 40
+    },
+    {
+      "file": "smith_11.png",
+      "ms": 40
+    },
+    {
+      "file": "smith_12.png",
+      "ms": 55,
+      "event": "contacto"
+    },
+    {
+      "file": "smith_13.png",
+      "ms": 45,
+      "event": "rebote"
+    },
+    {
+      "file": "smith_14.png",
+      "ms": 50
+    },
+    {
+      "file": "smith_15.png",
+      "ms": 55
+    },
+    {
+      "file": "smith_16.png",
+      "ms": 62
+    },
+    {
+      "file": "smith_17.png",
+      "ms": 65
+    },
+    {
+      "file": "smith_18.png",
+      "ms": 70
+    },
+    {
+      "file": "smith_19.png",
+      "ms": 75,
+      "event": "recuperacion"
+    },
+    {
+      "file": "smith_20.png",
+      "ms": 75
+    },
+    {
+      "file": "smith_21.png",
+      "ms": 80
+    },
+    {
+      "file": "smith_22.png",
+      "ms": 80
+    },
+    {
+      "file": "smith_23.png",
+      "ms": 80
+    }
+  ],
+  "footY": 18,
+  "unidadesPorPixel": 0.15068,
+  "loop": true,
+  "contacto": {
+    "cuadro": 12,
+    "px": [
+      80,
+      202
+    ]
+  }
+}
