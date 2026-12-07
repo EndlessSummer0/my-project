@@ -354,7 +354,7 @@ void Game::basicAttack() {
             setPose(thrust ? Pose::Stab : Pose::Swing, 0.4f);
             const Elem el = hero.cls == ClassType::Paladin ? E_HOLY : E_PHYS;
             const sf::Vector2f at = foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi));
-            fx(rogue ? FxKind::Cross : FxKind::Slash, at, el == E_HOLY ? sf::Color(255, 240, 160) : sf::Color(255, 255, 255),
+            fx(thrust ? FxKind::Thrust : FxKind::Slash, at, el == E_HOLY ? sf::Color(255, 240, 160) : sf::Color(255, 255, 255),
                0.25f, 0.16f, 1.f, randFloat(-20.f, 20.f));
             const float mult = hero.cls == ClassType::Paladin ? 1.15f : 1.f;
             const int d = heroHit(fi, mult, el, 0.18f);
@@ -537,7 +537,7 @@ bool Game::useSkill(int idx) {
                 setPose(Pose::Stab, 0.4f, true);
                 const bool weak = e.stunned || e.frozen || e.poisonTurns > 0;
                 const float mult = weak ? (hasPerk(0, 0) ? 3.1f : 2.5f) : 1.55f;
-                fx(FxKind::Cross, at, weak ? sf::Color(255, 90, 90) : sf::Color(255, 255, 255), 0.3f, 0.18f, 1.5f);
+                fx(FxKind::Thrust, at, weak ? sf::Color(255, 90, 90) : sf::Color(255, 255, 255), 0.3f, 0.18f, 1.5f);
                 const int d = heroHit(fi, mult, E_PHYS, 0.2f);
                 if (hasPerk(2, 0))
                     for (int j = 0; j < foeCount(); ++j)
@@ -628,7 +628,9 @@ bool Game::useSkill(int idx) {
                 const int hit = heroHit(j, power, E_PHYS, 0.24f, j == fi, false, j == fi);
                 total += hit;
                 if (sweep && hit > 0 && hasPerk(1, 1)) foes()[j].weakTurns = 2;
-                fx(FxKind::Slash, foeBase(j), info().color, 0.33f, 0.21f, 1.4f, sweep ? 10.f : 0.f);
+                fx(sweep ? FxKind::Slash : FxKind::Thrust,
+                   foeBase(j) + sf::Vector2f(0.f, sweep ? 0.f : -8.f * foeScale(j)),
+                   info().color, 0.33f, 0.21f, 1.4f, sweep ? 10.f : 0.f);
             }
             addLog(F(sweep ? "Sweeping Lance deals {0} damage." : "Skewer deals {0} damage.", total));
             playLater(Sfx::Swing, 0.18f);

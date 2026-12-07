@@ -133,7 +133,7 @@ struct Projectile {
 };
 
 // Short-lived drawn effects: weapon slashes, claw marks, shock rings, light beams...
-enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble };
+enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble, Thrust };
 struct Fx {
     FxKind kind;
     sf::Vector2f pos;

@@ -744,6 +744,17 @@ void Game::drawFx() {
                 }
                 break;
             }
+            case FxKind::Thrust: {
+                const float tip = -24.f + 36.f * std::min(1.f, p * 3.f);
+                const sf::Vertex streak[] = {
+                    {{tip - 34.f, 0.f}, alpha(f.col, 0.f)},
+                    {{tip - 8.f, -3.f}, alpha(f.col, a)},
+                    {{tip, 0.f}, alpha(sf::Color::White, a)},
+                    {{tip - 8.f, 3.f}, alpha(f.col, a)},
+                };
+                window.draw(streak, std::size(streak), sf::TriangleFan, rs);
+                break;
+            }
             case FxKind::Claw:
                 for (int k = -1; k <= 1; ++k) {
                     const float len = 30.f * std::min(1.f, p * 4.f);
