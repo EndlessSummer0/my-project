@@ -2437,6 +2437,7 @@ void checkNewBosses(Game& game) {
     game.startBattle(0);
     game.battleIntro = 0.f;
     auto& vamp = game.foes()[0];
+    vamp.dodgeBonus = -100;   // no plain misses, so only Blade Shadow can stop a hit
     assert(vamp.intent == Intent::Attack && vamp.shadowHits == 0);
     game.chooseIntent(0);
     assert(vamp.intent == Intent::Attack);     // the first turn is always the thrust
@@ -2486,6 +2487,7 @@ void checkNewBosses(Game& game) {
     game.startBattle(0);
     game.battleIntro = 0.f;
     game.foes()[0].intent = Intent::Drain;
+    game.foes()[0].dodgeBonus = -100;
     game.enemyAct(0);
     assert(game.hero.critCurseTurns == 3);
     game.foes()[0].shadowHits = 3;
@@ -2554,6 +2556,18 @@ void checkNewBosses(Game& game) {
     assert(game.battleStartHp.size() == 2u);
     game.demonKingArrives();
     assert(game.foeCount() == 2);      // only once
+    // the same through the normal game loop
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    game.hero.hp = game.hero.maxHp = 100000;
+    game.foes()[0].hp = game.foes()[0].maxHp / 2;
+    game.chooseIntent(0);
+    assert(game.foes()[0].intent == Intent::Fly);
+    game.beginEnemyPhase();
+    for (int f = 0; f < 1200 && game.foeCount() < 2; ++f) { game.update(1.f / 60); game.draw(); }
+    assert(game.foeCount() == 2 && game.foes()[1].kind == EnemyKind::DemonKing);
+    for (int f = 0; f < 120; ++f) { game.update(1.f / 60); game.draw(); }
     // a full court: he waits for a free place
     game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
     game.foes().push_back(game.makeEnemy(EnemyKind::Shaman, false, ELITE_NONE));

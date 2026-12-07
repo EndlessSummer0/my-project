@@ -1115,7 +1115,7 @@ const TrEntry TR_TABLE[] = {
     {"Stone Golem", {"Gólem de Piedra", "Golem de Pedra", "Golem de pierre"}},
     {"Harden, Quake. Weak to magic", {"Endurecer, Terremoto. Débil a la magia", "Endurecer, Terremoto. Fraco contra magia", "Durcir, Séisme. Faible contre la magie"}},
     {"Red Dragon", {"Dragón Rojo", "Dragão Vermelho", "Dragon rouge"}},
-    {"Fire Breath, Tail Sweep, takes flight", {"Aliento de Fuego, Coletazo, vuela", "Sopro de Fogo, Golpe de cauda, voa", "Souffle de feu, Coup de queue, s'envole"}},
+    {"Fire Breath, Tail Sweep, becomes the Magma Dragon at half health", {"Aliento de Fuego, Coletazo; a media vida se vuelve Dragón de Magma", "Sopro de Fogo, Golpe de cauda; com metade da vida vira Dragão de Magma", "Souffle de feu, Coup de queue ; à mi-vie devient le Dragon de magma"}},
     {"Demon", {"Demonio", "Demônio", "Démon"}},
     {"Hellfire Bolt, Dark Pact", {"Rayo infernal, Pacto Oscuro", "Raio infernal, Pacto Sombrio", "Trait infernal, Pacte sombre"}},
     {"Demon Queen", {"Reina Demonio", "Rainha Demônio", "Reine Démon"}},

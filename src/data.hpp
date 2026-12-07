@@ -186,7 +186,7 @@ const EnemyStats ENEMIES[ENEMY_KINDS] = {
      bit(E_ARCANE) | bit(E_POISON), 0, 4},
     {"Stone Golem", 140, 31, 13,  0, 34, 18,  0, false, false, false, "Harden, Quake. Weak to magic", {190, 180, 170},
      bit(E_FROST) | bit(E_ARCANE), bit(E_POISON) | bit(E_FIRE), 5},
-    {"Red Dragon",  350, 28,  8,  6, 90, 90,  0, false, true,  false, "Fire Breath, Tail Sweep, takes flight", {255, 110, 50},
+    {"Red Dragon",  350, 28,  8,  6, 90, 90,  0, false, true,  false, "Fire Breath, Tail Sweep, becomes the Magma Dragon at half health", {255, 110, 50},
      bit(E_FROST), bit(E_FIRE) | bit(E_POISON), 6},
     {"Demon",       140, 37,  5,  9, 42, 22,  5, false, false, false, "Hellfire Bolt, Dark Pact", {255, 120, 60},
      bit(E_HOLY) | bit(E_FROST), bit(E_FIRE) | bit(E_DARK), 8},

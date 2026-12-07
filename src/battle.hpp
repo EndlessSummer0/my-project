@@ -119,6 +119,7 @@ void Game::startBattle(int mobIdx) {
     itemMenu = false;
     focusId = -1;
     battleXp = battleGold = 0;
+    foes().reserve(3);   // monsters that join mid-fight never move the others (references stay valid)
     battleStartHp.clear();
     for (int i = 0; i < foeCount(); ++i) battleStartHp.push_back(foes()[i].alive ? std::max(0, foes()[i].hp) : 0);
     battleHurt = false;
@@ -511,7 +512,7 @@ bool Game::useSkill(int idx) {
                 shoot(ProjKind::Fireball, fi, 0.15f, 0.3f);
                 audio.play(Sfx::Fire);
                 const int d = heroHit(fi, 1.65f, E_FIRE, 0.45f, true, true);
-                if (e.hp > 0) {
+                if (d > 0 && e.hp > 0) {   // a crit the Vampire Lord dodges does not burn
                     e.burnTurns = 3;
                     e.burnDmg = (3 + hero.mag / 5) * (hasPerk(0, 0) ? 2 : 1);
                     floatText(foeBase(fi) + sf::Vector2f(0, -30.f * sc), T("BURNING"), sf::Color(255, 150, 60), 16, 0.5f);
@@ -526,7 +527,7 @@ bool Game::useSkill(int idx) {
                 const int d = heroHit(fi, 1.3f, E_FROST, 0.4f, true, true);
                 fx(FxKind::Shards, foeBase(fi) + sf::Vector2f(0.f, 20.f * sc), sf::Color(170, 230, 255), 0.6f, 0.4f, sc / 3.f);
                 std::string msg = F("FROST LANCE! {0} damage.", d);
-                if (e.hp > 0 && chance(hasPerk(0, 1) ? 70 : 45)) { stunEnemy(fi, true, 0.45f); msg += " " + std::string(T("Frozen solid!")); }
+                if (d > 0 && e.hp > 0 && chance(hasPerk(0, 1) ? 70 : 45)) { stunEnemy(fi, true, 0.45f); msg += " " + std::string(T("Frozen solid!")); }
                 addLog(msg);
             }
             return true;
@@ -1054,26 +1055,26 @@ int Game::enemyDamage(const Enemy& e, float mult, bool magic) const {
 }
 
 float Game::heavyMult(const Enemy& e) const {
+    if (e.kind == EnemyKind::DemonKing) return 2.1f;
     switch (baseEnemy(e.kind)) {
         case EnemyKind::Skeleton: return 1.9f;
         case EnemyKind::Ogre:     return 2.5f;
         case EnemyKind::Golem:    return 2.3f;
         case EnemyKind::Mimic:    return e.kind == EnemyKind::MimicKing ? 2.f : 2.2f;
         case EnemyKind::Dragon:   return e.phase2 ? 2.6f : 2.3f;
-        case EnemyKind::Demon:    return 2.1f;
         default:                  return 2.2f;
     }
 }
 bool Game::heavyMagic(const Enemy& e) const { return e.kind == EnemyKind::Dragon || e.kind == EnemyKind::Queen; }
 
 const char* Game::heavyName(const Enemy& e) const {
+    if (e.kind == EnemyKind::DemonKing) return T("Abyss Cleave");
     switch (baseEnemy(e.kind)) {
         case EnemyKind::Skeleton: return T("Bone Crusher");
         case EnemyKind::Ogre:     return T("Club Smash");
         case EnemyKind::Golem:    return T("Quake");
         case EnemyKind::Dragon:   return T(e.phase2 ? "Magma Breath" : "Fire Breath");
         case EnemyKind::Mimic:    return T(e.kind == EnemyKind::MimicKing ? "Chest Bite" : "Chomp");
-        case EnemyKind::Demon:    return T("Abyss Cleave");
         default:                  return T("Dark Hellfire");
     }
 }
@@ -1254,7 +1255,6 @@ void Game::chooseIntent(int fi) {
             case EnemyKind::Skeleton: addLog(T("The Skeleton winds up a heavy blow...")); break;
             case EnemyKind::Dragon:   addLog(T("The Dragon draws a deep breath... (Defend!)")); break;
             case EnemyKind::Mimic:    addLog(T("The Mimic opens its jaws wide... (Defend!)")); break;
-            case EnemyKind::Demon:    addLog(T("The Demon King raises his sword high... (Defend!)")); break;
             default:                  addLog(T("The Queen gathers dark fire... (Defend!)")); break;
         }
         audio.play(Sfx::Charge, 60.f);
