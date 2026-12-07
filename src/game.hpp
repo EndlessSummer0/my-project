@@ -36,6 +36,7 @@ struct Hero {
     int smokeTurns = 0, barrier = 0, barrierTurns = 0;
     bool defending = false, undyingUsed = false, layUsed = false, firstHit = true, nextCrit = false;
     int critCurseTurns = 0;    // Vampire Lord's curse on a Rogue: -25% crit chance, no sure crits
+    bool awakened = false;     // the awakened version of the class (Hero Awakening), bought with blessing points
     int kills = 0;
     bool bloodOath = false;
     int bloodOathRarity = 1;  // rarity of the bargain, sets the HP cost and the weapon
@@ -133,12 +134,14 @@ struct Projectile {
 };
 
 // Short-lived drawn effects: weapon slashes, claw marks, shock rings, light beams...
-enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble, Thrust };
+enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble, Thrust, Picture };
 struct Fx {
     FxKind kind;
     sf::Vector2f pos;
     float t, dur, delay, rot, size;
     sf::Color col;
+    int pic = -1;          // Picture: monster pose slot whose MP_FX picture is shown
+    bool mirror = false;
 };
 
 struct Light {
@@ -172,7 +175,7 @@ enum ContextTip : unsigned { TipAttributes = 1, TipHeavy = 2, TipReserve = 4, Ti
 
 struct Profile {
     unsigned seenTips = 0;
-    unsigned ach = 0;
+    std::uint64_t ach = 0;      // one bit per achievement (Ach, 60 of them)
     int eliteKills = 0;
     unsigned classWins = 0;
     int bestStoryWin = -1;
@@ -180,11 +183,18 @@ struct Profile {
     int demonKingBest = 0;
     std::array<std::array<int, 3>, ENEMY_KINDS + CLASS_COUNT> kingRecords{};
     int kingDailyDay = 0, kingDailyBest = 0, kingDailyTries = 0;
-    unsigned kingMedals = 0;
+    std::uint64_t kingMedals = 0;
     int difficulty = 1, mode = 0, relic = 0;
     int curseUnlocked = 0, curse = 0;           // highest curse level unlocked, last one picked
     std::array<int, ENEMY_KINDS> bestiary{};    // kills per monster kind, over all runs
     int dailyDay = 0, dailyBest = 0, dailyTries = 0;   // the last Daily played (yyyymmdd), best score and tries that day
+    int curseCleared = -1;                      // highest curse level won in Story on Hard (-1: none)
+    int blessing = 0, blessingEarned = 0;       // blessing points to spend, and earned in total
+    unsigned awakened = 0;                      // bit per class: its awakened hero was bought
+    // Starting stat upgrades bought with blessing points, per class and attribute
+    // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
+    std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
+    int monsterKills() const { int n = 0; for (int k : bestiary) n += k; return n; }
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
@@ -322,7 +332,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
-    std::string classUnlockNotice, curseUnlockNotice;
+    std::string classUnlockNotice, curseUnlockNotice, blessingNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -419,6 +429,7 @@ struct Game {
     bool heroRaging() const;
     int potionHeal() const { const int h = 25 + hero.maxHp / 5; return cursed(CU_POTION_HEAL) ? h * 3 / 4 : h; }
     void unlock(Ach a);
+    void killAchievements(const Enemy& e);
     void checkGoldAchievement();
     void gainGold(int g);
     bool addItem(const Item& it, bool announce);
@@ -559,6 +570,7 @@ struct Game {
     void enemyBasicAttack(int fi, float mult = 1.f);
     void healEnemy(int fi, int amount, float delay = 0.3f);
     void enemyAct(int fi, bool projectileImpact = false);
+    void foePictureFx(int fi);
     void foeTurn(int fi, bool projectileImpact = false);
     float launchEnemyProjectile(int fi);
     bool tickEnemyStatus(int fi);
@@ -591,6 +603,20 @@ struct Game {
     void startFromMenu(int cls);
     bool frontMenu = true, demonMedals = false, medalsFromKing = false;
     int adventureMode = 0;
+    // Heroes Mode menus (heroes_menu.hpp): hub -> mode -> difficulty -> hero, plus
+    // Hero Awakening and Upgrade Heroes.
+    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE };
+    int heroStep = HS_HUB, menuClass = 0, awakenClass = 0, upgradeClass = 0;
+    bool playAwakened = false, upgradeAwake = false;
+    int medalPage = 0;
+    bool difficultyOpen(int d, int c) const;
+    std::string difficultyHint(int d, int c) const;
+    void heroesWidgets();
+    void drawHeroesMenu();
+    bool heroesActivate(int id);
+    void heroesBack();
+    void buyAwakening(int cls);
+    void buyUpgrade(int cls, int attr, bool awake);
     void drawMedals();
     void drawKingGrid(bool travel);
     void openMedals(bool demons, bool fromKing = false);

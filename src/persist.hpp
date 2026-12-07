@@ -111,6 +111,12 @@ int getInt(const std::map<std::string, std::string>& kv, const std::string& k, i
     try { return std::stoi(it->second); } catch (...) { return def; }
 }
 
+std::uint64_t getU64(const std::map<std::string, std::string>& kv, const std::string& k) {
+    const auto it = kv.find(k);
+    if (it == kv.end()) return 0;
+    try { return std::stoull(it->second); } catch (...) { return 0; }
+}
+
 std::vector<int> getInts(const std::map<std::string, std::string>& kv, const std::string& k) {
     std::vector<int> v;
     const auto it = kv.find(k);
@@ -174,7 +180,7 @@ void Game::contextTip(ContextTip tip, const char* message) {
 void Game::loadProfile() {
     const auto kv = readKeyValues(PROFILE_FILE);
     profile.seenTips = static_cast<unsigned>(getInt(kv, "seenTips", 0)) & 15u;
-    profile.ach = static_cast<unsigned>(getInt(kv, "ach", 0)) & ((1u << ACH_COUNT) - 1);
+    profile.ach = getU64(kv, "ach") & ((1ull << ACH_COUNT) - 1);
     profile.eliteKills = std::max(0, getInt(kv, "elites", 0));
     profile.classWins = static_cast<unsigned>(getInt(kv, "wins", 0)) & ((1u << CLASS_COUNT) - 1);
     profile.difficulty = std::clamp(getInt(kv, "difficulty", 1), 0, DIFFICULTY_COUNT - 1);
@@ -182,7 +188,7 @@ void Game::loadProfile() {
     profile.relic = std::clamp(getInt(kv, "relic", 0), 0, RELIC_COUNT - 1);
     profile.bestStoryWin = std::clamp(getInt(kv, "storyWin", -1), -1, DIFFICULTY_COUNT - 1);
     // Migrate older profiles using any retained Story wins and the Hard achievement.
-    if (profile.ach & (1u << ACH_HARD)) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
+    if (profile.ach >> ACH_HARD & 1u) profile.bestStoryWin = std::max(profile.bestStoryWin, 2);
     const auto records = getInts(kv, "kingRecords");
     // Monsters come first, then the hero classes. Profiles saved with fewer monster
     // kinds (19 before the Vampire Lord and friends) keep their hero rows.
@@ -199,7 +205,7 @@ void Game::loadProfile() {
     profile.kingDailyDay = kingDaily.size() == 3 ? kingDaily[0] : 0;
     profile.kingDailyBest = kingDaily.size() == 3 ? std::max(0, kingDaily[1]) : 0;
     profile.kingDailyTries = kingDaily.size() == 3 ? std::max(0, kingDaily[2]) : 0;
-    profile.kingMedals = static_cast<unsigned>(getInt(kv, "kingMedals", 0)) & ((1u << std::size(KING_MEDALS)) - 1);
+    profile.kingMedals = getU64(kv, "kingMedals") & ((1ull << std::size(KING_MEDALS)) - 1);
     profile.demonKingBest = std::max(0, getInt(kv, "demonKingBest", 0));
     profile.scores.clear();
     const std::vector<int> v = getInts(kv, "scores");
@@ -227,6 +233,22 @@ void Game::loadProfile() {
     profile.dailyDay = da.size() > 0 ? std::max(0, da[0]) : 0;
     profile.dailyBest = da.size() > 1 ? std::max(0, da[1]) : 0;
     profile.dailyTries = da.size() > 2 ? std::max(0, da[2]) : 0;
+    // Older profiles: winning Hard at curse N unlocked N+1, so N-1 is the best known win.
+    profile.curseCleared = std::clamp(getInt(kv, "curseCleared", profile.curseUnlocked - 1), -1, MAX_CURSE);
+    const std::vector<int> bl = getInts(kv, "blessing");
+    profile.blessing = bl.size() > 0 ? std::clamp(bl[0], 0, 100000000) : 0;
+    profile.blessingEarned = bl.size() > 1 ? std::clamp(bl[1], 0, 100000000) : profile.blessing;
+    profile.awakened = static_cast<unsigned>(getInt(kv, "awakened", 0)) & ((1u << CLASS_COUNT) - 1);
+    for (const char* key : {"upgrades", "awakeUpgrades"}) {
+        const bool awake = key[0] == 'a';
+        auto& table = awake ? profile.awakeUpgrades : profile.upgrades;
+        const std::vector<int> u = getInts(kv, key);
+        for (int c = 0; c < CLASS_COUNT; ++c)
+            for (int a = 0; a < ATTR_COUNT; ++a) {
+                const std::size_t at = static_cast<std::size_t>(c * ATTR_COUNT + a);
+                table[c][a] = at < u.size() ? std::clamp(u[at], 0, awake ? AWAKEN_UPGRADE_MAX : UPGRADE_MAX) : 0;
+            }
+    }
 }
 
 void Game::saveProfile() const {
@@ -248,6 +270,15 @@ void Game::saveProfile() const {
     out << "kingMedals " << profile.kingMedals << "\n";
     out << "demonKingBest " << profile.demonKingBest << "\n";
     out << "seenTips " << profile.seenTips << '\n';
+    out << "curseCleared " << profile.curseCleared << '\n';
+    out << "blessing " << profile.blessing << ' ' << profile.blessingEarned << '\n';
+    out << "awakened " << profile.awakened << '\n';
+    for (const char* key : {"upgrades", "awakeUpgrades"}) {
+        out << key;
+        for (const auto& row : key[0] == 'a' ? profile.awakeUpgrades : profile.upgrades)
+            for (int v : row) out << ' ' << v;
+        out << '\n';
+    }
     writeFile(PROFILE_FILE, out.str());
 }
 
@@ -275,6 +306,7 @@ void Game::saveRun() {
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
     out << "curse " << curse << "\nheroRoute " << bossSpacing() << '\n';
+    out << "awakened " << (hero.awakened ? 1 : 0) << '\n';
     if (daily()) out << "daily " << dailyDay << "\n";
     out << "roomEntryKills " << roomEntryKills << "\nbloodOath " << h.bloodOath << " " << h.bloodOathRarity << "\n";
     out << "altarTrial " << static_cast<int>(h.altarTrial) << " " << h.trialMob << " " << h.trialRarity << "\n";
@@ -433,6 +465,7 @@ bool Game::loadRun() {
         const Item it = itemFromInts(bag, pos);
         if (it.valid()) h.bag.push_back(it);
     }
+    h.awakened = getInt(kv, "awakened", 0) != 0;   // older saves: a normal hero
     hero = h;
     g_art.loadHeroMotion(hero.cls);
     deriveStats(hero);

@@ -165,7 +165,7 @@ struct KingCampaign {
     std::vector<Item> recovered;
     KingCampaign() { slots[KING_THRONE].type = KingRoom::Throne; }
 };
-constexpr AchDef KING_MEDALS[] = {
+constexpr AchDef KING_MEDALS[] = {   // only append: the profile saves one bit per medal
     {"First Defense", "Win your first invasion"},
     {"Dungeon Warden", "Win five defenses in one campaign"},
     {"First Evolution", "Evolve a defender"},
@@ -175,6 +175,21 @@ constexpr AchDef KING_MEDALS[] = {
     {"Bounty Hunter", "Defeat a returning invader"},
     {"Still Standing", "Survive defeat in Persistent mode"},
     {"Crown Defender", "Win the Final Assault"},
+    {"Gentle Reign", "Win the 30-invasion campaign on Easy"},
+    {"Iron Throne", "Win the 30-invasion campaign on Normal"},
+    {"Dread Sovereign", "Win the 30-invasion campaign on Hard"},
+    {"Ten Defenses", "Win 10 defenses in one campaign"},
+    {"Twenty Defenses", "Win 20 defenses in one campaign"},
+    {"Lord of Monsters", "Reach Demon King level 10"},
+    {"Hero Bane", "Defeat 50 heroes in one campaign"},
+    {"Dragon's Hoard", "Keep 10 items in the Vault"},
+    {"Master Builder", "Build all 12 rooms"},
+    {"Army of Darkness", "Have 12 defenders at once"},
+    {"Seasoned Defender", "Raise a defender to level 5"},
+    {"Three Evolutions", "Have 3 evolved defenders at once"},
+    {"Dark Mastery", "Choose a level 9 Demon King perk"},
+    {"Daily Ruler", "Complete a Daily Demon King"},
+    {"Overflowing Coffers", "Hold 1,000 Dungeon Points"},
 };
 enum KingWidget {
     W_KING_ROOM = 2200, W_KING_UNIT = 2010, W_KING_RECRUIT_ITEM = 2030,

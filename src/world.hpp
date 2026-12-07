@@ -11,7 +11,7 @@ Game::Game() {
     mode = adventureMode = std::clamp(profile.mode, 0, MODE_DAILY);
     relic = std::clamp(profile.relic, 0, RELIC_COUNT - 1);
     curse = std::clamp(profile.curse, 0, profile.curseUnlocked);
-    if (RELICS[relic].ach >= 0 && !(profile.ach & (1u << RELICS[relic].ach))) relic = 0;
+    if (RELICS[relic].ach >= 0 && !(profile.ach >> RELICS[relic].ach & 1u)) relic = 0;
     createWindow(settings.fullscreen);
     g_art.load();
     createDotTextures(softDotTex, hardDotTex);
@@ -204,8 +204,8 @@ bool Game::heroRaging() const {
 
 void Game::unlock(Ach a) {
     if (kingActive) return;
-    if (profile.ach & (1u << a)) return;
-    profile.ach |= 1u << a;
+    if (profile.ach >> a & 1u) return;
+    profile.ach |= 1ull << a;
     std::string text = T(ACHIEVEMENTS[a].name);
     for (const RelicDef& r : RELICS)
         if (r.ach == a) text += "  -  " + F("Relic unlocked: {0}", T(r.name));
@@ -294,7 +294,16 @@ void Game::newRun(ClassType c) {
     shrineCurse = false;
     hero.cls = c;
     g_art.loadHeroMotion(c);
-    for (int i = 0; i < ATTR_COUNT; ++i) hero.attr[i] = s.attrs[i];
+    // Upgrades bought with blessing points raise the starting attributes (not in the Daily,
+    // where everyone plays the same hero). The class table stays as it is: Demon King
+    // invaders use it too.
+    const int ci = static_cast<int>(c);
+    hero.awakened = !daily() && playAwakened && (profile.awakened >> ci & 1u);
+    for (int i = 0; i < ATTR_COUNT; ++i) {
+        hero.attr[i] = s.attrs[i];
+        if (daily()) continue;
+        hero.attr[i] += hero.awakened ? AWAKEN_ATTR_BONUS + profile.awakeUpgrades[ci][i] : profile.upgrades[ci][i];
+    }
     hero.statPoints = 4;
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;
@@ -322,7 +331,7 @@ void Game::newRun(ClassType c) {
     runEliteKills = 0;
     log.clear();
     turnCount = 0;
-    addLog(F("You are a {0}. Good luck.", T(s.name)));
+    addLog(hero.awakened ? F("You are an awakened {0}. Good luck.", T(s.name)) : F("You are a {0}. Good luck.", T(s.name)));
     audio.play(Sfx::Click);
     beginNode(NodeType::Fight, static_cast<int>(themeForDepth(0)));
     contextTip(TipAttributes, "Spend your 4 starting attribute points in the character sheet.");
@@ -659,6 +668,7 @@ void Game::finishRun(bool won) {
     runActive = false;
     classUnlockNotice.clear();
     curseUnlockNotice.clear();
+    blessingNotice.clear();
     ScoreEntry e;
     e.score = runScore(won);
     e.depth = depth;
@@ -702,6 +712,29 @@ void Game::finishRun(bool won) {
             }
         }
         if (difficulty >= 2 && hero.cls == ClassType::Berserker) unlock(ACH_BLOOD);
+        if (n >= 6) unlock(ACH_SIX);
+        if (n >= CLASS_COUNT) unlock(ACH_ALL_CLASSES);
+        if (mode == 0) {
+            if (difficulty == 0) unlock(ACH_WIN_EASY);
+            if (difficulty == 1) unlock(ACH_WIN_NORMAL);
+            if (hero.stats.potions == 0) unlock(ACH_NO_POTION);
+            if (hero.stats.seconds < 30 * 60) unlock(ACH_SPEED);
+            if (hero.awakened) unlock(ACH_AWAKENED_WIN);
+        }
+        if (mode == 0 && difficulty == CURSE_DIFFICULTY) {
+            profile.curseCleared = std::max(profile.curseCleared, curse);
+            const int steps[] = {1, 3, 5, 7, 10};
+            const Ach achs[] = {ACH_CURSE1, ACH_CURSE3, ACH_CURSE5, ACH_CURSE7, ACH_CURSE10};
+            for (int i = 0; i < 5; ++i) if (curse >= steps[i]) unlock(achs[i]);
+            // Blessing points: only cursed Hard wins, more for every curse level.
+            const int points = blessingReward(e.score, curse);
+            if (points > 0) {
+                profile.blessing += points;
+                profile.blessingEarned += points;
+                blessingNotice = F("+{0} blessing points!", points);
+                if (profile.blessingEarned >= 1000) unlock(ACH_BLESSING);
+            }
+        }
     }
     deleteSave();
     saveProfile();
@@ -1154,7 +1187,7 @@ const char* Game::altarBargainBlock(int choice) const {
             break;
         case QUEENS_COURT:
             if (!endless() && depth >= queenDepth()) return "No Demon Queen ahead.";
-            if (profile.ach & (1u << ACH_COURT)) return "You already earned the Court Sigil.";
+            if (profile.ach >> ACH_COURT & 1u) return "You already earned the Court Sigil.";
             break;
         case LAST_STAND:
         case EMPTY_SATCHEL:

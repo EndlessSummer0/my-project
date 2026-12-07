@@ -256,6 +256,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
         return 0;
     }
     float a = (magic ? heroSpellPower() : heroAttackPower()) * mult + flat;
+    if (hero.awakened && !kingActive) a *= AWAKEN_DAMAGE;
     if (crit) a *= heroCritMultiplier(magic);
     if (!magic && e.phaseTurns > 0) a *= 0.4f;     // a phased wraith barely feels weapons
     if (hero.cls == ClassType::Swordsman && hasPerk(2, 0) && e.hp * 10LL < e.maxHp * 3LL) a *= 1.5f;
@@ -269,6 +270,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
     hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
+    if (dealt >= 300) unlock(ACH_BIG_HIT);
     sf::Color col = el == E_PHYS ? sf::Color::White : ELEM_COLORS[el];
     std::string s = std::to_string(dealt);
     if (crit) { s = F("CRIT {0}!", dealt); col = sf::Color(255, 220, 60); }
@@ -850,7 +852,7 @@ void Game::battleAction(int choice) {
                 acted = useSkill(idx);
                 if (acted) {
                     heroSkillIndex = idx;
-                    hero.skillCd[idx] = sk.cooldown;
+                    hero.skillCd[idx] = hero.awakened && !kingActive ? std::max(1, sk.cooldown - 1) : sk.cooldown;
                     hero.mp -= sk.cost;
                     if (hero.cls == ClassType::Archer && idx == 0) extraDelay = 0.45f;
                 }
@@ -1434,6 +1436,61 @@ void Game::mirrorAct(int fi) {
     }
 }
 
+// Painted attack effects (mon_<kind>_fx): where each one shows and how big.
+// Hero = on the hero, Feet = on the floor under the hero, Breath = from the
+// monster's mouth to the hero, Self = on the monster.
+enum class FoeFxPlace { Hero, Feet, Breath, Self };
+struct FoeFx { FoeFxPlace place; float size; bool basic; };   // basic: also on plain attacks
+FoeFx foeFxInfo(int slot) {
+    using P = FoeFxPlace;
+    static const FoeFx T[POSED_MONSTERS] = {
+        {P::Hero, 105.f, true},  {P::Hero, 115.f, true},  {P::Hero, 110.f, true},  {P::Hero, 110.f, true},   // slime bat skeleton lizard
+        {P::Hero, 115.f, true},  {P::Hero, 115.f, true},  {P::Feet, 175.f, false}, {P::Feet, 185.f, false},  // shaman wraith ogre golem
+        {P::Breath, 0.f, false}, {P::Hero, 135.f, false}, {P::Hero, 145.f, false}, {P::Hero, 115.f, false},  // dragon demon queen mimic
+        {P::Hero, 125.f, true},  {P::Hero, 140.f, true},  {P::Hero, 130.f, true},  {P::Hero, 150.f, true},   // slime king bone lord matriarch lich
+        {P::Feet, 185.f, false}, {P::Feet, 190.f, false}, {P::Feet, 195.f, false},                         // ogre chief forge titan pit lord
+        {P::Hero, 175.f, false}, {P::Hero, 125.f, false}, {P::Self, 0.f, false},   {P::Feet, 200.f, false},  // vampire elder mimic king demon king
+        {P::Breath, 0.f, false},                                                                            // magma dragon
+    };
+    return T[std::clamp(slot, 0, POSED_MONSTERS - 1)];
+}
+
+void Game::foePictureFx(int fi) {
+    const Enemy& e = foes()[fi];
+    const int slot = monsterPoseSlot(e.kind, e.phase2);
+    const ArtPic* pic = g_art.posePic(slot, MP_FX);
+    if (!pic) return;
+    const FoeFx info = foeFxInfo(slot);
+    const bool selfBuff = e.intent == Intent::Heal || e.intent == Intent::Shield || e.intent == Intent::Phase ||
+                          e.intent == Intent::Pact || e.intent == Intent::Fly;
+    if (info.place == FoeFxPlace::Self ? e.intent != Intent::Shield : selfBuff) return;
+    if (e.intent == Intent::Attack && !info.basic) return;
+    const sf::Vector2f hero = heroEffectOrigin();
+    Fx f{FxKind::Picture, hero, 0.f, 0.5f, 0.05f, 0.f, info.size, sf::Color::White, slot, false};
+    switch (info.place) {
+        case FoeFxPlace::Hero: f.rot = static_cast<float>(e.turn % 3 - 1) * 8.f; break;   // no RNG: keeps battles the same
+        case FoeFxPlace::Feet: f.pos = hero + sf::Vector2f(0.f, 48.f); break;
+        case FoeFxPlace::Self:
+            f.pos = foeBase(fi) + sf::Vector2f(0.f, -14.f * foeScale(fi));
+            f.size = 46.f * foeScale(fi);
+            f.dur = 0.7f;
+            break;
+        case FoeFxPlace::Breath: {   // painted pointing right, flame widening away from the mouth
+            const float s = foeScale(fi);
+            const sf::Vector2f mouth = foePos(fi) + sf::Vector2f(-20.f * s, -13.f * s);
+            f.pos = (mouth + hero) * 0.5f;
+            const sf::Vector2f d = hero - mouth;
+            f.size = std::hypot(d.x, d.y) * 1.05f;
+            f.rot = std::atan2(d.y, d.x) * 180.f / PI;
+            f.dur = 0.55f;
+            f.delay = 0.f;
+            f.mirror = slot == MAGMA_POSES;   // the Magma breath was painted the other way round
+            break;
+        }
+    }
+    fxs.push_back(f);
+}
+
 void Game::enemyAct(int fi, bool projectileImpact) {
     Enemy& e = foes()[fi];
     const auto attackKind = kingActive ? baseEnemy(e.kind) : e.kind;
@@ -1447,6 +1504,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
         mirrorAct(fi);
         return;
     }
+    foePictureFx(fi);
     const sf::Vector2f overEnemy = base + sf::Vector2f(0.f, -32.f * foeScale(fi));
     const sf::Vector2f overHero = heroEffectOrigin() + sf::Vector2f(0, -90);
 
@@ -1911,9 +1969,35 @@ void Game::onFoeDeath(int fi, float delay) {
     if (e.kind == EnemyKind::Mimic) unlock(ACH_MIMIC);
     if (e.kind == EnemyKind::Dragon) unlock(ACH_DRAGON);
     if (e.kind == EnemyKind::Queen) unlock(ACH_QUEEN);
+    killAchievements(e);
     addLog(F("You defeated {0}!", foeName(e)));
     playLater(Sfx::EnemyDie, delay + 0.1f);
     if (fi == targetIdx) fixTarget();
+}
+
+// Achievements for defeating a monster (outside the Demon King mode).
+void Game::killAchievements(const Enemy& e) {
+    using K = EnemyKind;
+    static const K CLASS_BOSS[CLASS_COUNT] = {K::Queen, K::Dragon, K::GoblinElder, K::Dragon, K::VampireLord, K::Lich,
+                                              K::DemonKing, K::ForgeTitan, K::Dragon, K::OgreChief, K::BoneLord, K::MimicKing};
+    const int c = static_cast<int>(hero.cls);
+    const bool magma = e.kind == K::Dragon && e.phase2;
+    if (e.kind == CLASS_BOSS[c] && (hero.cls != ClassType::Mage || magma)) unlock(static_cast<Ach>(ACH_CLASS_BOSS + c));
+    if (e.kind == K::VampireLord) unlock(ACH_VAMPIRE);
+    if (e.kind == K::GoblinElder) unlock(ACH_ELDER);
+    if (e.kind == K::MimicKing) unlock(ACH_MIMIC_KING);
+    if (e.kind == K::DemonKing) unlock(ACH_DEMON_KING);
+    if (magma) unlock(ACH_MAGMA);
+    bool guardians = true, all = true;
+    for (int k = 0; k < ENEMY_KINDS; ++k) {
+        if (profile.bestiary[k] > 0) continue;
+        all = false;
+        if (k >= BASE_ENEMY_KINDS && k != static_cast<int>(K::DemonKing)) guardians = false;
+    }
+    if (guardians) unlock(ACH_GUARDIANS);
+    if (all) unlock(ACH_SCHOLAR);
+    if (profile.monsterKills() >= 500) unlock(ACH_SLAYER);
+    if (difficulty == ESCALATION_DIFFICULTY && hero.kills >= 100) unlock(ACH_ESCALATION_100);
 }
 
 void Game::settleAltarTrial() {
@@ -2118,6 +2202,7 @@ void Game::finishBattle() {
                     addItem(genItem(randInt(0, SLOT_COUNT - 1), R_LEGEND, depth, hero.cls), true);
                     playLater(Sfx::Pickup, 0.9f);
                     openCursedAltar();
+                    unlock(ACH_CURSED_ROOM);
                 }
                 const int heal = hero.maxHp / 10;
                 hero.hp = std::min(hero.maxHp, hero.hp + heal);
@@ -2153,6 +2238,7 @@ void Game::finishBattle() {
     }
     if (endless() && depth >= queenDepth() + 8) unlock(ACH_ABYSS);    // 8 depths past the Queen
     if (endless() && depth >= queenDepth() + 16) unlock(ACH_ENDLESS); // 16 depths past the Queen
+    if (endless() && depth >= queenDepth() + 24) unlock(ACH_LEGEND_DEEP);
     if (leveled && perkPending()) openPerkChoice();
     else if (leveled && hero.statPoints > 0) openCharacter(true);
 }

@@ -37,7 +37,8 @@ constexpr int POSE_INBETWEENS = 4;
 enum HeroFrame { HF_IDLE, HF_ATTACK, HF_SKILL, HF_HURT, HF_FOCUS, HF_GUARD, HF_DEFEATED };
 // Painted monster battle poses (mon_<kind>_attack ...), for the 12 base monsters.
 // They face left, towards the hero, and are shown as painted.
-enum MonsterPose { MP_NONE = -1, MP_ATTACK, MP_SPECIAL, MP_HURT, MP_DEFEATED, MP_IDLE, MP_COUNT };   // MP_IDLE: only the Magma form
+enum MonsterPose { MP_NONE = -1, MP_ATTACK, MP_SPECIAL, MP_HURT, MP_DEFEATED, MP_IDLE, MP_FX, MP_COUNT };   // MP_IDLE: only the Magma form
+// MP_FX: the painted effect of the monster's attack (mon_<kind>_fx), shown on the hero.
 // Each enemy kind has its own pose set. The Magma form has an extra set.
 constexpr int MAGMA_POSES = ENEMY_KINDS, POSED_MONSTERS = ENEMY_KINDS + 1;
 int monsterPoseSlot(EnemyKind k, bool alt = false) {
@@ -155,7 +156,7 @@ struct Art {
     }
     bool loadPic(const ArtBlob& blob) { return loadPic(blob, slot(blob.name)); }
 #endif
-    static constexpr const char* MON_POSE[MP_COUNT] = {"attack", "special", "hurt", "defeated", "idle"};
+    static constexpr const char* MON_POSE[MP_COUNT] = {"attack", "special", "hurt", "defeated", "idle", "fx"};
     static bool monsterPoseName(std::string_view name) {
         if (name.rfind("mon_", 0) != 0) return false;
         for (const char* pose : MON_POSE) {

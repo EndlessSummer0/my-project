@@ -737,6 +737,7 @@ RS rotatedAbout(RS rs, sf::Vector2f pivot, float angle) {
 }
 
 // ---------- Painted heroes ----------
+bool g_heroAwakened = false;    // draw the golden aura of an awakened hero
 bool g_heroSkillPose = false;   // the running pose belongs to a skill (picks the skill picture)
 bool g_heroDefeated = false;    // the hero lost: show the painted defeated pose
 
@@ -835,6 +836,13 @@ void drawHeroSprite(sf::RenderTarget& t, RS rs, ClassType cls, float walk, bool 
     if (raging) {
         const float p = std::sin(time * 8.f);
         t.draw(circ(20.f + p * 2.f, sf::Color(255, 40, 30, 60), {0.f, 0.f}), rs);
+    }
+    if (g_heroAwakened) {   // a soft golden aura (until the awakened art arrives)
+        const float p = 0.5f + 0.5f * std::sin(time * 3.f);
+        RS glow = rs;
+        glow.blendMode = sf::BlendAdd;
+        t.draw(circ(24.f + 3.f * p, sf::Color(255, 200, 80, u8((40 + 25 * p) * g_alpha)), {0.f, 0.f}, NONE, 0.f, {0.8f, 1.1f}), glow);
+        t.draw(circ(15.f, sf::Color(255, 235, 150, u8((40 + 20 * p) * g_alpha)), {0.f, 0.f}, NONE, 0.f, {0.8f, 1.1f}), glow);
     }
     if (drawHeroArt(t, rs, cls, walk, moving, time, pose, pp, useSkillMotion ? &motion : nullptr)) return;
     float swing = 0.f;
