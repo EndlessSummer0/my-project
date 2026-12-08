@@ -2,6 +2,7 @@
 // merchants, campfires, treasure and the character sheet.
 #pragma once
 #include "game.hpp"
+#include "room_decor.hpp"
 
 // ---------- Setup ----------
 Game::Game() {
@@ -44,12 +45,12 @@ void Game::createWindow(bool fs) {
     settings.fullscreen = fs;
     const sf::VideoMode desktop = sf::VideoMode::getDesktopMode();
     if (fs) {
-        window.create(desktop, "Dungeon of the Demon Queen", sf::Style::Fullscreen);
+        window.create(desktop, "Delve or Defend", sf::Style::Fullscreen);
     } else {
         // biggest size that fits comfortably on the desktop, keeping the game's shape
         const float k = std::max(1.f, std::min(desktop.width * 0.85f / WIN_W, desktop.height * 0.85f / WIN_H));
         window.create(sf::VideoMode(static_cast<unsigned>(WIN_W * k), static_cast<unsigned>(WIN_H * k)),
-                      "Dungeon of the Demon Queen", sf::Style::Default);
+                      "Delve or Defend", sf::Style::Default);
     }
     // VSync gives the smoothest motion (frames line up with the screen refresh).
     // run() caps rendering at 60 FPS if synchronization is unavailable or the display refreshes faster.
@@ -416,7 +417,8 @@ void Game::loadRoom(int savedEntryKills) {
     fade = 1.f;
     const Track tr = nodeType == NodeType::Boss ? Track::Boss
                    : (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Cursed) ? Track::Explore
-                                                                                                                   : Track::Calm;
+                   : nodeType == NodeType::Altar ? Track::ExploreAltar   // the exploration theme with its unsettling layer
+                                                 : Track::Calm;
     audio.playTrack(tr, themeDef().musicPitch);
     addLog(F("Depth {0}: {1}", depth, T(themeDef().name)));
     if (nodeType == NodeType::Boss) {
@@ -967,7 +969,7 @@ void Game::touchProp(Prop& p) {
             break;
         case PROP_ALTAR:
             state = State::Altar;
-            audio.play(Sfx::Charge);
+            audio.play(Sfx::AltarHum);
             break;
         case PROP_CHEST:
             state = State::Treasure;
@@ -1358,7 +1360,7 @@ void Game::finishAltarBargain() {
     state = State::Exploring;
     focusId = -1;
     saveRun();
-    audio.play(Sfx::Holy);
+    audio.play(Sfx::PactSeal);   // a pact is sealed: its own dark chord, not the holy chime
 }
 
 void Game::openAltarPrize() {
@@ -1603,10 +1605,34 @@ void Game::update(float dt) {
     }
     if (state == State::Exploring) updateExploring(sdt);
     if (state == State::Battle && inBattle()) updateBattle(sdt);
+    updateAmbience(dt);
     if (state == State::GameOver || state == State::Victory) endScreenTime += dt;
     else if (runActive && state != State::Menu && state != State::Records && !(state == State::Options && optionsFrom == State::Menu))
         hero.stats.seconds += dt;
     updateEffects(sdt);
+}
+
+// Room sounds: the campfire crackles louder as the hero gets closer, and the smith's hammer clangs
+// on the frame where it meets the anvil. These use the audio's own random numbers only.
+void Game::updateAmbience(float dt) {
+    if (state == State::Rest || state == State::Blacksmith) {
+        if (g_art.smithMotion.ready) {
+            const float loop = SMITHMOTION_FRAME_END_MS.back() / 1000.f;
+            const float contact = SMITHMOTION_FRAME_END_MS[11] / 1000.f;   // frame 12, "contacto"
+            const float now = std::fmod(time, loop), before = std::fmod(std::max(0.f, time - dt), loop);
+            if (dt > 0.f && dt < 0.5f && ((before < contact && now >= contact) || (now < before && contact <= now)))
+                audio.cue(Sfx::AnvilClang, state == State::Rest ? 28.f : 55.f, 0.03f);
+        }
+    }
+    float fireVolume = state == State::Rest || state == State::Blacksmith ? 30.f : 0.f;
+    if (state == State::Exploring)
+        for (const Prop& p : props)
+            if (p.kind == PROP_FIRE) fireVolume = std::max(fireVolume, 60.f * (1.f - length(hero.pos - p.pos) / (9.f * TILE)));
+    crackleTimer -= dt;
+    if (fireVolume > 4.f && crackleTimer <= 0.f) {
+        audio.cue(Sfx::FireCrackle, fireVolume, 0.25f);
+        crackleTimer = 0.18f + 0.35f * (0.5f + 0.5f * std::sin(time * 7.3f) * std::sin(time * 2.9f));
+    }
 }
 
 void Game::updateEffects(float dt, bool animateAmbient) {
@@ -1657,6 +1683,12 @@ void Game::updateEffects(float dt, bool animateAmbient) {
     }
     pendingSfx.erase(std::remove_if(pendingSfx.begin(), pendingSfx.end(),
                                     [](const std::pair<float, Sfx>& p) { return p.first <= 0.f; }), pendingSfx.end());
+    for (PendingCue& pc : pendingCues) {
+        pc.delay -= dt;
+        if (pc.delay <= 0.f) audio.cue(pc.sfx, pc.volume);
+    }
+    pendingCues.erase(std::remove_if(pendingCues.begin(), pendingCues.end(),
+                                     [](const PendingCue& p) { return p.delay <= 0.f; }), pendingCues.end());
 
     if (heroPose != Pose::Idle) {
         heroPoseT += dt;
@@ -1765,12 +1797,21 @@ void Game::buildBackground() {
     auto floorPt = [&]() {
         return sf::Vector2f(RF(1.3f * TILE, (MAP_W - 1.3f) * TILE), RF(1.3f * TILE, (MAP_H - 1.3f) * TILE));
     };
+    // clutter stays off the way between the doors, the service in the centre and the boss
+    auto clutterPt = [&](float r = 10.f) {
+        sf::Vector2f p = floorPt();
+        for (int i = 0; i < 40 && decor::keepOut(p, r, nodeType); ++i) p = floorPt();
+        return p;
+    };
+    std::mt19937 dr(static_cast<unsigned>(runSeed * 13u + depth * 7907u + static_cast<unsigned>(nodeType) * 271u + 5u));
+    decor::Painter paint{bg, dr, theme, nodeType, r, staticLights};
+    paint.walkway();
     switch (theme) {
         case Theme::Moss:  // moss and mushrooms
             for (int i = 0; i < 16; ++i)
                 bg.draw(circ(RF(8, 20), sf::Color(70, 130, 50, 70), floorPt(), NONE, 0.f, {1.f, RF(0.5f, 0.9f)}));
             for (int i = 0; i < 7; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt();
                 bg.draw(rect({3.f, 6.f}, sf::Color(220, 210, 180), p + sf::Vector2f(0, 3)));
                 bg.draw(circ(5.f, sf::Color(190, 50, 40), p, sf::Color(90, 20, 20), 1.f, {1.f, 0.6f}));
                 bg.draw(circ(1.f, sf::Color::White, p + sf::Vector2f(-2, -1)));
@@ -1778,7 +1819,7 @@ void Game::buildBackground() {
             break;
         case Theme::Bones:  // bones, skulls, cobwebs
             for (int i = 0; i < 12; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt();
                 const float a = RF(0, 180);
                 const sf::Vector2f d(std::cos(a * PI / 180.f) * 6.f, std::sin(a * PI / 180.f) * 6.f);
                 const sf::Color b(205, 200, 180);
@@ -1786,7 +1827,7 @@ void Game::buildBackground() {
                 for (float s : {-1.f, 1.f}) bg.draw(circ(2.f, b, p + d * s));
             }
             for (int i = 0; i < 4; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt();
                 bg.draw(circ(5.f, sf::Color(215, 210, 190), p, sf::Color(90, 85, 75), 1.f));
                 bg.draw(circ(1.4f, sf::Color(30, 25, 25), p + sf::Vector2f(-2, -0.5f)));
                 bg.draw(circ(1.4f, sf::Color(30, 25, 25), p + sf::Vector2f(2, -0.5f)));
@@ -1807,13 +1848,13 @@ void Game::buildBackground() {
             break;
         case Theme::Swamp:  // puddles and reeds
             for (int i = 0; i < 9; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt(16.f);
                 const float rr = RF(10, 22);
                 bg.draw(circ(rr, sf::Color(35, 75, 85, 200), p, sf::Color(25, 50, 50, 200), 2.f, {1.f, 0.55f}));
                 bg.draw(circ(rr * 0.4f, sf::Color(120, 170, 180, 90), p + sf::Vector2f(-rr * 0.3f, -2), NONE, 0.f, {1.f, 0.4f}));
             }
             for (int i = 0; i < 10; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt();
                 for (int k = -1; k <= 1; ++k)
                     bg.draw(seg(p, p + sf::Vector2f(k * 4.f, -RF(10, 16)), 1.5f, sf::Color(90, 130, 60)));
             }
@@ -1839,7 +1880,7 @@ void Game::buildBackground() {
         }
         case Theme::Hell:  // lava cracks
             for (int i = 0; i < 7; ++i) {
-                sf::Vector2f a = floorPt();
+                sf::Vector2f a = clutterPt(24.f);
                 staticLights.push_back(Light{a, 70.f, sf::Color(120, 45, 10)});
                 for (int k = 0; k < 5; ++k) {
                     const sf::Vector2f b = a + sf::Vector2f(RF(-22, 22), RF(-14, 14));
@@ -1875,7 +1916,7 @@ void Game::buildBackground() {
                 bg.draw(rect({9.f, 3.f}, sf::Color(70, 72, 82), p + sf::Vector2f(0, 0)));
             }
             for (int i = 0; i < 8; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt();
                 bg.draw(rect({4.f, 8.f}, sf::Color(230, 225, 200), p));
                 bg.draw(circ(2.f, sf::Color(255, 220, 140), p + sf::Vector2f(0, -6)));
                 staticLights.push_back(Light{p, 45.f, sf::Color(90, 110, 140)});
@@ -1894,13 +1935,13 @@ void Game::buildBackground() {
                     staticLights.push_back(Light{{x, yy}, 80.f, sf::Color(130, 60, 15)});
             }
             for (int i = 0; i < 3; ++i) {
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt(16.f);
                 bg.draw(rect({30.f, 8.f}, sf::Color(60, 60, 70), p, 0.f, sf::Color(25, 25, 30), 1.5f));
                 bg.draw(rect({14.f, 10.f}, sf::Color(50, 50, 58), p + sf::Vector2f(0, 9)));
                 bg.draw(poly({p + sf::Vector2f(15, -4), p + sf::Vector2f(24, 0), p + sf::Vector2f(15, 4)}, sf::Color(60, 60, 70)));
             }
             for (int i = 0; i < 18; ++i)
-                bg.draw(rect({RF(4, 10), RF(2, 4)}, sf::Color(R(80, 120), R(70, 90), R(60, 80)), floorPt(), RF(0, 180)));
+                bg.draw(rect({RF(4, 10), RF(2, 4)}, sf::Color(R(80, 120), R(70, 90), R(60, 80)), clutterPt(), RF(0, 180)));
             break;
         }
         case Theme::Lair: {  // gold hoard, scorch marks, big bones
@@ -1915,7 +1956,7 @@ void Game::buildBackground() {
                 staticLights.push_back(Light{c, 70.f, sf::Color(120, 90, 20)});
             }
             for (int i = 0; i < 3; ++i) {  // giant ribs
-                const sf::Vector2f p = floorPt();
+                const sf::Vector2f p = clutterPt(20.f);
                 for (int k = 0; k < 4; ++k)
                     bg.draw(seg(p + sf::Vector2f(k * 9.f, 0), p + sf::Vector2f(k * 9.f + 6.f, -14.f), 3.f, sf::Color(215, 205, 180)));
                 bg.draw(seg(p + sf::Vector2f(-4, 0), p + sf::Vector2f(34, 0), 3.f, sf::Color(200, 190, 165)));
@@ -1923,6 +1964,8 @@ void Game::buildBackground() {
             break;
         }
     }
+    paint.zoneFloor();
+    paint.roomFloor();
 
     // walls: brick pattern
     for (int ty = 0; ty < MAP_H; ++ty) {
@@ -1978,6 +2021,9 @@ void Game::buildBackground() {
     edge.setOutlineThickness(3.f);
     edge.setOutlineColor(sf::Color(0, 0, 0, 120));
     bg.draw(edge);
+
+    paint.zoneWalls();
+    paint.roomWalls();
 
     // torch brackets
     torches.clear();

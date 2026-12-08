@@ -53,7 +53,8 @@ const sf::FloatRect MEDAL_PREV(24.f, 466.f, 170.f, 36.f), MEDAL_BACK(315.f, 466.
 constexpr int REC_PER_PAGE = 6;
 constexpr int BESTIARY_PAGES = (ENEMY_KINDS + REC_PER_PAGE - 1) / REC_PER_PAGE;   // 4
 constexpr int BUILD_PAGES = (CLASS_COUNT + REC_PER_PAGE - 1) / REC_PER_PAGE;       // 2
-constexpr int REC_PAGES = 1 + BESTIARY_PAGES + BUILD_PAGES;                        // records, bestiary, builds
+constexpr int AWAKE_BUILD_PAGES = BUILD_PAGES;                                        // 2
+constexpr int REC_PAGES = 1 + BESTIARY_PAGES + BUILD_PAGES + AWAKE_BUILD_PAGES;    // records, bestiary, builds, awakened builds
 sf::FloatRect recCard(int k) { return {40.f + (k % 2) * 365.f, 74.f + (k / 2) * 124.f, 355.f, 116.f}; }
 sf::FloatRect medalCard(int i) { return {40.f + (i % 2) * 365.f, 116.f + (i / 2) * 104.f, 355.f, 96.f}; }
 sf::FloatRect hubButton(int i) { return {256.f, 155.f + 58.f * i, 288.f, 46.f}; }
@@ -1785,7 +1786,7 @@ static std::string diffLabel(int d, int curse) {
 void Game::drawMenu() {
     if (frontMenu) {
         drawBackdrop();
-        drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 67.f, 40, sf::Color(235, 190, 90));
+        drawTitle(T("DELVE  OR  DEFEND"), 67.f, 40, sf::Color(235, 190, 90));
         const char* labels[] = {"Heroes Mode", "Demon King Mode", "Achievements", "Options", "Exit"};
         const int ids[] = {W_HOME_HEROES, W_HOME_KING, W_HOME_MEDALS, W_OPTIONS, W_QUIT};
         for (int i = 0; i < 5; ++i) drawButton(window, hubButton(i), T(labels[i]), focused(ids[i]));
@@ -1923,6 +1924,63 @@ const char* const BUILD_GUIDES[CLASS_COUNT] = {
     "Attacks build Strike runes, Defend builds Guard runes. Rune Break spends Strike runes, Mirror Sigil spends Guard runes.",
 };
 
+// Awakened builds (Records): the awakened perk to take at levels 3, 6 and 9, and how to play.
+struct AwakeBuild { int pick[3]; const char* guide; };
+const AwakeBuild AWAKE_BUILDS[CLASS_COUNT] = {
+    {{1, 0, 1}, "Power Strike always stuns: open with it on the biggest hitter. Crushing Blow makes it hit hard too, and Headsman finishes weak foes."},
+    {{1, 1, 1}, "Volley fires 2 more arrows and the Venom Arrow poison spreads to every foe. Quick Draw readies skills a turn sooner; Deadeye adds crit damage."},
+    {{1, 0, 1}, "Frenzy costs half the HP and always heals you, so use it often. Blood Hunger and Carnage keep you alive at low HP, where Rage hits hardest."},
+    {{1, 0, 1}, "Fireball burns every foe and Frost Lance always freezes. Clear Mind cuts mana costs so you can cast nearly every turn."},
+    {{1, 1, 1}, "Backstab always hits as if the foe were helpless. Ambush makes the first hit huge, and the poison smoke softens the rest of the group."},
+    {{1, 1, 0}, "Holy Smite hits every foe and Divine Shield also heals. Aegis of Dawn starts each fight shielded; Retribution punishes big hitters."},
+    {{1, 1, 1}, "Iaijutsu cuts twice. Swift Draw readies it a turn sooner, and Bushido crits plus Final Cut finish bosses fast."},
+    {{1, 1, 1}, "Skewer ignores half the armor and Sweeping Lance weakens every foe it hits. Charge opens each fight with a big blow."},
+    {{1, 1, 1}, "Arcane Edge leaves a small shield and Runic Ward cures ailments. Mana Blade powers your basic attacks between casts."},
+    {{1, 1, 1}, "Palm Strike weakens the foe in any stance and Flowing Counter adds a shield. Iron Fist boosts basic attacks; Mirror Stance returns damage."},
+    {{1, 1, 0}, "Raised skeletons stay 2 more turns. Bone Rush readies Raise Skeleton sooner, Soul Harvest heals on each kill and Bone Armor shields you."},
+    {{1, 1, 1}, "Rune Break counts one extra rune. Rune Hammer boosts the attacks that build runes, and Quick Etching makes skills cheaper."},
+};
+
+void Game::drawAwakeBuilds() {
+    drawTitle(T("AWAKENED BUILDS"), 22.f, 28, sf::Color(255, 210, 110));
+    drawTextFit(window, F("Awakened heroes get +{0} to every attribute and pick an awakened perk at levels 3, 6 and 9.", AWAKEN_ATTR_BONUS),
+                WIN_W / 2.f, 58.f, 13, 680.f, sf::Color(200, 190, 170), true);
+    const bool wasAwakened = g_heroAwakened;
+    for (int k = 0; k < REC_PER_PAGE; ++k) {
+        const int i = (recPage - 1 - BESTIARY_PAGES - BUILD_PAGES) * REC_PER_PAGE + k;
+        if (i >= CLASS_COUNT) break;
+        const ClassStats& c = CLASSES[i];
+        const BuildTip& b = BUILD_TIPS[i];
+        const AwakeBuild& a = AWAKE_BUILDS[i];
+        const bool awake = profile.awakened >> i & 1u;
+        const sf::FloatRect r = recCard(k);
+        drawCard(window, r, false, true, awake ? sf::Color(235, 190, 90) : sf::Color(120, 100, 70));
+        RS rs;
+        rs.transform.translate(r.left + 42.f, r.top + 58.f).scale(1.5f, 1.5f);
+        g_heroAwakened = awake;
+        drawHeroSprite(window, rs, static_cast<ClassType>(i), 0.f, false, time + i);
+        g_heroAwakened = wasAwakened;
+        const float tx = r.left + 86.f, tw = r.width - 94.f;
+        drawTextFit(window, awake ? std::string(T(c.name)) : F("{0} (not awakened)", T(c.name)), tx, r.top + 4.f, 15, tw,
+                    awake ? sf::Color(255, 215, 120) : sf::Color(190, 170, 140));
+        std::string stats = std::string(T(ATTR_SHORT[b.first])) + " > " + T(ATTR_SHORT[b.second]);
+        if (b.third != ATTR_COUNT) stats += std::string(" > ") + T(ATTR_SHORT[b.third]);
+        drawTextFit(window, F("Raise: {0}", stats), tx, r.top + 23.f, 12, tw, sf::Color(140, 220, 150));
+        std::string perks;
+        for (int t = 0; t < 3; ++t) {
+            if (t) perks += " > ";
+            perks += T(AWAKE_PERKS[i][t][a.pick[t]].name);
+        }
+        const std::string perkLine = F("Perks: {0}", perks);
+        float guideY = 56.f;
+        if (textWidth(perkLine, 10) <= tw) drawTextFit(window, perkLine, tx, r.top + 39.f, 12, tw, sf::Color(255, 205, 120));
+        else {   // long names (some languages): two lines
+            drawWrapped(window, perkLine, tx, r.top + 38.f, 11, tw, 12.f, sf::Color(255, 205, 120), 2);
+            guideY = 64.f;
+        }
+        drawWrappedFit(window, T(a.guide), tx, r.top + guideY, 12, tw, r.height - guideY - 2.f, sf::Color(205, 195, 180));
+    }
+}
 
 void Game::drawBuildTips() {
     drawTitle(T("HERO BUILDS"), 22.f, 28, sf::Color(235, 190, 90));
@@ -1954,13 +2012,15 @@ void Game::drawRecords() {
     drawBackdrop();
     drawPanel(window, {30.f, 14.f, 740.f, 498.f});
     const int next = (recPage + 1) % REC_PAGES;
-    drawButton(window, REC_PAGE, next == 0 ? T("Records") : next == 1 ? T("Bestiary") : next == 1 + BESTIARY_PAGES ? T("Hero builds") : T("Next page"),
-               focused(W_REC_PAGE));
+    drawButton(window, REC_PAGE, next == 0 ? T("Records") : next == 1 ? T("Bestiary") : next == 1 + BESTIARY_PAGES ? T("Hero builds")
+               : next == 1 + BESTIARY_PAGES + BUILD_PAGES ? T("Awakened builds") : T("Next page"), focused(W_REC_PAGE));
     if (recPage > 0) {
-        if (recPage > BESTIARY_PAGES) drawBuildTips();
+        const bool awakePage = recPage > BESTIARY_PAGES + BUILD_PAGES;
+        if (awakePage) drawAwakeBuilds();
+        else if (recPage > BESTIARY_PAGES) drawBuildTips();
         else drawBestiary();
-        drawText(window, F("Page {0} / {1}", recPage > BESTIARY_PAGES ? recPage - BESTIARY_PAGES : recPage,
-                           recPage > BESTIARY_PAGES ? BUILD_PAGES : BESTIARY_PAGES), WIN_W / 2.f, 444.f, 12, sf::Color(190, 175, 150), true);
+        drawText(window, F("Page {0} / {1}", awakePage ? recPage - BESTIARY_PAGES - BUILD_PAGES : recPage > BESTIARY_PAGES ? recPage - BESTIARY_PAGES : recPage,
+                           awakePage ? AWAKE_BUILD_PAGES : recPage > BESTIARY_PAGES ? BUILD_PAGES : BESTIARY_PAGES), WIN_W / 2.f, 444.f, 12, sf::Color(190, 175, 150), true);
         drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
         return;
     }
@@ -2578,6 +2638,13 @@ void Game::drawAltarMenu() {
         T("Earn an Epic ring if you meet the condition."),
         T("Reach the next depth safely without adding enemy kills."),
         T("Choose one of three blessings for your next boss.")};
+    // How long each bargain lasts (from the real rules in acceptAltarBargain and settleAltarTrial).
+    const char* const lasts[ALTAR_BARGAINS] = {
+        "Until you defeat the next boss.", "Paid now, once.", "Paid now, once.", "Your next Dragon fight.",
+        "Your next fight.", "Paid now, once.", "Your next Demon Queen fight.", "Your next 2 victories.",
+        "Your next fight.", "Paid now, once.", "Gold now; the cost lasts your next 2 victories.", "Your next fight.",
+        "Paid now. The map shows the next 2 depths.", "Your next 2 victories.", "Your next regular fight.", "Your next fight.",
+        "One battle door of your choice.", "The relic is lost for this run. The blessing lasts one boss fight."};
 
     for (int slot = 0; slot < ALTAR_OFFERS; ++slot) {
         const int i = altarOffers[slot].bargain;
@@ -2590,13 +2657,15 @@ void Game::drawAltarMenu() {
         drawTextFit(window, std::to_string(slot + 1) + ") " + T(ALTAR_DEFS[i].name), r.left + 11.f, r.top + 12.f,
                     16, r.width - 22.f, sf::Color(231, 182, 241));
         drawText(window, T(ALTAR_RARITY_NAMES[rarity]), r.left + 11.f, r.top + 37.f, 12, color);
-        drawText(window, T("Cost"), r.left + 11.f, r.top + 59.f, 11, sf::Color(245, 163, 160));
-        drawWrapped(window, costs[i], r.left + 11.f, r.top + 77.f, 13, r.width - 22.f, 15.f, sf::Color(245, 210, 204), 4);
-        drawText(window, T("Reward"), r.left + 11.f, r.top + 144.f, 11, sf::Color(241, 197, 122));
-        drawWrapped(window, rewards[i], r.left + 11.f, r.top + 162.f, 13, r.width - 22.f, 15.f, sf::Color(229, 221, 204), 4);
+        drawText(window, T("You lose"), r.left + 11.f, r.top + 54.f, 11, sf::Color(245, 163, 160));
+        drawWrappedFit(window, costs[i], r.left + 11.f, r.top + 68.f, 13, r.width - 22.f, 45.f, sf::Color(245, 210, 204));
+        drawText(window, T("You gain"), r.left + 11.f, r.top + 115.f, 11, sf::Color(241, 197, 122));
+        drawWrappedFit(window, rewards[i], r.left + 11.f, r.top + 129.f, 13, r.width - 22.f, 45.f, sf::Color(229, 221, 204));
+        drawText(window, T("Lasts"), r.left + 11.f, r.top + 176.f, 11, sf::Color(170, 200, 245));
+        drawWrappedFit(window, T(lasts[i]), r.left + 11.f, r.top + 190.f, 12, r.width - 22.f, locked ? 44.f : 70.f, sf::Color(210, 222, 240));
         if (locked)
-            drawWrapped(window, T(locked), r.left + 11.f, r.top + 232.f, 11, r.width - 22.f, 13.f,
-                        sf::Color(205, 180, 204), 2);
+            drawWrappedFit(window, T(locked), r.left + 11.f, r.top + 238.f, 11, r.width - 22.f, 30.f,
+                           sf::Color(205, 180, 204));
     }
     drawButton(window, ALTAR_LEAVE, T("Leave without a bargain"), focused(W_ALTAR_LEAVE), true, "", 14);
 }
@@ -2829,7 +2898,8 @@ void Game::drawScene(State s) {
 }
 
 void Game::draw() {
-    g_heroAwakened = state != State::Menu && !kingActive && hero.awakened;
+    // Records and Medals show every class, so the last run's awakened glow must not leak onto them.
+    g_heroAwakened = state != State::Menu && state != State::Records && state != State::Medals && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
     const State scene = state == State::Paused ? pausedFrom : state;
     unsigned awakenedMask = 0;

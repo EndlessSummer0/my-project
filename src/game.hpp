@@ -5,6 +5,7 @@
 #include "audio.hpp"
 #include "sprites.hpp"
 #include "king_data.hpp"
+#include "sound_map.hpp"
 
 // ---------- Run-time structures ----------
 // Numbers for the end-of-run summary screen. Saved with the run.
@@ -200,7 +201,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp, KingBestiary, KingDaily };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp, KingBestiary, KingDaily, KingStart };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -342,6 +343,12 @@ struct Game {
     std::vector<Projectile> projectiles;
     std::vector<Fx> fxs;
     std::vector<std::pair<float, Sfx>> pendingSfx;
+    struct PendingCue { float delay; Sfx sfx; float volume; };
+    std::vector<PendingCue> pendingCues;   // newer sounds, on the audio's own random numbers
+    int throneAlarmKey = -1;               // so the throne alarm sounds once per arrival
+    float crackleTimer = 0.f;              // campfire crackle
+    std::array<float, 3> foeCallAt{{-99.f, -99.f, -99.f}};   // when each foe last made its own call
+    void foeCall(int fi, bool warning);
     std::deque<Toast> toasts;
     float shake = 0.f, fade = 0.f, flashWhite = 0.f, endScreenTime = 0.f;
     float zoom = 0.f;                    // short camera punch-in for big moments
@@ -435,6 +442,8 @@ struct Game {
     void fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur = 0.35f, float delay = 0.f, float size = 1.f,
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
+    void updateAmbience(float dt);
+    void cueLater(Sfx s, float delay, float volume = 80.f) { if (s != Sfx::Count) pendingCues.push_back({delay, s, volume}); }
     void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; heroSkillIndex = -1; }
     void clearEffects();
     void addShake(float s) { if (settings.shake) shake = std::max(shake, s); }
@@ -686,6 +695,7 @@ struct Game {
     bool saveKing();
     bool loadKing();
     void openKing();
+    void continueKing();
     void newKing();
     bool kingCommit(KingCampaign before);
     bool kingRecruit(int recruit);
@@ -775,6 +785,19 @@ struct Game {
     bool kingWaiting() const;
     bool kingReleased = false;
     bool kingChoosingHeal = false, kingConfirmEvolution = false, kingReplacing = false;
+    bool kingReplaceFromStart = false;   // the replace-campaign screens were opened from the Continue / New campaign choice
+    // Campaign save slots: which one is open, a short summary of each for the lobby, and the slot whose
+    // Delete was pressed once (a second press deletes it).
+    struct KingSlotInfo { bool used = false, readable = false, lost = false, completed = false, invading = false;
+                          int wins = 0, serial = 0, difficulty = 1, rule = 0; };
+    std::array<KingSlotInfo, KING_SAVE_SLOTS> kingSlots{};
+    int kingSlot = 0, kingDeleteArm = -1, kingNewSlot = 0;
+    bool kingNewInherit = false;   // a Roguelite that fell passes its Vault on to the new campaign
+    const char* kingFileName() const { return kingDailySlot ? KING_DAILY_FILE : KING_SLOT_FILES[kingSlot]; }
+    void readKingSlots();
+    int kingFreeSlot() const;
+    void openKingSlot(int slot);
+    void startKingInSlot(int slot, bool inheritFromLoaded);
     int kingManagedUnit = 0, kingKiller = -1;
     KingRule kingNewRule = KingRule::Roguelike;
     std::pair<Intent, int> kingSpecial(int fi) const;
@@ -826,6 +849,7 @@ struct Game {
     void drawRecords();
     void drawBestiary();
     void drawBuildTips();
+    void drawAwakeBuilds();
     void drawCharacter();
     void drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item* compare);
     void drawItemTooltip(const Item& it, float x, float y, const Item* compare);

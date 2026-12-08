@@ -1,10 +1,11 @@
-Dungeon of the Demon Queen - Windows build
+Delve or Defend - Windows build
+(formerly "Dungeon of the Demon Queen")
 
-Double-click DungeonOfTheDemonQueen.exe to play. It starts in full screen.
+Double-click DelveOrDefend.exe to play. It starts in full screen.
 Press F11 (or Alt+Enter) to switch between full screen and a window.
 No DLLs or other files are needed: SFML, OpenAL (sound) and the font are all built into the exe.
 Your settings, achievements and saved run are kept in %APPDATA%\DungeonOfTheDemonQueen
-(the Options screen shows the folder), so the exe can be in any folder.
+(the old folder name is kept so your saves carry over; the Options screen shows the folder), so the exe can be in any folder.
 
 Heroes Mode menu
   Start Campaign -> pick a mode (Story, Infinite, Daily) -> a difficulty -> your hero and relic -> Start Run.
@@ -29,6 +30,9 @@ Heroes Mode menu
     for Demon King mode, 6 per page.
   Records -> Bestiary: every monster you have defeated, its weak spots, how to beat it and how many you've slain.
   Records -> Hero builds: which attributes to raise for each class, with a tip for its skills.
+  Records -> Awakened builds: for each awakened hero, the attributes to raise, the best
+    awakened perk at levels 3, 6 and 9, and how to play it.
+  Cursed Altar: each pact card now says what you lose, what you gain and how long it lasts.
   Heroes and monsters have painted attack, special, hurt and defeated poses in battle.
   Skill buttons count down the turns until they are ready ("wait 2", "wait 1").
   Rogue: the opening Stab and Shadowstep give +30% crit chance instead of a sure crit.
@@ -43,6 +47,22 @@ Heroes Mode menu
     (against a Rogue it also lowers crit chance and removes the +30% opening crit bonus).
   At half health the Red Dragon turns into the Magma Dragon: it heals 20% and gets 20% stronger.
   At half health the Demon Queen calls the Demon King: he heals her and they fight together.
+  New sounds: every hero has its own weapon sounds (steel, bow, axe, daggers, mace, katana, spear,
+    fists, hammer, bone magic), spells have a charge, a launch and an impact, and each element sounds
+    different. Monsters sound like what they are made of (slime, bone, stone, spirit...), and every
+    boss and mini-boss has its own call before its big move. Misses, blocks and crits each sound
+    different from a normal hit. The campfire crackles, the smith's hammer rings on the anvil,
+    and Demon King invasions sound a horn, a room-lost toll and a throne alarm.
+  New music: exploring has low strings and a slow heartbeat, cursed altars add an uneasy layer,
+    the campfire and shops play a warmer version of the hero theme, and the Demon Queen's battle
+    turns that theme against you, growing fiercer in her second phase. Demon King mode has one
+    theme that grows from quiet planning to the invasion to the fight at the throne, without
+    starting over. After a battle, the exploring music carries on where it stopped.
+  Rooms look different now: each zone has its own look (damp wood in the cellar, niches in the
+    catacombs, roots in the swamp, banners in the throne room...) and each room has its own
+    furniture: shelves at the merchant, benches and the smith's corner at the campfire, a niche
+    for treasure, a great arch for bosses, marks round cursed altars. The way between the doors
+    always stays clear.
   Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
@@ -89,11 +109,20 @@ Demon King
   Downed defenders are marked as needing healing and free up their room slot.
   Daily Demon King has a date-seeded, 10-invasion challenge. The first attempt counts toward the daily record.
   The regular campaign uses demonking.txt. The daily uses demonking-daily.txt.
+  Saved campaigns: up to 3 Demon King campaigns are kept side by side. Opening Demon King mode
+    lists them: pick one to continue, press Delete twice to erase one, or start a New campaign in a
+    free slot. A new campaign never replaces a saved one (only when all 3 slots are full and you
+    start over from a finished campaign does the setup screen ask to replace it).
+    A campaign from an older version shows up as slot 1.
+  Winning the Final Assault (invasion 30) shows a victory screen: Keep playing, start a New campaign,
+    or go back to the Main menu. The campaign stays saved.
+  Rooms show places used and free, and why a defender can't go there (full, too big, or
+    already has an awakened defender). Recruiting shows the DP left and where the defender goes.
 
 Defense 28 preview (new Hard Demon King campaigns only)
   From PowerShell in the extracted folder:
     $env:DQ_HARD_DEFENSE = "28"
-    .\DungeonOfTheDemonQueen.exe
+    .\DelveOrDefend.exe
   Test using a disposable Windows account. Create a new Hard campaign, play an
   invasion, return to the menu, and use Open campaign to verify that it continues.
   This cross-built preview still needs a native Windows playtest.

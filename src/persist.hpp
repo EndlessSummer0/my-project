@@ -83,7 +83,7 @@ bool writeFile(const char* name, const std::string& text) {
         if (!out) return false;
     }
     std::error_code ec;
-    if (std::string_view(name) == KING_FILE || std::string_view(name) == KING_DAILY_FILE) {
+    if (isKingSaveFile(name)) {
 #ifdef _WIN32
         constexpr unsigned long replaceAndFlush = 0x1 | 0x8;
         return MoveFileExW(tmp.c_str(), target.c_str(), replaceAndFlush) != 0;
@@ -572,7 +572,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
     openCursedAltar(serviceUsed);   // a cleared Cursed Elite room keeps its altar
     if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss ||
                         nodeType == NodeType::Cursed))
-        audio.playTrack(Track::Calm, themeDef().musicPitch);
+        audio.playTrack(nodeType == NodeType::Cursed ? Track::ExploreAltar : Track::Calm, themeDef().musicPitch);
 }
 
 #include "demonking.hpp"
