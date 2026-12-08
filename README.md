@@ -9,7 +9,7 @@ This project is still in progress and will keep improving.
 
 **[Download Dungeon of the Demon Queen for Windows (ZIP)](release/DungeonOfTheDemonQueen-windows.zip)**
 
-This build includes 28 item icons and new painted combat poses for all 12 awakened heroes.
+This build includes awakened enemies, throne upgrades, new service room art, and 24-frame animations for the campfire and blacksmith.
 Unzip it and double-click `DungeonOfTheDemonQueen.exe`. It starts in full screen
 (press **F11** or **Alt+Enter** to switch to a window). It is a single file: SFML, the sound library
 (OpenAL) and the font are all built into it, so no DLLs are needed.

@@ -453,7 +453,15 @@ int monsterActionPose(Intent intent, EnemyKind kind = EnemyKind::Slime) {
 }
 
 bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
-                  float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White, int pose = MP_NONE) {
+                  float walkPhase, float walkWeight, sf::Color tintColor = sf::Color::White, int pose = MP_NONE, bool awakened = false) {
+    if (awakened) {
+        const int frame = pose == MP_NONE ? MP_IDLE : pose;
+        if (const auto* picture = g_art.enemyAwakenedPic(k, alt, frame)) {
+            const float bob = frame == MP_IDLE ? std::sin(time * 4.f) * (0.7f + walkWeight) : 0.f;
+            drawPic(t, *picture, rs, {0.f, bob}, -1.f, 1.f, tintColor);
+            return true;
+        }
+    }
     // A mini-boss with its own painting is drawn at real size.
     // Without one it borrows its base monster's picture, bigger and tinted.
     const bool ownPic = miniBoss(k) && g_art.ownMonsterPic(k);
@@ -539,8 +547,8 @@ bool drawEnemyArt(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool alt,
 }
 
 void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool rage = false,
-                     float walkPhase = 0.f, float walkWeight = 0.f, sf::Color tintColor = sf::Color::White, int pose = MP_NONE) {
-    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight, tintColor, pose)) return;
+                     float walkPhase = 0.f, float walkWeight = 0.f, sf::Color tintColor = sf::Color::White, int pose = MP_NONE, bool awakened = false) {
+    if (drawEnemyArt(t, rs, k, time, rage, walkPhase, walkWeight, tintColor, pose, awakened)) return;
     if (walkWeight > 0.f) {
         const auto step = enemyStrideAt(walkPhase);
         rs.transform.translate(0.f, -1.6f * (1.f - step.bob) * walkWeight)
@@ -563,8 +571,16 @@ void drawEnemySprite(sf::RenderTarget& t, RS rs, EnemyKind k, float time, bool r
 }
 
 // ---------- Props: merchant, campfire, treasure chest ----------
-void drawCursedAltar(sf::RenderTarget& target, RS rs, float time, bool used) {
-    if (const ArtPic* art = g_art.propPic(ART_CURSED_ALTAR)) {
+ArtProp altarArtForTheme(Theme theme) {
+    if (theme == Theme::Crypt) return ART_ALTAR_CRYPT;
+    if (theme == Theme::Hell || theme == Theme::Throne) return ART_ALTAR_COURT;
+    return ART_CURSED_ALTAR;
+}
+
+void drawCursedAltar(sf::RenderTarget& target, RS rs, float time, bool used, ArtProp kind = ART_CURSED_ALTAR) {
+    const ArtPic* art = g_art.propPic(kind);
+    if (!art && kind != ART_CURSED_ALTAR) art = g_art.propPic(ART_CURSED_ALTAR);
+    if (art) {
         drawPic(target, *art, rs, {0.f, 0.f}, 1.f, 1.f, used ? sf::Color(145, 139, 150) : sf::Color::White);
         return;
     }
@@ -610,13 +626,14 @@ void drawChest(sf::RenderTarget& t, RS rs, float time, bool open) {
     }
 }
 
-void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
-    if (const ArtPic* p = g_art.propPic(ART_CAMPFIRE)) {
+// Returns true when the painted frames already supply their own embers.
+bool drawCampfire(sf::RenderTarget& t, RS rs, float time, bool animate = true) {
+    const ArtPic* frame = animate ? g_art.servicePic(g_art.fireMotion, "firemotion_", FIREMOTION_FRAME_END_MS, time) : nullptr;
+    if (const ArtPic* p = frame ? frame : g_art.propPic(ART_CAMPFIRE)) {
         const float f = 0.5f + 0.5f * std::sin(time * 11.f) * std::sin(time * 7.f + 1.f);
         t.draw(circ(20.f + f * 3.f, sf::Color(255, 140, 50, u8(45 + 25 * f)), {0.f, -2.f}), RS(sf::BlendAdd).transform * rs.transform);
-        // the flames stretch a little, the stones stay put
-        drawPic(t, *p, rs, {0.f, 0.f}, 1.f - f * 0.03f, 1.f + f * 0.06f);
-        return;
+        drawPic(t, *p, rs);
+        return frame != nullptr;
     }
     t.draw(circ(18.f, sf::Color(0, 0, 0, 70), {0.f, 10.f}, NONE, 0.f, {1.2f, 0.3f}), rs);
     for (int i = 0; i < 7; ++i) {
@@ -632,25 +649,29 @@ void drawCampfire(sf::RenderTarget& t, RS rs, float time) {
                     k == 1 ? sf::Color(255, 200, 70) : sf::Color(255, 120, 40)), rs);
     }
     t.draw(poly({{-2.5f, 6.f}, {2.5f, 6.f}, {0.f, -4.f}}, sf::Color(255, 245, 180)), rs);
+    return false;
 }
 
-// The blacksmith at his anvil (campfire card and Blacksmith screen). With the
-// painted animation (smith_0..21, 24 steps from the sheet, a few held twice) he
-// swings the hammer. Otherwise the still painting strikes in code (squash, blade
-// flash, sparks), and without any painting a plain anvil with a glowing blade.
+// Play the authored cycle first. Fallback drawings supply their own impact effects.
 void drawBlacksmithArt(sf::RenderTarget& t, RS rs, float time) {
-    g_art.loadSmith();
-    static const int STEP[24] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
-    const float STEP_TIME = 1.f / 15.f;
-    if (const ArtPic* f = g_art.smithPic(STEP[static_cast<int>(time / STEP_TIME) % 24])) {
-        drawPic(t, *f, rs);
+    if (const ArtPic* frame = g_art.servicePic(g_art.smithMotion, "smithmotion_", SMITHMOTION_FRAME_END_MS, time)) {
+        drawPic(t, *frame, rs);
         return;
+    }
+    const ArtPic* p = g_art.propPic(ART_BLACKSMITH);
+    if (!p) {
+        g_art.loadSmith();
+        static constexpr int steps[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
+        if (const ArtPic* frame = g_art.smithPic(steps[static_cast<unsigned>(time * 15.f) % std::size(steps)])) {
+            drawPic(t, *frame, rs);
+            return;
+        }
     }
     const float PERIOD = 1.25f;
     const float ts = std::fmod(time, PERIOD);                     // seconds since the last strike
     const unsigned strike = static_cast<unsigned>(time / PERIOD);
-    const ArtPic* p = g_art.propPic(ART_BLACKSMITH);
-    const sf::Vector2f hit = p ? sf::Vector2f(-8.f, 3.f) : sf::Vector2f(2.f, 2.f);   // the hot blade
+    // The blade lies at (120, 207) in the original canvas, relative to the (160, 302) pivot.
+    const sf::Vector2f hit = p ? sf::Vector2f(-40.f * p->upp, p->foot - 95.f * p->upp) : sf::Vector2f(2.f, 2.f);
     if (p) {
         // wind up (taller) before the strike, a small squash right after it
         const float up = ts > PERIOD - 0.45f ? (ts - (PERIOD - 0.45f)) / 0.45f : 0.f;

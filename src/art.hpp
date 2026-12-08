@@ -5,6 +5,7 @@
 #pragma once
 #include <string_view>
 #include "data.hpp"
+#include "service_motion_data.hpp"
 
 #if defined(__has_include)
 #  if __has_include("../art_data.hpp")
@@ -22,6 +23,17 @@ struct ArtPic {
     bool ok = false;
 };
 
+struct ServiceMotion {
+    std::array<ArtPic, 24> frames;
+    bool attempted = false;
+    bool ready = false;
+};
+
+int serviceFrame(float seconds, const std::array<int, 24>& ends) {
+    const auto ms = std::fmod(std::max(0.0, static_cast<double>(seconds)) * 1000.0, ends.back());
+    return static_cast<int>(std::upper_bound(ends.begin(), ends.end(), ms) - ends.begin());
+}
+
 enum ArtIcon {
     ICON_SWORD, ICON_BOW, ICON_AXE, ICON_STAFF, ICON_DAGGERS, ICON_MACE,
     ICON_ARMOR_LIGHT, ICON_ARMOR_HEAVY, ICON_RING, ICON_POTION, ICON_ETHER, ICON_BOMB,
@@ -30,7 +42,7 @@ enum ArtIcon {
     ICON_COUNT
 };
 enum ArtFx { FXA_ARROW, FXA_VENOM, FXA_FIREBALL, FXA_ICE, FXA_ORB, FXA_DAGGER, FXA_EXPLOSION, FXA_SMOKE, FXA_SHIELD, FXA_RING, FXA_COUNT };
-enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_BLACKSMITH, ART_PROP_COUNT };
+enum ArtProp { ART_MERCHANT, ART_CAMPFIRE, ART_CHEST, ART_CHEST_OPEN, ART_CURSED_ALTAR, ART_BLACKSMITH, ART_ALTAR_CRYPT, ART_ALTAR_COURT, ART_PROP_COUNT };
 
 constexpr int HERO_FRAMES = 7;
 constexpr int WALK_FRAMES = 6;
@@ -58,12 +70,23 @@ struct Art {
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic transition[PAINTED_HERO_COUNT][HERO_FRAMES - 1][POSE_INBETWEENS];
+    static constexpr const char* MON_NAMES[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
+                                                 "ogre", "golem", "dragon", "demon", "queen", "mimic",
+                                                 "slime_king", "bone_lord", "swamp_matriarch", "lich",
+                                                 "ogre_chief", "forge_titan", "pit_lord",
+                                                 "vampire_lord", "goblin_elder", "mimic_king", "demon_king"};
+    ArtPic enemyAwakened[POSED_MONSTERS][MP_COUNT];
+    unsigned awakeEnemyIdle = 0, awakeEnemyCombat = 0;
+#ifdef DUNGEON_EMBED_ART
+    const ArtBlob* awakeEnemyIndex[POSED_MONSTERS][MP_COUNT]{};
+#endif
     ArtPic monster[ENEMY_KINDS];   // mini-bosses without their own picture use their base monster's
     ArtPic monPose[POSED_MONSTERS][MP_COUNT];   // only the kinds in the current battle are loaded
     unsigned posesLoaded = 0;                   // bit per monster kind
     ArtPic prop[ART_PROP_COUNT];
     static constexpr int SMITH_FRAMES = 22;   // Blacksmith hammer animation (smith_0..21)
     ArtPic smith[SMITH_FRAMES];
+    ServiceMotion fireMotion, smithMotion;
     ArtPic icon[ICON_COUNT];
     ArtPic node[NODE_TYPES];
     ArtPic fx[FXA_COUNT];
@@ -218,6 +241,32 @@ struct Art {
         posesLoaded = kinds;
     }
 
+    const ArtPic* enemyAwakenedPic(EnemyKind k, bool alt, int pose) const {
+        if (pose < 0 || pose >= MP_COUNT) return nullptr;
+        const auto& picture = enemyAwakened[monsterPoseSlot(k, alt)][pose];
+        return on() && picture.ok ? &picture : nullptr;
+    }
+
+    void loadAwakenedEnemies(unsigned idle, unsigned combat) {
+        if (!on()) idle = combat = 0;
+        if (idle == awakeEnemyIdle && combat == awakeEnemyCombat) return;
+        for (int id = 0; id < POSED_MONSTERS; ++id) {
+            for (int pose = 0; pose < MP_COUNT; ++pose) {
+                const unsigned mask = pose == MP_IDLE ? idle : combat;
+                auto& picture = enemyAwakened[id][pose];
+                if (!(mask & (1u << id))) {
+                    if (picture.ok) picture = ArtPic{};
+                }
+#ifdef DUNGEON_EMBED_ART
+                else if (!picture.ok && awakeEnemyIndex[id][pose])
+                    loadPic(*awakeEnemyIndex[id][pose], &picture);
+#endif
+            }
+        }
+        awakeEnemyIdle = idle;
+        awakeEnemyCombat = combat;
+    }
+
     static bool classOnly(std::string_view name) {
         if (name.rfind("walk_", 0) == 0 || name.rfind("step_", 0) == 0 || name.rfind("pose_", 0) == 0) return true;
         return name.rfind("hero_", 0) == 0 && name.substr(name.size() - 5) != "_idle";
@@ -262,6 +311,37 @@ struct Art {
         if (bgLoaded < 0) return;
         bg[bgLoaded] = ArtPic{};
         bgLoaded = -1;
+    }
+
+    const ArtPic* servicePic(ServiceMotion& clip, const char* prefix, const std::array<int, 24>& ends, float time) {
+#ifdef DUNGEON_EMBED_ART
+        if (!on()) return nullptr;
+        if (!clip.attempted) {
+            clip.attempted = true;
+            const std::string_view stem = prefix;
+            for (const auto& blob : ART_BLOBS) {
+                const std::string_view name = blob.name;
+                if (name.rfind(stem, 0) != 0) continue;
+                const auto suffix = name.substr(stem.size());
+                if (suffix.empty() || suffix.size() > 2 || suffix[0] < '0' || suffix[0] > '9' ||
+                    (suffix.size() == 2 && (suffix[1] < '0' || suffix[1] > '9'))) continue;
+                const unsigned index = suffix.size() == 1 ? suffix[0] - '0' : 10 * (suffix[0] - '0') + suffix[1] - '0';
+                if (index < clip.frames.size()) loadPic(blob, &clip.frames[index]);
+            }
+            clip.ready = std::all_of(clip.frames.begin(), clip.frames.end(), [](const ArtPic& pic) { return pic.ok; });
+            if (!clip.ready) for (auto& pic : clip.frames) if (pic.ok) pic = ArtPic{};
+        }
+        if (clip.ready) return &clip.frames[serviceFrame(time, ends)];
+#else
+        (void)clip; (void)prefix; (void)ends; (void)time;
+#endif
+        return nullptr;
+    }
+
+    void unloadServiceMotion(ServiceMotion& clip) {
+        if (!clip.attempted) return;
+        for (auto& pic : clip.frames) if (pic.ok) pic = ArtPic{};
+        clip.ready = clip.attempted = false;
     }
 
     void loadSmith() {
@@ -311,7 +391,17 @@ struct Art {
         std::array<int, PAINTED_HERO_COUNT> next{};
         for (const auto& blob : ART_BLOBS) {
             const std::string_view name = blob.name;
-            if (classOnly(name)) {
+            if (name.rfind("awake_mon_", 0) == 0) {
+                const auto stem = name.substr(10);
+                for (int id = 0; id < POSED_MONSTERS; ++id) {
+                    const std::string_view kind = id == MAGMA_POSES ? "dragon_magma_idle" : MON_NAMES[id];
+                    if (stem.size() <= kind.size() || stem.substr(0, kind.size()) != kind ||
+                        stem[kind.size()] != '_') continue;
+                    for (int pose = 0; pose < MP_COUNT; ++pose)
+                        if (stem.substr(kind.size() + 1) == MON_POSE[pose])
+                            awakeEnemyIndex[id][pose] = &blob;
+                }
+            } else if (classOnly(name)) {
                 const auto stem = name.substr(5);
                 for (int id = 0; id < PAINTED_HERO_COUNT; ++id) {
                     const std::string_view cls = HERO_NAMES[id];
@@ -321,7 +411,8 @@ struct Art {
                         motionIndex[id][next[id]++] = {&blob, destination};
                     break;
                 }
-            } else if (name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 && !monsterPoseName(name))
+            } else if (name.rfind("bg_", 0) != 0 && name.rfind("smith_", 0) != 0 &&
+                       name.rfind("firemotion_", 0) != 0 && name.rfind("smithmotion_", 0) != 0 && !monsterPoseName(name))
                 count += loadPic(blob);
         }
 #endif

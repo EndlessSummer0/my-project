@@ -1127,7 +1127,7 @@ void Game::drawWorld() {
                 rs.transform.translate(m.pos + off).scale(m.facing * 0.72f, 0.72f);
                 drawShadow(m.pos + off + sf::Vector2f(0, 11.f), 9.f, 3.f);
                 drawEnemySprite(window, rs, f.kind, time + m.animOffset + 1.3f * (shown + 1), false,
-                                m.walkPhase + 1.1f * (shown + 1), m.walkWeight);
+                                m.walkPhase + 1.1f * (shown + 1), m.walkWeight, sf::Color::White, MP_NONE, f.awakened);
                 ++shown;
             }
             drawShadow(m.pos + sf::Vector2f(0, 15.f * scale), 13.f * scale, 4.5f * scale);
@@ -1138,7 +1138,7 @@ void Game::drawWorld() {
             }
             RS rs;
             rs.transform.translate(m.pos).scale(m.facing * scale, scale);
-            drawEnemySprite(window, rs, lead.kind, time + m.animOffset, false, m.walkPhase, m.walkWeight);
+            drawEnemySprite(window, rs, lead.kind, time + m.animOffset, false, m.walkPhase, m.walkWeight, sf::Color::White, MP_NONE, lead.awakened);
             if (lead.hp < lead.maxHp)
                 drawBar(window, m.pos.x - 16.f, m.pos.y - 28.f * scale, 32.f, 4.f,
                         static_cast<float>(lead.hp), static_cast<float>(lead.maxHp), sf::Color(220, 70, 60));
@@ -1155,8 +1155,7 @@ void Game::drawWorld() {
                     drawMerchant(window, rs, time);
                     break;
                 case PROP_FIRE:
-                    drawCampfire(window, rs, time);
-                    if (randInt(0, 3) == 0)
+                    if (!drawCampfire(window, rs, time) && randInt(0, 3) == 0)
                         particles.push_back(Particle{p.pos + sf::Vector2f(randFloat(-6, 6), -8.f), {randFloat(-8, 8), randFloat(-60, -30)},
                                                      1.f, 1.f, 1.5f, 0.f, 1.f, sf::Color(255, 170, 60), true});
                     break;
@@ -1165,7 +1164,7 @@ void Game::drawWorld() {
                     if (!p.used) drawText(window, "?", p.pos.x, p.pos.y - 38.f, 25, sf::Color(209, 165, 255), true);
                     break;
                 case PROP_ALTAR:
-                    drawCursedAltar(window, rs, time, p.used);
+                    drawCursedAltar(window, rs, time, p.used, altarArtForTheme(theme));
                     break;
                 case PROP_CHEST:
                     rs.transform.scale(1.1f, 1.1f);
@@ -1316,7 +1315,11 @@ void Game::drawBattleStage() {
         const float deathF = e.death > 0.f ? clamp01(e.death) : 0.f;
         g_flash = e.flash > 0.f ? e.flash * 4.f : deathF * 1.5f;
         g_alpha = 1.f - deathF;
-        const bool posedDeath = deathF > 0.f && !e.mirror && g_art.foePosePic(e.kind, altForm(e), MP_DEFEATED);
+        const auto paintedPose = [&](int pose) {
+            return (e.awakened && g_art.enemyAwakenedPic(e.kind, altForm(e), pose)) ||
+                   g_art.foePosePic(e.kind, altForm(e), pose);
+        };
+        const bool posedDeath = deathF > 0.f && !e.mirror && paintedPose(MP_DEFEATED);
         if (posedDeath) {   // show the defeated painting for a moment, then let it fade
             g_flash = std::max(0.f, 1.f - deathF * 4.f) * 0.8f;
             g_alpha = deathF < 0.45f ? 1.f : 1.f - (deathF - 0.45f) / 0.55f;
@@ -1330,7 +1333,7 @@ void Game::drawBattleStage() {
             if (deathF > 0.f) monPose = MP_DEFEATED;
             else if (e.knock > 3.f) monPose = MP_HURT;
             else if (act >= 0.12f && act <= 0.9f) monPose = monsterActionPose(e.animatedIntent, e.kind);
-            if (!g_art.foePosePic(e.kind, altForm(e), monPose)) monPose = MP_NONE;
+            if (!paintedPose(monPose)) monPose = MP_NONE;
         }
         RS rs;
         if (monPose == MP_DEFEATED)   // the painted defeated pose just sinks a little while dissolving
@@ -1370,8 +1373,11 @@ void Game::drawBattleStage() {
         } else {
             drawEnemySprite(window, body, e.kind, time + e.animOffset, altForm(e),
                             lungePhase * 2.f * PI, e.lunge > 0.f && monPose == MP_NONE ? 0.7f * std::sin(lungePhase * PI) : 0.f,
-                            sf::Color::White, monPose);
+                            sf::Color::White, monPose, e.awakened);
         }
+        if (kingActive && king.awakeningWards[i] > 0)
+            window.draw(circ(25.f, sf::Color(180, 116, 255, 34), {0.f, 0.f}, sf::Color(204, 155, 255, 150),
+                             1.f, {1.f, 1.15f}), rs);
         if (e.frozen) {
             window.draw(circ(24.f, sf::Color(170, 230, 255, 70), {0.f, 0.f}, sf::Color(220, 245, 255, 160), 1.f, {1.f, 1.2f}), rs);
             for (int k = 0; k < 5; ++k) {
@@ -2292,7 +2298,7 @@ void Game::drawNodeIcon(NodeType t, sf::Vector2f c, float s, bool lit) {
         case NodeType::Rest: {
             RS r2 = rs;
             r2.transform.translate(0.f, 6.f);
-            drawCampfire(window, r2, time);
+            drawCampfire(window, r2, time, false);
             break;
         }
         case NodeType::Treasure: {
@@ -2357,6 +2363,10 @@ void Game::drawMap() {
                     17, r.width - 16.f, sf::Color(255, 220, 160), true);
         drawTextFit(window, T(THEMES[options[i].theme].name), r.left + r.width / 2.f, r.top + 108.f, 11, r.width - 16.f,
                     sf::Color(170, 160, 150), true);
+        const bool awakened = awakenedEncounter(t, depth + 1) > 0;
+        if (awakened)
+            drawTextFit(window, T("Awakened encounter"), r.left + r.width / 2.f, r.top + 9.f, 11,
+                        r.width - 16.f, sf::Color(220, 156, 249), true);
         const char* desc = dragonTrial ? "Guaranteed Legendary gear if you win." : NODE_DESCS[static_cast<int>(t)];
         drawWrapped(window, T(desc), r.left + 10.f, r.top + 124.f, 10, r.width - 20.f, 12.f,
                     sf::Color(200, 195, 185), 3);
@@ -2821,11 +2831,36 @@ void Game::drawScene(State s) {
 void Game::draw() {
     g_heroAwakened = state != State::Menu && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
+    const State scene = state == State::Paused ? pausedFrom : state;
+    unsigned awakenedMask = 0;
+    const auto collectAwakened = [&](const Mob& mob) {
+        for (const auto& enemy : mob.squad)
+            if (enemy.awakened && (enemy.alive || enemy.death < 1.f)) {
+                awakenedMask |= 1u << monsterPoseSlot(enemy.kind, altForm(enemy));
+                if (enemy.kind == EnemyKind::Dragon && scene == State::Battle)
+                    awakenedMask |= (1u << MAGMA_POSES) | (1u << monsterPoseSlot(enemy.kind));
+            }
+    };
+    if (scene == State::Battle && inBattle()) collectAwakened(mobs[battleMob]);
+    else if (!kingActive && (scene == State::Exploring || scene == State::Character || scene == State::PerkChoice ||
+             scene == State::Shop || scene == State::Rest || scene == State::Blacksmith || scene == State::Treasure ||
+             scene == State::Mystery || scene == State::MysteryResult || scene == State::Altar || scene == State::AltarChoice))
+        for (const auto& mob : mobs) collectAwakened(mob);
+    if (kingActive && state == State::KingManage && kingManagedUnit >= 0 &&
+        kingManagedUnit < static_cast<int>(king.roster.size()) && king.roster[kingManagedUnit].awakened)
+        awakenedMask |= 1u << monsterPoseSlot(kingEvolution(KING_RECRUITS[king.roster[kingManagedUnit].recruit].kind));
+    g_art.loadAwakenedEnemies(awakenedMask, scene == State::Battle ? awakenedMask : 0);
     const int focusedClass = focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT ? focusId - W_CLASS : menuClass;
     const bool heroSelection = state == State::Menu && !frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO;
     g_art.previewHeroWalk(heroSelection && focusedClass >= 0 && focusedClass < CLASS_COUNT &&
                           classPlayable(focusedClass) ? focusedClass : -1);
-    if (state != State::Rest && state != State::Blacksmith) g_art.unloadSmith();
+    if (scene != State::Rest && scene != State::Blacksmith) {
+        g_art.unloadSmith();
+        g_art.unloadServiceMotion(g_art.smithMotion);
+    }
+    if (kingActive || nodeType != NodeType::Rest ||
+        (scene != State::Rest && scene != State::Blacksmith && scene != State::Exploring && scene != State::Character))
+        g_art.unloadServiceMotion(g_art.fireMotion);
     if (state == State::Menu) {
         g_art.unloadBackground();
         g_art.unloadHeroMotion();

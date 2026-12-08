@@ -1,0 +1,100 @@
+{
+  "editor": "Taller de Sprites 5.6.1",
+  "validacion": "6 archivos transparentes importados y reexportados; montaje visual, sin build integrada",
+  "tamano": [
+    320,
+    320
+  ],
+  "sprites": [
+    {
+      "archivo": "prop_campfire.png",
+      "diseno": "Fogata de piedra",
+      "reemplaza": "prop_campfire",
+      "pivote": [
+        160,
+        302
+      ],
+      "huella": [
+        265,
+        292
+      ],
+      "unidadesPorPixel": 0.07534,
+      "footY": 14
+    },
+    {
+      "archivo": "prop_merchant.png",
+      "diseno": "Mercader del toldo burdeos",
+      "reemplaza": "prop_merchant",
+      "pivote": [
+        160,
+        302
+      ],
+      "huella": [
+        292,
+        280
+      ],
+      "unidadesPorPixel": 0.15714,
+      "footY": 18
+    },
+    {
+      "archivo": "prop_blacksmith.png",
+      "diseno": "Herrero del delantal de cuero",
+      "reemplaza": "prop_blacksmith",
+      "pivote": [
+        160,
+        302
+      ],
+      "huella": [
+        287,
+        292
+      ],
+      "unidadesPorPixel": 0.15068,
+      "footY": 18
+    },
+    {
+      "archivo": "prop_altar.png",
+      "diseno": "Altar de obsidiana",
+      "reemplaza": "prop_altar",
+      "pivote": [
+        160,
+        302
+      ],
+      "huella": [
+        260,
+        292
+      ],
+      "unidadesPorPixel": 0.16027,
+      "footY": 18
+    },
+    {
+      "archivo": "prop_altar_crypt.png",
+      "diseno": "Altar de la cripta",
+      "reemplaza": null,
+      "pivote": [
+        160,
+        302
+      ],
+      "huella": [
+        264,
+        292
+      ],
+      "unidadesPorPixel": 0.16027,
+      "footY": 18
+    },
+    {
+      "archivo": "prop_altar_court.png",
+      "diseno": "Altar de la corte",
+      "reemplaza": null,
+      "pivote": [
+        160,
+        302
+      ],
+      "huella": [
+        262,
+        292
+      ],
+      "unidadesPorPixel": 0.16027,
+      "footY": 18
+    }
+  ]
+}

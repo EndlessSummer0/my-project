@@ -227,4 +227,14 @@ Las pruebas y herramientas de Dungeon se conservan en GitHub para validar cambio
 
 - `art/tools/add_items.py` imports the 28 supplied icons and rebuilds their PNGs and manifest entries. Six class weapons and the Court Sigil have their own artwork, with the previous icons available as fallbacks.
 - `art/tools/add_awakened.py` extracts clean layers from the supplied Taller projects. It preserves their pivots and prepares seven gameplay poses for each awakened hero, including both skills. The existing game animations and effects still drive timing, movement and impacts. The player build only loads the awakened textures for the current awakened class and releases them on the menu.
-- The awakened monster and boss key poses in `art/source/awakened/cut/` are source only. The game has no awakened enemy state yet.
+- The clean monster and boss key poses in `art/source/awakened/cut/` are the sources for the awakened enemy importer below.
+
+## Awakened enemies and throne progression
+
+- `art/tools/add_awakened_enemies.py` prepares five clean poses for each of the 24 enemy forms, including Magma. Exploration loads idle art for the present enemy kinds. Combat adds action poses for the present opponents and retains both dragon forms in the same fight.
+- `awakenedEncounter` uses a separate deterministic hash of seed, depth and room type for warnings and generation. Curse 9–10 awaken every enemy. Infinite Escalation starts the full rule at the second mini-boss, including on its Endless route.
+- A normal Demon King campaign earns one cursed point per completed defense. The throne menu spends 4 points to evolve each ruler and 8 more to awaken them. Slime King, Lich and Forge Titan instead cost 75 DP after their final evolution with a limit of one awakened defender per room. The separate save keys preserve upgrades and party combat effects. Daily Demon King has no purchases or points.
+
+## Service room art
+
+`art/tools/add_services.py` prepares the six supplied sprites in `art/source/services/` from the original scale and pivot manifest. Crypt altars use the crypt variant. Hell and Throne altars use the court variant. Other altars and mystery props use obsidian, with the mystery question mark still drawn above the prop. The fogata and blacksmith use their new 24-frame cycles in gameplay. `art/tools/add_service_motion.py` prepares them and generates the cumulative frame timing from the supplied animation JSON. The cycles load only when used and carry their own embers and sparks. The map keeps its static campfire icon, and the previous smith art and cycle remain available as fallbacks.

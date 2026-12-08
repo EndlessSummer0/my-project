@@ -3,12 +3,7 @@
 // Finds where a picture with this name belongs.
 ArtPic* Art::slot(std::string_view n) {
     static const char* const POSE[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
-    static const char* const MON[ENEMY_KINDS] = {"slime", "bat", "skeleton", "lizard", "shaman", "wraith",
-                                                 "ogre", "golem", "dragon", "demon", "queen", "mimic",
-                                                 "slime_king", "bone_lord", "swamp_matriarch", "lich",
-                                                 "ogre_chief", "forge_titan", "pit_lord",
-                                                 "vampire_lord", "goblin_elder", "mimic_king", "demon_king"};
-    static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith"};
+    static const char* const PROP[ART_PROP_COUNT] = {"merchant", "campfire", "chest", "chest_open", "altar", "blacksmith", "altar_crypt", "altar_court"};
     static const char* const ICON[ICON_COUNT] = {"sword", "bow", "axe", "staff", "daggers", "mace", "armor_light", "armor_heavy",
                                                  "ring", "potion", "ether", "bomb", "satchel", "coinbag", "dragonscale", "crown",
                                                  "heart", "charm", "warpaint", "tooth", "scroll",
@@ -41,7 +36,7 @@ ArtPic* Art::slot(std::string_view n) {
     if (n.rfind("mon_", 0) == 0) {
         const auto stem = n.substr(4);
         for (int i = 0; i < POSED_MONSTERS; ++i) {
-            const std::string_view kind = i == MAGMA_POSES ? "dragon_magma" : MON[i];
+            const std::string_view kind = i == MAGMA_POSES ? "dragon_magma" : MON_NAMES[i];
             if (stem == kind && i != MAGMA_POSES) return &monster[i];
             if (stem.size() <= kind.size() || stem.substr(0, kind.size()) != kind || stem[kind.size()] != '_') continue;
             const auto suffix = stem.substr(kind.size() + 1);

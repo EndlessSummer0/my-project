@@ -430,6 +430,45 @@ void Game::loadRoom(int savedEntryKills) {
     if (nodeType == NodeType::Cursed) addLog(T("Cursed elites stalk this room. Defeat them all for a Legendary prize."));
 }
 
+void awakenEnemy(Enemy& enemy) {
+    if (enemy.awakened) return;
+    enemy.awakened = true;
+    const auto scale = [](int value, int percent) {
+        return static_cast<int>(std::min<long long>(std::numeric_limits<int>::max(),
+                                                   (value * static_cast<long long>(percent) + 50) / 100));
+    };
+    const int maxHp = scale(enemy.maxHp, 115);
+    if (enemy.hp > 0) enemy.hp += maxHp - enemy.maxHp;
+    enemy.maxHp = maxHp;
+    enemy.atk = scale(enemy.atk, 108);
+    enemy.shownHp = enemy.ghostHp = static_cast<float>(enemy.hp);
+}
+
+bool Game::allEnemiesAwakened(int atDepth) const {
+    if (kingActive || daily()) return false;
+    if (difficulty == ESCALATION_DIFFICULTY) return atDepth >= 3 * bossSpacing();
+    return !endless() && difficulty == CURSE_DIFFICULTY && curse >= 9;
+}
+
+int Game::awakenedEncounter(NodeType type, int atDepth) const {
+    const bool regular = type == NodeType::Fight || type == NodeType::Elite || type == NodeType::Cursed;
+    if (!regular && type != NodeType::Boss) return 0;
+    if (allEnemiesAwakened(atDepth)) return 3;
+    if (kingActive || daily() || endless() || difficulty != CURSE_DIFFICULTY || curse < 3) return 0;
+    unsigned roll = runSeed ^ (static_cast<unsigned>(atDepth) * 0x9e3779b9u)
+                            ^ (static_cast<unsigned>(type) * 0x85ebca6bu);
+    roll ^= roll >> 16; roll *= 0x7feb352du; roll ^= roll >> 15;
+    if (type == NodeType::Boss) {
+        if (!miniBoss(bossAtDepth(atDepth))) return 0;
+        return curse == 8 || (curse == 7 && roll % 100 < 50) ? 1 : 0;
+    }
+    static constexpr int regularChance[] = {0, 0, 10, 15, 30, 75};
+    static constexpr int eliteChance[] = {15, 25, 30, 40, 60, 100};
+    const int index = std::min(curse, 8) - 3;
+    const int chance = type == NodeType::Fight ? regularChance[index] : eliteChance[index];
+    return static_cast<int>(roll % 100) < chance ? (curse == 8 ? 2 : 1) : 0;
+}
+
 Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     const EnemyStats& st = ENEMIES[static_cast<int>(k)];
     // Story depths are squeezed back onto the old 12-depth strength curve; Endless carries on from there.
@@ -471,12 +510,14 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     e.dodgeBonus = elite == ELITE_SWIFT ? 20 : 0;
     e.animOffset = randFloat(0.f, 10.f);
     e.shownHp = e.ghostHp = static_cast<float>(e.hp);
+    if (allEnemiesAwakened(depth)) awakenEnemy(e);
     return e;
 }
 
 Enemy Game::makeGuardianAdd(EnemyKind boss) {
     Enemy add = makeEnemy(baseEnemy(boss), true, ELITE_NONE);
     add.hp = add.maxHp = std::max(1, add.maxHp / 2);
+    if (awakenedEncounter(NodeType::Boss, depth)) awakenEnemy(add);
     add.shownHp = add.ghostHp = static_cast<float>(add.hp);
     return add;
 }
@@ -496,24 +537,29 @@ EnemyKind areaGuardian(int depth, unsigned seed, int spacing = BOSS_SPACING) {
 
 EnemyKind Game::bossAtDepth(int d) const {
     if (!endless() && miniBoss(areaGuardian(d, runSeed, bossSpacing()))) return areaGuardian(d, runSeed, bossSpacing());
+    if (endless() && difficulty == ESCALATION_DIFFICULTY && (d == bossSpacing() || d == 3 * bossSpacing()))
+        return areaGuardian(d, runSeed, bossSpacing());
     if (!endless() || d <= queenDepth()) return d == dragonDepth() ? EnemyKind::Dragon : EnemyKind::Queen;
     return ((d - queenDepth()) / bossSpacing()) % 2 ? EnemyKind::Dragon : EnemyKind::Queen;
 }
 
 void Game::spawnMobs() {
     const float doorY = DOOR_Y * TILE + TILE / 2.f;
+    const int awakened = awakenedEncounter(nodeType, depth);
     if (nodeType == NodeType::Boss) {
         const EnemyKind k = bossAtDepth(depth);
         Mob m;
         const int count = k == EnemyKind::Dragon && hero.altarTrial == AltarTrial::Dragons ? 3 : 1;
         for (int i = 0; i < count; ++i) m.squad.push_back(makeEnemy(k, false, ELITE_NONE));
         // The second mini-boss always brings the Great Goblin Shaman along.
-        if (!endless() && miniBoss(k) && depth == 3 * bossSpacing() && k != EnemyKind::GoblinElder)
+        if (miniBoss(k) && depth == 3 * bossSpacing() && k != EnemyKind::GoblinElder)
             m.squad.push_back(makeEnemy(EnemyKind::GoblinElder, true, ELITE_NONE));
         if (k == EnemyKind::Queen && hero.altarTrial == AltarTrial::Court) {
             m.squad.push_back(makeEnemy(EnemyKind::Shaman, false, ELITE_NONE));
             m.squad.push_back(makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
         }
+        for (int i = 0; i < std::min(awakened, static_cast<int>(m.squad.size())); ++i)
+            awakenEnemy(m.squad[i]);
         m.pos = sf::Vector2f(MAP_W / 2.f * TILE, 2.7f * TILE);
         mobs.push_back(m);
         return;
@@ -555,6 +601,8 @@ void Game::spawnMobs() {
                                         cursedRoom ? randInt(0, ELITE_COUNT - 1) : ELITE_NONE));
         if (cursedRoom)
             for (Enemy& e : m.squad) curseEnemy(e);
+        for (int j = 0; j < std::min(awakened, static_cast<int>(m.squad.size())); ++j)
+            awakenEnemy(m.squad[j]);
         for (int attempt = 0; attempt < 300; ++attempt) {
             m.pos = sf::Vector2f(randInt(4, MAP_W - 3) * TILE + TILE / 2.f, randInt(1, MAP_H - 2) * TILE + TILE / 2.f);
             if (length(m.pos - sf::Vector2f(1.5f * TILE, doorY)) >= 5.f * TILE && !overlapsMob(m.pos)) break;
@@ -604,7 +652,8 @@ std::vector<MapNode> Game::planOptionsAt(int next) const {
     const int th = static_cast<int>(themeForDepth(next));
     auto add = [&](NodeType t) { options.push_back(MapNode{t, th}); };
     const bool storyPart = next <= queenDepth();
-    if ((!endless() && miniBoss(areaGuardian(next, runSeed, bossSpacing()))) || (storyPart && (next == dragonDepth() || next == queenDepth())) || (!storyPart && (next - queenDepth()) % bossSpacing() == 0)) {
+    if ((endless() && difficulty == ESCALATION_DIFFICULTY && (next == bossSpacing() || next == 3 * bossSpacing())) ||
+        (!endless() && miniBoss(areaGuardian(next, runSeed, bossSpacing()))) || (storyPart && (next == dragonDepth() || next == queenDepth())) || (!storyPart && (next - queenDepth()) % bossSpacing() == 0)) {
         add(NodeType::Boss);
     } else if (next == dragonDepth() - 1) {
         add((rollInt(1, 100) <= 25) ? NodeType::Elite : NodeType::Fight);
