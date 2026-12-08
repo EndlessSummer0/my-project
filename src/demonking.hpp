@@ -683,6 +683,7 @@ void Game::startInvasion() {
     if (kingCommit(std::move(before))) {
         for (int i = 0; i < king.party; ++i) kingRecord(ENEMY_KINDS + king.trails[i].hero.cls, 0);
         saveProfile();
+        audio.cue(Sfx::InvasionHorn, 90.f);
         advanceKing();
     }
 }
@@ -730,6 +731,7 @@ void Game::nextKingGroup() {
     saveProfile();
     toast(F("Group {0} of {1} enters the dungeon!", king.group + 1, kingGroups(king.serial)),
           T("Your defenders recover half their HP."), sf::Color(215, 150, 255));
+    audio.cue(Sfx::InvasionHorn, 70.f);
     saveKing();
     advanceKing();
 }
@@ -927,6 +929,11 @@ void Game::enterKingRoom() {
         stepKingParty(false);
         return;
     }
+    // Invaders really reached the throne: sound the alarm once per hero (or party) arriving.
+    if (roomType == KingRoom::Throne) {
+        const int key = (king.serial * 8 + king.group) * 4 + (kingInParty() ? 3 : king.invader);
+        if (key != throneAlarmKey) { throneAlarmKey = key; audio.cue(Sfx::ThroneAlarm, 95.f); }
+    }
     startBattle(0);
     hero.mp = std::min(hero.maxMp, checkpoint.mp);
     kingRestoreHeroWard(hero, checkpoint);
@@ -969,6 +976,7 @@ void Game::finishKingBattle() {
         auto& trail = king.trails[king.invader];
         if (damage > trail.damage) { trail.worst = king.room; trail.damage = damage; }
     }
+    if (!stopped) audio.cue(Sfx::RoomFall, 85.f);   // the room's defenders are beaten (or the Queen falls)
     if (queenFight && king.kingHp == 0) {
         if (king.branching) {
             auto& trail = king.trails[king.invader];
@@ -3516,6 +3524,7 @@ void Game::finishPartyRoom() {
     battleMob = -1;
     clearEffects();
     if (king.invader >= king.party) { finishInvasion(true); return; }
+    audio.cue(Sfx::RoomFall, 85.f);
     if (queen) {
         for (int i = 0; i < king.party; ++i) if (!king.trails[i].result) {
             auto& trail = king.trails[i]; trail.result = 3; kingRemember(trail);

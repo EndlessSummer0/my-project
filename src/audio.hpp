@@ -1,13 +1,51 @@
 // audio.hpp - sound effects and music, all synthesized in code at startup.
 #pragma once
 #include "util.hpp"
+#include "sfx_synth.hpp"
+#include <atomic>
+#include <thread>
 
 // ---------- Sound (synthesized at startup, no audio files needed) ----------
 enum class Sfx {
     Click, Swing, Hit, Crit, Hurt, Dodge, Heal, LevelUp, EnemyDie, Door, Bubble,
     Fire, Charge, Smash, Shield, Roar, Flee, Pickup, Encounter, Victory, GameOver, Error,
-    Frost, Zap, Flap, Screech, Coin, Holy, Smoke, Chomp, Unlock, Whoosh, Count
+    Frost, Zap, Flap, Screech, Coin, Holy, Smoke, Chomp, Unlock, Whoosh,
+    // Hero weapons and spells (sfx_bank.hpp): a sound when the blow starts and one when it lands.
+    SwordSwing, SwordHit, ShieldBash, AxeSwing, AxeHit, BowRelease, ArrowWhistle, ArrowHit, DaggerSwish, DaggerHit,
+    MaceSwing, MaceHit, KatanaSlash, KatanaCut, SpearThrust, SpearHit, LanceSweep, RuneHum, FistWhoosh, FistHit,
+    HammerSwing, HammerHit, BoneWhisper, BoneRise, MageCharge, ArcaneCast, ArcaneHit, FireLaunch, FireHit, IceHit,
+    DarkHit, HolyHit, HolyChime, CritLayer, Whiff, BlockClank, HurtArmor, HurtLight, HurtHeavy, HeroFall,
+    // Monster families: attack, hurt and death.
+    WetAttack, WetHurt, WetDie, BatHurt, BatDie, BoneClack, BoneHurt, BoneDie, ClawRake, FleshHurt, BeastDie,
+    TotemKnock, Chant, SpectralAttack, SpectralHurt, SpectralDie, ClubSwing, OgreHurt, HeavyDie, StoneSlam,
+    StoneHurt, StoneDie, BladeCut, BossDie,
+    // Boss and mini-boss signatures, so each can be told apart without looking.
+    DragonInhale, MagmaPulse, QueenRage, KingHorn, MimicCreak, MimicKingCreak, BloodRitual, AnvilClang,
+    SlimeKingCall, BoneLordCall, MatriarchCall, LichCall, WarHorn, PitGrowl, TotemDrum,
+    // Rooms and Demon King alerts.
+    FireCrackle, PactSeal, AltarHum, InvasionHorn, RoomFall, ThroneAlarm,
+    Count
 };
+
+// How much a sound matters when many play at once: warnings beat hits, hits beat clicks.
+int sfxPriority(Sfx s) {
+    switch (s) {
+        case Sfx::Charge: case Sfx::Roar: case Sfx::Encounter: case Sfx::Victory: case Sfx::GameOver: case Sfx::LevelUp:
+        case Sfx::DragonInhale: case Sfx::MagmaPulse: case Sfx::QueenRage: case Sfx::KingHorn: case Sfx::MimicKingCreak:
+        case Sfx::BloodRitual: case Sfx::SlimeKingCall: case Sfx::BoneLordCall: case Sfx::MatriarchCall: case Sfx::LichCall:
+        case Sfx::WarHorn: case Sfx::PitGrowl: case Sfx::TotemDrum: case Sfx::InvasionHorn: case Sfx::RoomFall:
+        case Sfx::ThroneAlarm: case Sfx::PactSeal: case Sfx::HeroFall: case Sfx::BossDie:
+            return 3;
+        case Sfx::Click: case Sfx::FireCrackle: case Sfx::AltarHum: case Sfx::ArrowWhistle: case Sfx::Coin: case Sfx::Pickup:
+            return 0;
+        case Sfx::Hit: case Sfx::Swing: case Sfx::Whiff: case Sfx::Dodge: case Sfx::CritLayer:
+        case Sfx::WetHurt: case Sfx::BatHurt: case Sfx::BoneHurt: case Sfx::FleshHurt: case Sfx::SpectralHurt:
+        case Sfx::OgreHurt: case Sfx::StoneHurt:
+            return 1;
+        default:
+            return 2;
+    }
+}
 
 enum Wave { Sine, Square, Saw, Noise, Triangle };
 
@@ -177,7 +215,15 @@ std::vector<sf::Int16> synthTrack(const TrackSpec& sp) {
 struct Audio {
     std::array<sf::SoundBuffer, static_cast<std::size_t>(Sfx::Count)> buffers;
     std::array<sf::Sound, 16> voices;
+    std::array<Sfx, 16> voiceSfx{};
+    std::array<float, 16> voiceStart{};
+    std::array<float, static_cast<std::size_t>(Sfx::Count)> lastStart{};
     std::size_t nextVoice = 0;
+    std::mt19937 arng{20261208u};       // the audio's own random numbers: never the game's
+    float now = 0.f;                          // seconds, counted by update() (game frames, not the wall clock)
+    std::array<float, 16> voiceEnd{};         // when each voice's sound ends, on the same count
+    // Tests can point this at a list to see which sounds fire and when (time, sound, legacy draw).
+    std::vector<std::tuple<float, Sfx, bool>>* log = nullptr;
     std::array<sf::SoundBuffer, static_cast<std::size_t>(Track::Count)> trackBufs;
     std::array<float, static_cast<std::size_t>(Track::Count)> trackGain{};
     sf::Sound music[2];             // two players so tracks can cross-fade
@@ -186,6 +232,27 @@ struct Audio {
     int cur = 0;
     float musicVolume = 0.6f;       // 0..1, from the options
     float sfxVolume = 0.8f;
+
+    // The newer sounds are made on a background thread at startup (about 0.1 s of work), so the
+    // game opens no later than before; the menu does not use them. The finished samples are
+    // handed to SFML on the main thread, in update().
+    std::thread bankThread;
+    std::atomic<bool> bankDone{false};
+    std::vector<std::pair<Sfx, std::vector<sf::Int16>>> bankData;
+    void loadSynth(Sfx s, const SfxSynth& syn, float peak) { bankData.emplace_back(s, syn.finish(peak)); }
+    void initBank();   // sfx_bank.hpp; touches only bankData
+    void finishBank() {
+        if (!bankThread.joinable()) return;
+        bankThread.join();
+        for (auto& [id, data] : bankData)
+            buffers[static_cast<std::size_t>(id)].loadFromSamples(data.data(), data.size(), 1, SfxSynth::SR);
+        bankData.clear();
+        bankData.shrink_to_fit();
+    }
+    Audio() = default;
+    Audio(const Audio&) = delete;
+    Audio& operator=(const Audio&) = delete;
+    ~Audio() { if (bankThread.joinable()) bankThread.join(); }
 
     void load(Sfx s, const std::vector<Layer>& layers) {
         const std::vector<sf::Int16> data = synth(layers);
@@ -247,6 +314,7 @@ struct Audio {
                                {1175, 1175, 0.08f, 0.3f, Triangle}, {1568, 1568, 0.35f, 0.3f, Triangle}},
                               {{1568, 1568, 0.24f, 0.f, Sine}, {2093, 2093, 0.3f, 0.15f, Sine}}});
         load(Sfx::Whoosh,    {{{300, 2500, 0.2f, 0.35f, Noise}}});
+        if (!bankThread.joinable() && !bankDone) bankThread = std::thread([this] { initBank(); bankDone = true; });
 
         const float A = 55.f, C = 65.41f, D = 73.42f, E = 41.2f;
         loadTrack(Track::Menu,    {78.f, A, {0, 8, 3, 10, 0, 8, 5, 7}, {true, false, false, false, true, false, true, true},
@@ -262,16 +330,54 @@ struct Audio {
         for (sf::Sound& m : music) m.setLoop(true);
     }
 
+    // The sounds the game always had. Each call takes exactly one number from the game's random
+    // numbers (for the pitch), as it always did, so seeded Demon King battles play out the same.
+    // Which sound is chosen at a call site may change; the draw stays.
     void play(Sfx s, float volume = 85.f, float pitchVar = 0.06f) {
         if (sfxVolume <= 0.f) return;
-        sf::Sound* voice = nullptr;
-        for (sf::Sound& v : voices)
-            if (v.getStatus() == sf::Sound::Stopped) { voice = &v; break; }
-        if (!voice) { voice = &voices[nextVoice]; nextVoice = (nextVoice + 1) % voices.size(); }
-        voice->setBuffer(buffers[static_cast<std::size_t>(s)]);
-        voice->setVolume(volume * sfxVolume);
-        voice->setPitch(1.f + randFloat(-pitchVar, pitchVar));
-        voice->play();
+        const float pitch = 1.f + randFloat(-pitchVar, pitchVar);
+        start(s, volume, pitch, true);
+    }
+
+    // Newer sounds and extra layers: they use the audio's own random numbers, so adding them never
+    // changes a battle.
+    void cue(Sfx s, float volume = 80.f, float pitchVar = 0.05f) {
+        if (sfxVolume <= 0.f || s == Sfx::Count) return;
+        const float pitch = 1.f + std::uniform_real_distribution<float>(-pitchVar, pitchVar)(arng);
+        start(s, volume * (1.f + std::uniform_real_distribution<float>(-0.08f, 0.f)(arng)), pitch, false);
+    }
+
+    // Starts a sound on a free voice. The same sound started again within 45 ms, or a fourth copy at
+    // once, is dropped (many foes acting together); with every voice busy, the least important
+    // voice is taken, and a sound less important than everything playing is dropped.
+    void start(Sfx s, float volume, float pitch, bool legacy) {
+        const std::size_t si = static_cast<std::size_t>(s);
+        const int prio = sfxPriority(s);
+        int copies = 0;
+        for (std::size_t i = 0; i < voices.size(); ++i)
+            if (voiceSfx[i] == s && voiceEnd[i] > now) ++copies;
+        if (prio < 3 && ((lastStart[si] > 0.f && now - lastStart[si] < 0.045f) || copies >= 3)) return;
+        std::size_t pick = voices.size();
+        for (std::size_t i = 0; i < voices.size() && pick == voices.size(); ++i)
+            if (voiceEnd[i] <= now) pick = i;
+        if (pick == voices.size()) {
+            int lowest = prio + 1;
+            for (std::size_t i = 0; i < voices.size(); ++i) {
+                const int p = sfxPriority(voiceSfx[i]);
+                if (p < lowest || (p == lowest && pick < voices.size() && voiceStart[i] < voiceStart[pick])) { lowest = p; pick = i; }
+            }
+            if (pick == voices.size() || lowest > prio) return;
+        }
+        lastStart[si] = now;
+        voiceSfx[pick] = s;
+        voiceStart[pick] = now;
+        voiceEnd[pick] = now + buffers[si].getDuration().asSeconds() / std::max(0.5f, pitch);
+        sf::Sound& voice = voices[pick];
+        voice.setBuffer(buffers[si]);
+        voice.setVolume(std::min(100.f, volume * sfxVolume));
+        voice.setPitch(pitch);
+        voice.play();
+        if (log) log->emplace_back(now, s, legacy);
     }
 
     // Switches to another music track, cross-fading over about a second.
@@ -290,6 +396,8 @@ struct Audio {
     }
 
     void update(float dt) {
+        now += dt;
+        if (bankDone && bankThread.joinable()) finishBank();
         for (int i = 0; i < 2; ++i) {
             const float target = i == cur ? 1.f : 0.f;
             musicFade[i] += std::clamp(target - musicFade[i], -dt * 1.2f, dt * 1.2f);
@@ -302,3 +410,5 @@ struct Audio {
 
     void stopAllSfx() { for (sf::Sound& v : voices) v.stop(); }
 };
+
+#include "sfx_bank.hpp"

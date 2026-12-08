@@ -91,6 +91,7 @@ void Game::cycleTarget(int d) {
 
 // ---------- Battle start ----------
 void Game::startBattle(int mobIdx) {
+    foeCallAt.fill(-99.f);
     lightTick = -1;
     battleMob = mobIdx;
     const bool isBoss = std::any_of(foes().begin(), foes().end(), [this](const Enemy& foe) { return statsOf(foe).boss; });
@@ -244,7 +245,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     const sf::Vector2f p = foeBase(fi) + sf::Vector2f(0.f, -16.f * foeScale(fi));
     if (!magic && chance(enemyEvasion(e))) {
         floatText(p, T("MISS"), sf::Color(200, 200, 200), 20, delay);
-        if (sound) playLater(Sfx::Dodge, delay + 0.05f);
+        if (sound) playLater(Sfx::Whiff, delay + 0.05f);
         return 0;
     }
     bool crit = false;
@@ -297,7 +298,12 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     floatText(p, s, col, crit ? 28 : 22, delay, crit);
     if (em > 1.f) floatText(p + sf::Vector2f(0.f, -26.f), T("WEAK!"), ELEM_COLORS[el], 14, delay + 0.05f);
     if (em < 1.f) floatText(p + sf::Vector2f(0.f, -26.f), T("resists"), sf::Color(170, 170, 170), 13, delay + 0.05f);
-    if (sound) playLater(crit ? Sfx::Crit : Sfx::Hit, delay + 0.05f);
+    if (sound) {   // the weapon or spell lands; a crit adds a short snap, the foe's body answers
+        playLater(heroImpactSfx(hero.cls, el, magic), delay + 0.05f);
+        if (crit) cueLater(Sfx::CritLayer, delay + 0.05f, 75.f);
+        cueLater(heroElementLayerSfx(el, magic), delay + 0.07f, 50.f);
+        cueLater(foeHurtSfx(e.kind), delay + 0.1f, 55.f);
+    }
     hitFx(fi, crit ? 10.f : 4.f, delay, crit || em > 1.f);
     return dealt;
 }
@@ -340,7 +346,7 @@ void Game::basicAttack() {
         case ClassType::Necromancer: {
             setPose(Pose::Cast, 0.43f);
             shoot(ProjKind::DarkOrb, fi, 0.08f, 0.24f);
-            playLater(Sfx::Zap, 0.08f);
+            playLater(Sfx::BoneWhisper, 0.08f);
             const int hit = heroHit(fi, 0.8f, E_DARK, 0.32f, true, true);
             if (hit > 0) e.graveMarked = true;
             addLog(F("Grave Touch deals {0} damage and marks the foe.", hit));
@@ -349,7 +355,7 @@ void Game::basicAttack() {
         case ClassType::Mage: {
             setPose(Pose::Cast, 0.4f);
             shoot(ProjKind::Arcane, fi, 0.f, 0.2f);
-            audio.play(Sfx::Zap, 70.f);
+            audio.play(Sfx::ArcaneCast, 70.f);
             const int d = heroHit(fi, 0.8f, E_ARCANE, 0.2f, true, true);
             if (hasPerk(1, 0))
                 for (int j = 0; j < foeCount(); ++j)
@@ -363,7 +369,8 @@ void Game::basicAttack() {
         case ClassType::Archer: {
             setPose(Pose::Shoot, 0.45f);
             shoot(ProjKind::Arrow, fi, 0.12f, 0.22f);
-            playLater(Sfx::Swing, 0.12f);
+            playLater(Sfx::BowRelease, 0.12f);
+            cueLater(Sfx::ArrowWhistle, 0.15f, 45.f);
             const int d = heroHit(fi, 1.f, E_PHYS, 0.34f);
             if (d > 0) addLog(F("You hit {0} for {1}.", name, d));
             else addLog(F("{0} evades your attack!", name));
@@ -403,7 +410,7 @@ void Game::basicAttack() {
                     }
                 }
             }
-            audio.play(Sfx::Swing, 60.f);
+            audio.play(heroSwingSfx(hero.cls), 60.f);
             break;
         }
     }
@@ -436,7 +443,7 @@ bool Game::useSkill(int idx) {
                             heroHit(j, 0.85f, E_PHYS, 0.3f, false, false, false);
                         }
                 addLog(msg);
-                audio.play(Sfx::Swing);
+                audio.play(Sfx::SwordSwing);
             } else {
                 const int before = hero.hp;
                 hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * ((hasPerk(0, 1) ? 40 : 25) + (aw ? 15 : 0)) / 100);
@@ -464,13 +471,15 @@ bool Game::useSkill(int idx) {
                     const float delay = 0.1f + 0.11f * i;
                     shoot(ProjKind::Arrow, j, delay, 0.22f);
                     total += heroHit(j, i == 0 ? 0.8f : 0.6f, E_PHYS, delay + 0.22f, true, false, i == 0);
-                    playLater(Sfx::Swing, delay);
+                    playLater(Sfx::BowRelease, delay);
+                    cueLater(Sfx::ArrowWhistle, delay + 0.03f, 35.f);
                 }
                 addLog(F("VOLLEY! {0} arrows deal {1} damage.", arrows, total));
             } else {
                 setPose(Pose::Shoot, 0.45f, true);
                 shoot(ProjKind::Venom, fi, 0.12f, 0.25f);
-                playLater(Sfx::Swing, 0.12f);
+                playLater(Sfx::BowRelease, 0.12f);
+                cueLater(Sfx::ArrowWhistle, 0.15f, 45.f);
                 const int d = heroHit(fi, 1.f, E_PHYS, 0.37f);
                 if (d > 0 && e.hp > 0) {
                     const bool deadly = hasPerk(0, 1);
@@ -524,6 +533,7 @@ bool Game::useSkill(int idx) {
                 }
                 addLog(msg);
                 audio.play(Sfx::Roar, 60.f);
+                cueLater(Sfx::AxeSwing, 0.1f, 75.f);
             } else {
                 const bool all = hasPerk(1, 1) || aw;
                 for (int j = 0; j < foeCount(); ++j) {
@@ -544,7 +554,8 @@ bool Game::useSkill(int idx) {
             setPose(Pose::Cast, 0.55f, true);
             if (idx == 0) {
                 shoot(ProjKind::Fireball, fi, 0.15f, 0.3f);
-                audio.play(Sfx::Fire);
+                audio.play(Sfx::MageCharge);
+                cueLater(Sfx::FireLaunch, 0.15f, 80.f);
                 const int d = heroHit(fi, 1.65f, E_FIRE, 0.45f, true, true);
                 if (d > 0 && e.hp > 0) {   // a crit the Vampire Lord dodges does not burn
                     e.burnTurns = 3;
@@ -563,7 +574,8 @@ bool Game::useSkill(int idx) {
                 addLog(F("FIREBALL! {0} damage, {1} is burning.", d, name));
             } else {
                 shoot(ProjKind::Frost, fi, 0.15f, 0.25f);
-                audio.play(Sfx::Frost);
+                audio.play(Sfx::MageCharge);
+                cueLater(Sfx::Frost, 0.15f, 75.f);
                 const int d = heroHit(fi, 1.3f, E_FROST, 0.4f, true, true);
                 fx(FxKind::Shards, foeBase(fi) + sf::Vector2f(0.f, 20.f * sc), sf::Color(170, 230, 255), 0.6f, 0.4f, sc / 3.f);
                 std::string msg = F("FROST LANCE! {0} damage.", d);
@@ -586,7 +598,7 @@ bool Game::useSkill(int idx) {
                             heroHit(j, 0.65f, E_PHYS, 0.28f, false, false, false);
                         }
                 addLog(weak ? F("BACKSTAB! A vicious {0} damage.", d) : F("BACKSTAB! {0} damage.", d));
-                audio.play(Sfx::Swing);
+                audio.play(Sfx::DaggerSwish);
             } else {
                 hero.smokeTurns = 2;
                 if (hasPerk(1, 1)) hero.nextCrit = true;
@@ -633,6 +645,7 @@ bool Game::useSkill(int idx) {
                 if (heal > 0) floatText(heroEffectOrigin() + sf::Vector2f(0, -70), "+" + std::to_string(heal), sf::Color(110, 255, 120), 20, 0.4f);
                 addLog(F("HOLY SMITE! {0} damage, you heal {1}.", total, heal));
                 audio.play(Sfx::Holy);
+                cueLater(Sfx::MaceHit, 0.33f, 60.f);
             } else {
                 hero.barrier = hero.maxHp * ((hasPerk(1, 0) ? 50 : 30) + (aw ? 15 : 0)) / 100;
                 hero.barrierTurns = 2;
@@ -646,7 +659,7 @@ bool Game::useSkill(int idx) {
                 fx(FxKind::Bubble, heroEffectOrigin(), sf::Color(255, 230, 140), 0.7f, 0.f, 1.f);
                 addLog(F("DIVINE SHIELD! It absorbs {0} damage.", hero.barrier));
                 audio.play(Sfx::Holy);
-                audio.play(Sfx::Shield, 60.f);
+                audio.play(Sfx::HolyChime, 60.f);
             }
             return true;
         case ClassType::Samurai:
@@ -658,9 +671,10 @@ bool Game::useSkill(int idx) {
                 if (aw && e.alive && e.hp > 0) {   // awakened: a second, quicker cut
                     fx(FxKind::Slash, at, info().color, 0.28f, 0.42f, 1.4f, 25.f);
                     hit += heroHit(fi, 0.6f, E_PHYS, 0.42f, false, false, false);
+                    cueLater(Sfx::KatanaCut, 0.47f, 65.f);
                 }
                 addLog(F("Iaijutsu deals {0} damage.", hit));
-                playLater(Sfx::Swing, 0.18f);
+                playLater(Sfx::KatanaSlash, 0.18f);
             } else {
                 hero.nextCrit = true;
                 hero.barrier = hero.maxHp * ((hasPerk(0, 1) ? 25 : 15) + (aw ? 10 : 0)) / 100;
@@ -689,7 +703,7 @@ bool Game::useSkill(int idx) {
                    info().color, 0.33f, 0.21f, 1.4f, sweep ? 10.f : 0.f);
             }
             addLog(F(sweep ? "Sweeping Lance deals {0} damage." : "Skewer deals {0} damage.", total));
-            playLater(Sfx::Swing, 0.18f);
+            playLater(sweep ? Sfx::LanceSweep : Sfx::SpearThrust, 0.18f);
             return true;
         }
         case ClassType::Spellblade:
@@ -703,7 +717,9 @@ bool Game::useSkill(int idx) {
                 const int hit = heroHit(fi, 1.f, E_ARCANE, 0.26f, true, true, true, bonus);
                 if (aw && hero.barrier <= 0) { hero.barrier = hero.maxHp * 15 / 100; hero.barrierTurns = 2; }   // awakened: the edge leaves a ward
                 addLog(F("Arcane Edge deals {0} damage.", hit));
-                playLater(Sfx::Zap, 0.22f);
+                cueLater(Sfx::SwordSwing, 0.1f, 70.f);
+                playLater(Sfx::RuneHum, 0.22f);
+                cueLater(Sfx::SwordHit, 0.31f, 60.f);
             } else {
                 hero.barrier = hero.maxHp * ((hasPerk(0, 1) ? 35 : 25) + (aw ? 15 : 0)) / 100;
                 hero.barrierTurns = 2;
@@ -713,6 +729,7 @@ bool Game::useSkill(int idx) {
                 fx(FxKind::Bubble, heroEffectOrigin(), ELEM_COLORS[E_ARCANE], 0.7f);
                 addLog(F("Runic Ward absorbs {0} damage.", hero.barrier));
                 audio.play(Sfx::Shield);
+                audio.cue(Sfx::RuneHum, 60.f);
             }
             return true;
         case ClassType::MartialArtist:
@@ -724,6 +741,7 @@ bool Game::useSkill(int idx) {
                 const int hit = heroHit(fi, power, E_PHYS, 0.24f);
                 if ((crane || aw) && hit > 0) e.weakTurns = std::max(e.weakTurns, hasPerk(0, 1) ? 3 : 2);
                 fx(FxKind::Impact, at, info().color, 0.33f, 0.24f);
+                cueLater(Sfx::FistWhoosh, 0.1f, 70.f);
                 addLog(F("Palm Strike deals {0} damage.", hit));
             } else {
                 classCombat.counterReady = true;
@@ -757,7 +775,7 @@ bool Game::useSkill(int idx) {
             if (idx == 0) {
                 fx(FxKind::Rune, SKELETON_STAGE_POS + sf::Vector2f(0.f, 28.f), info().color, 0.7f);
                 addLog(T("A skeleton rises to fight for you."));
-                audio.play(Sfx::Charge);
+                audio.play(Sfx::BoneRise);
             } else {
                 hero.barrierTurns = 2;
                 fx(FxKind::Bubble, heroEffectOrigin(), info().color, 0.65f);
@@ -775,7 +793,8 @@ bool Game::useSkill(int idx) {
                 const int pierce = runes * (hasPerk(0, 0) ? 35 : 25);
                 const int hit = heroHit(fi, power, E_PHYS, 0.26f, true, false, true, 0, pierce);
                 fx(FxKind::Impact, at, info().color, 0.4f, 0.26f);
-                playLater(Sfx::Smash, 0.26f);
+                cueLater(Sfx::HammerSwing, 0.08f, 70.f);
+                playLater(Sfx::RuneHum, 0.26f);
                 addLog(F("Rune Break deals {0} damage.", hit));
             } else {
                 const int percent = 10 + 10 * classCombat.guardRunes + (hasPerk(1, 1) ? 10 : 0) + (aw ? 20 : 0);
@@ -787,6 +806,7 @@ bool Game::useSkill(int idx) {
                 fx(FxKind::Bubble, heroEffectOrigin(), info().color, 0.65f);
                 addLog(F("Mirror Sigil absorbs {0} damage.", hero.barrier));
                 audio.play(Sfx::Shield);
+                audio.cue(Sfx::RuneHum, 60.f);
             }
             return true;
         case ClassType::Count:
@@ -1019,6 +1039,7 @@ void Game::applyHeroDamage(int dmg) {
     }
     hero.stats.taken += std::min(hero.hp, dmg);
     hero.hp = std::max(0, hero.hp - dmg);
+    if (hero.hp == 0) cueLater(Sfx::HeroFall, 0.15f, 85.f);
     if (hero.cls == ClassType::Paladin && hasPerk(2, 1) && !hero.layUsed && hero.hp > 0 && hero.hp * 4 < hero.maxHp) {
         hero.layUsed = true;
         const int heal = hero.maxHp / 2;
@@ -1067,7 +1088,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
                          : hero.cls == ClassType::Lancer && hasPerk(1, 0) ? 0.25f : 0.4f;
         dmg = std::max(1, static_cast<int>(dmg * keep));
         floatText(p + sf::Vector2f(0, -24), T("BLOCKED"), sf::Color(150, 200, 255), 14);
-        audio.play(Sfx::Shield, 60.f);
+        audio.play(hero.cls == ClassType::Swordsman ? Sfx::ShieldBash : Sfx::BlockClank, 60.f);
         if (hero.cls == ClassType::Swordsman && hasPerk(1, 1) && fromFoe >= 0 && foes()[fromFoe].alive && !magic) {
             fx(FxKind::Slash, foeBase(fromFoe) + sf::Vector2f(-10.f, -8.f * foeScale(fromFoe)), sf::Color(140, 200, 255), 0.25f, 0.15f);
             const int d = heroHit(fromFoe, 0.8f, E_PHYS, 0.15f, true, false, false);
@@ -1109,7 +1130,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
     addShake(hero.defending ? 3.f : 7.f);
     floatText(p, "-" + std::to_string(dmg), sf::Color(255, 90, 80), 22);
     burst(heroEffectOrigin(), 14, sf::Color(220, 40, 40), 60.f, 200.f, 1.5f, 3.5f, 0.5f, 300.f);
-    audio.play(Sfx::Hurt);
+    audio.play(heroHurtSfx(hero.cls), hero.defending ? 45.f : 85.f);
     return true;
 }
 
@@ -1176,8 +1197,23 @@ bool Game::chooseBossIntent(int fi) {
         default:
             return false;
     }
-    if (e.intent == Intent::Heavy) audio.play(Sfx::Charge, 60.f);
+    if (e.intent == Intent::Heavy) {
+        const Sfx call = bossSignatureSfx(e.kind);
+        audio.play(call == Sfx::Count ? Sfx::Charge : call, call == Sfx::Count ? 60.f : 85.f);
+    }
     return true;
+}
+
+// A mini-boss's or boss's own call. A warning always sounds; an extra call on another special
+// move waits at least 4 seconds after the last one, so foes that use specials every turn
+// (the Lich, the Slime King) do not drown the fight.
+void Game::foeCall(int fi, bool warning) {
+    if (fi < 0 || fi >= std::min(foeCount(), static_cast<int>(foeCallAt.size()))) return;
+    const Sfx call = bossSignatureSfx(foes()[fi].kind);
+    if (call == Sfx::Count) return;
+    if (!warning && audio.now - foeCallAt[fi] < 4.f) return;
+    foeCallAt[fi] = audio.now;
+    audio.cue(call, warning ? 85.f : 70.f);
 }
 
 // Picks what the enemy does next turn. The choice is shown to the player so they can react.
@@ -1205,10 +1241,12 @@ void Game::chooseIntent(int fi) {
     }
     if (e.kind == EnemyKind::Matriarch) {
         e.intent = e.turn % 3 == 2 ? Intent::Heavy : Intent::Attack;
+        if (e.intent == Intent::Heavy) foeCall(fi, true);   // her warned blow had no warning sound
         return;
     }
     if (e.kind == EnemyKind::ForgeTitan) {
         e.intent = e.turn % 2 == 0 ? Intent::Shield : Intent::Heavy;
+        if (e.intent == Intent::Heavy) foeCall(fi, true);
         return;
     }
     if (chooseBossIntent(fi)) return;
@@ -1336,7 +1374,8 @@ void Game::chooseIntent(int fi) {
             case EnemyKind::Mimic:    addLog(T("The Mimic opens its jaws wide... (Defend!)")); break;
             default:                  addLog(T("The Queen gathers dark fire... (Defend!)")); break;
         }
-        audio.play(Sfx::Charge, 60.f);
+        const Sfx call = bossSignatureSfx(e.kind);
+        audio.play(call == Sfx::Count ? Sfx::Charge : call, call == Sfx::Count ? 60.f : 85.f);
     }
 }
 
@@ -1434,6 +1473,7 @@ void Game::enemyBasicAttack(int fi, float mult) {
     if (!mag) {
         e.lunge = 0.35f;
         meleeFx(*this, e.kind);
+        audio.cue(foeAttackSfx(e.kind), 70.f);   // the monster's own swing, before the hit lands
     }
     if (damageHero(enemyDamage(e, mult, mag), !mag, fi, mag))
         addLog(mag ? F("{0} blasts you with magic!", foeName(e)) : F("{0} attacks you!", foeName(e)));
@@ -1580,6 +1620,11 @@ void Game::enemyAct(int fi, bool projectileImpact) {
         return;
     }
     foePictureFx(fi);
+    // A mini-boss announces each special move with its own call (warned blows, the Blood Feast and
+    // the Demon King already have theirs).
+    if (!projectileImpact && miniBoss(e.kind) && e.kind != EnemyKind::DemonKing && e.intent != Intent::Attack &&
+        e.intent != Intent::Heavy && !(e.kind == EnemyKind::VampireLord && e.intent == Intent::Drain))
+        foeCall(fi, false);
     const sf::Vector2f overEnemy = base + sf::Vector2f(0.f, -32.f * foeScale(fi));
     const sf::Vector2f overHero = heroEffectOrigin() + sf::Vector2f(0, -90);
 
@@ -1689,7 +1734,9 @@ void Game::enemyAct(int fi, bool projectileImpact) {
                  : e.kind == EnemyKind::VampireLord ? F("Blood Feast! {0} drinks your life.", name)
                  : F("Life Drain! {0} feeds on your life.", name));
             projectiles.push_back(Projectile{heroEffectOrigin(), base, 0.f, 0.4f, 0.1f, ProjKind::Drain});
-            audio.play(phys ? (e.kind == EnemyKind::Mimic ? Sfx::Chomp : Sfx::Screech) : Sfx::Charge, 50.f);
+            audio.play(phys ? (e.kind == EnemyKind::Mimic ? Sfx::Chomp : Sfx::Screech)
+                            : e.kind == EnemyKind::VampireLord ? Sfx::BloodRitual : Sfx::Charge,
+                       e.kind == EnemyKind::VampireLord ? 85.f : 50.f);
             if (phys) {
                 e.lunge = 0.35f;
                 fx(FxKind::Bite, heroEffectOrigin() + sf::Vector2f(10.f, -10.f), sf::Color(255, 120, 140), 0.3f, 0.1f);
@@ -1730,7 +1777,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
         case Intent::Flurry: {
             e.lunge = 0.35f;
             addLog(e.kind == EnemyKind::Bat ? F("{0} attacks in a frenzy!", name) : F("{0} claws three times!", name));
-            audio.play(e.kind == EnemyKind::Bat ? Sfx::Flap : Sfx::Swing);
+            audio.play(e.kind == EnemyKind::Bat ? Sfx::Flap : foeAttackSfx(e.kind));
             for (int i = 0; i < 3 && hero.hp > 0 && e.alive; ++i) {
                 fx(FxKind::Claw, heroEffectOrigin() + sf::Vector2f(randFloat(-10, 20), randFloat(-30, 10)), sf::Color(255, 230, 230), 0.25f, 0.08f * i, 0.8f, randFloat(-30.f, 30.f));
                 damageHero(enemyDamage(e, 0.5f, false), true, fi, false);
@@ -1783,6 +1830,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             burst(base, 70, sf::Color(255, 60, 60), 80.f, 380.f, 2.f, 5.f, 1.f, 0.f, true);
             for (int k = 0; k < 3; ++k) fx(FxKind::Ring, base, sf::Color(255, 80, 60), 0.7f, k * 0.15f, 2.f + k);
             audio.play(Sfx::Roar);
+            audio.cue(e.kind == EnemyKind::Dragon ? Sfx::MagmaPulse : Sfx::QueenRage, 90.f);
             addShake(18.f);
             flashWhite = 0.6f;
             zoom = 1.f;
@@ -1821,7 +1869,7 @@ void Game::demonKingArrives() {
     burst(at, 60, sf::Color(190, 80, 255), 60.f, 300.f, 2.f, 5.f, 1.f, -40.f, true);
     fx(FxKind::Ring, at, sf::Color(200, 90, 255), 0.7f, 0.f, 2.5f);
     fx(FxKind::Beam, foeBase(qi) + sf::Vector2f(0.f, 20.f * foeScale(qi)), sf::Color(200, 120, 255), 0.6f, 0.2f, foeScale(qi) / 3.f);
-    audio.play(Sfx::Roar);
+    audio.play(Sfx::KingHorn, 90.f);
     addShake(14.f);
     fixTarget();
 }
@@ -2055,7 +2103,7 @@ void Game::onFoeDeath(int fi, float delay) {
     if (e.kind == EnemyKind::Queen) unlock(ACH_QUEEN);
     killAchievements(e);
     addLog(F("You defeated {0}!", foeName(e)));
-    playLater(Sfx::EnemyDie, delay + 0.1f);
+    playLater(foeDieSfx(e.kind), delay + 0.1f);
     if (fi == targetIdx) fixTarget();
 }
 

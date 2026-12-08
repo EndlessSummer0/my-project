@@ -47,6 +47,12 @@ Heroes Mode menu
     (against a Rogue it also lowers crit chance and removes the +30% opening crit bonus).
   At half health the Red Dragon turns into the Magma Dragon: it heals 20% and gets 20% stronger.
   At half health the Demon Queen calls the Demon King: he heals her and they fight together.
+  New sounds: every hero has its own weapon sounds (steel, bow, axe, daggers, mace, katana, spear,
+    fists, hammer, bone magic), spells have a charge, a launch and an impact, and each element sounds
+    different. Monsters sound like what they are made of (slime, bone, stone, spirit...), and every
+    boss and mini-boss has its own call before its big move. Misses, blocks and crits each sound
+    different from a normal hit. The campfire crackles, the smith's hammer rings on the anvil,
+    and Demon King invasions sound a horn, a room-lost toll and a throne alarm.
   Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.

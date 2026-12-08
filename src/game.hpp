@@ -5,6 +5,7 @@
 #include "audio.hpp"
 #include "sprites.hpp"
 #include "king_data.hpp"
+#include "sound_map.hpp"
 
 // ---------- Run-time structures ----------
 // Numbers for the end-of-run summary screen. Saved with the run.
@@ -342,6 +343,12 @@ struct Game {
     std::vector<Projectile> projectiles;
     std::vector<Fx> fxs;
     std::vector<std::pair<float, Sfx>> pendingSfx;
+    struct PendingCue { float delay; Sfx sfx; float volume; };
+    std::vector<PendingCue> pendingCues;   // newer sounds, on the audio's own random numbers
+    int throneAlarmKey = -1;               // so the throne alarm sounds once per arrival
+    float crackleTimer = 0.f;              // campfire crackle
+    std::array<float, 3> foeCallAt{{-99.f, -99.f, -99.f}};   // when each foe last made its own call
+    void foeCall(int fi, bool warning);
     std::deque<Toast> toasts;
     float shake = 0.f, fade = 0.f, flashWhite = 0.f, endScreenTime = 0.f;
     float zoom = 0.f;                    // short camera punch-in for big moments
@@ -435,6 +442,8 @@ struct Game {
     void fx(FxKind k, sf::Vector2f pos, sf::Color col, float dur = 0.35f, float delay = 0.f, float size = 1.f,
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
+    void updateAmbience(float dt);
+    void cueLater(Sfx s, float delay, float volume = 80.f) { if (s != Sfx::Count) pendingCues.push_back({delay, s, volume}); }
     void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; heroSkillIndex = -1; }
     void clearEffects();
     void addShake(float s) { if (settings.shake) shake = std::max(shake, s); }

@@ -967,7 +967,7 @@ void Game::touchProp(Prop& p) {
             break;
         case PROP_ALTAR:
             state = State::Altar;
-            audio.play(Sfx::Charge);
+            audio.play(Sfx::AltarHum);
             break;
         case PROP_CHEST:
             state = State::Treasure;
@@ -1358,7 +1358,7 @@ void Game::finishAltarBargain() {
     state = State::Exploring;
     focusId = -1;
     saveRun();
-    audio.play(Sfx::Holy);
+    audio.play(Sfx::PactSeal);   // a pact is sealed: its own dark chord, not the holy chime
 }
 
 void Game::openAltarPrize() {
@@ -1603,10 +1603,34 @@ void Game::update(float dt) {
     }
     if (state == State::Exploring) updateExploring(sdt);
     if (state == State::Battle && inBattle()) updateBattle(sdt);
+    updateAmbience(dt);
     if (state == State::GameOver || state == State::Victory) endScreenTime += dt;
     else if (runActive && state != State::Menu && state != State::Records && !(state == State::Options && optionsFrom == State::Menu))
         hero.stats.seconds += dt;
     updateEffects(sdt);
+}
+
+// Room sounds: the campfire crackles louder as the hero gets closer, and the smith's hammer clangs
+// on the frame where it meets the anvil. These use the audio's own random numbers only.
+void Game::updateAmbience(float dt) {
+    if (state == State::Rest || state == State::Blacksmith) {
+        if (g_art.smithMotion.ready) {
+            const float loop = SMITHMOTION_FRAME_END_MS.back() / 1000.f;
+            const float contact = SMITHMOTION_FRAME_END_MS[11] / 1000.f;   // frame 12, "contacto"
+            const float now = std::fmod(time, loop), before = std::fmod(std::max(0.f, time - dt), loop);
+            if (dt > 0.f && dt < 0.5f && ((before < contact && now >= contact) || (now < before && contact <= now)))
+                audio.cue(Sfx::AnvilClang, state == State::Rest ? 28.f : 55.f, 0.03f);
+        }
+    }
+    float fireVolume = state == State::Rest || state == State::Blacksmith ? 30.f : 0.f;
+    if (state == State::Exploring)
+        for (const Prop& p : props)
+            if (p.kind == PROP_FIRE) fireVolume = std::max(fireVolume, 60.f * (1.f - length(hero.pos - p.pos) / (9.f * TILE)));
+    crackleTimer -= dt;
+    if (fireVolume > 4.f && crackleTimer <= 0.f) {
+        audio.cue(Sfx::FireCrackle, fireVolume, 0.25f);
+        crackleTimer = 0.18f + 0.35f * (0.5f + 0.5f * std::sin(time * 7.3f) * std::sin(time * 2.9f));
+    }
 }
 
 void Game::updateEffects(float dt, bool animateAmbient) {
@@ -1657,6 +1681,12 @@ void Game::updateEffects(float dt, bool animateAmbient) {
     }
     pendingSfx.erase(std::remove_if(pendingSfx.begin(), pendingSfx.end(),
                                     [](const std::pair<float, Sfx>& p) { return p.first <= 0.f; }), pendingSfx.end());
+    for (PendingCue& pc : pendingCues) {
+        pc.delay -= dt;
+        if (pc.delay <= 0.f) audio.cue(pc.sfx, pc.volume);
+    }
+    pendingCues.erase(std::remove_if(pendingCues.begin(), pendingCues.end(),
+                                     [](const PendingCue& p) { return p.delay <= 0.f; }), pendingCues.end());
 
     if (heroPose != Pose::Idle) {
         heroPoseT += dt;

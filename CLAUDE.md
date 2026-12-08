@@ -242,3 +242,10 @@ Las pruebas y herramientas de Dungeon se conservan en GitHub para validar cambio
 ## Service room art
 
 `art/tools/add_services.py` prepares the six supplied sprites in `art/source/services/` from the original scale and pivot manifest. Crypt altars use the crypt variant. Hell and Throne altars use the court variant. Other altars and mystery props use obsidian, with the mystery question mark still drawn above the prop. The fogata and blacksmith use their new 24-frame cycles in gameplay. `art/tools/add_service_motion.py` prepares them and generates the cumulative frame timing from the supplied animation JSON. The cycles load only when used and carry their own embers and sparks. The map keeps its static campfire icon, and the previous smith art and cycle remain available as fallbacks.
+
+## Combat and room sounds (Claude)
+
+- `src/sfx_synth.hpp` (a small offline synth), `src/sfx_bank.hpp` (about 85 newer sounds, made on a background thread at startup and handed over in `Audio::update` via `finishBank`), `src/sound_map.hpp` (which sound each class, element, monster family and boss uses). Table and tests: `docs/AUDIO_TABLE.md`.
+- **RNG rule:** old `audio.play()` calls keep exactly one draw from the game's `rng` at the same moment (only the chosen `Sfx` may change), because Demon King battles are seeded. Every new sound uses `audio.cue()` / `cueLater()`, which use the audio's own `arng`. After any audio change, the fixed Demon King battle must end the same and the checks' balance/Loot lines must not change.
+- `Audio::start` limits repeats (same sound within 45 ms, 4th copy) and steals the least important voice (`sfxPriority`); it counts time with `audio.now` (game frames), so `tools/audio_probe.cpp` can fast-forward. `foeCall` gives boss calls a 4 s gap except warnings.
+- Tools: `tools/audio_probe.cpp` (every class vs every monster, plus a Demon King invasion in Watch and Command; prints which sounds fired), `tools/export_sfx.cpp <folder>` (all sounds as WAV). Their `SFX_N` name list must follow `enum class Sfx` (a `static_assert` checks the count).
