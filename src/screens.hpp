@@ -1786,7 +1786,7 @@ static std::string diffLabel(int d, int curse) {
 void Game::drawMenu() {
     if (frontMenu) {
         drawBackdrop();
-        drawTitle(T("DUNGEON OF THE DEMON QUEEN"), 67.f, 40, sf::Color(235, 190, 90));
+        drawTitle(T("DELVE  OR  DEFEND"), 67.f, 40, sf::Color(235, 190, 90));
         const char* labels[] = {"Heroes Mode", "Demon King Mode", "Achievements", "Options", "Exit"};
         const int ids[] = {W_HOME_HEROES, W_HOME_KING, W_HOME_MEDALS, W_OPTIONS, W_QUIT};
         for (int i = 0; i < 5; ++i) drawButton(window, hubButton(i), T(labels[i]), focused(ids[i]));

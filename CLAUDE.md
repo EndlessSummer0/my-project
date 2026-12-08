@@ -1,4 +1,4 @@
-# Dungeon of the Demon Queen: handoff notes
+# Delve or Defend (formerly Dungeon of the Demon Queen): handoff notes
 
 Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.md` automatically.)
 
@@ -36,13 +36,13 @@ Read this first when continuing work in a new chat. (Claude Code loads `CLAUDE.m
 - **Options**: language (EN/ES/PT/FR), music and sound volume, battle speed, screen shake, fullscreen.
 - **Input**: keyboard, mouse and controller.
 
-- **Demon King lobby (Claude)**: `openKing()` with a saved campaign goes to `State::KingStart`: Continue (`W_KING_CONTINUE` 2330, `continueKing()` resumes the invasion, Results or Dungeon) or New campaign (`W_KING_NEW_CAMPAIGN`, to KingSetup with `kingReplaceFromStart`; Cancel goes back to the lobby). Results allows `W_KING_NEW` after a loss or the Final Assault victory. Room menu shows places used/free and why a defender can't go in; recruit shows DP left and the target room. `loadKing` caps per-room kills/fled at `KING_MAX_ROOM_KILLS` (6 groups x 3); the old cap of 3 lost kills on reload with several hero groups.
+- **Demon King save slots and lobby (Claude)**: 3 slots, `KING_SLOT_FILES` (`demonking.txt` = slot 1, so old saves appear there; `demonking-2.txt`, `demonking-3.txt`); `kingSlot`, `kingFileName()`, `isKingSaveFile` (safe rename in `writeFile`). `openKing()` reads summaries with `readKingSlots()` (never touches `king`) and shows `State::KingStart` if any slot is used: slot cards `W_KING_SLOT`+i (open with `openKingSlot`, or start a new campaign in an empty one), `W_KING_SLOT_DELETE`+i (press twice, `kingDeleteArm`; also removes a copy next to the exe), `W_KING_NEW_CAMPAIGN` (first free slot). `startKingInSlot(slot, inherit)` sets `kingNewSlot`; the slot switches only on the difficulty Confirm. Results `W_KING_NEW` (after a loss or the Final Assault victory) uses a free slot, else replaces the current one. A fallen Roguelite that passes its Vault to a campaign in another slot has its own Vault emptied on disk (no item copies). Victory screen: Main menu / New campaign / Keep playing. `continueKing()` resumes the invasion, Results or Dungeon. Room menu shows places used/free and why a defender can't go in; recruit shows DP left and the target room. `loadKing` caps per-room kills/fled at `KING_MAX_ROOM_KILLS` (6 groups x 3); the old cap of 3 lost kills on reload with several hero groups.
 - **Altar cards** show You lose / You gain / Lasts (`lasts[]` in the altar drawing, from the real rules).
 - **Tests**: `tools/playthrough_test.cpp` plays Story Normal to the first boss and a 4-group Demon King invasion, saving, rebuilding the `Game` and reloading at every room; prints "Playthrough passed". `tools/render_benchmark.cpp` (link `-lGL`) prints frame-time percentiles, RSS, an estimate of texture MiB and per-layer timings; `DQ_RENDER_SOAK=1` adds the enter/exit memory soak.
 
 ## Working with the user
 
-- They play on **Windows**. Always ship a **Windows .exe** at `release/DungeonOfTheDemonQueen-windows.zip`. The zip holds the exe and `README.txt` with CRLF line endings.
+- They play on **Windows**. Always ship a **Windows .exe** at `release/DelveOrDefend-windows.zip` (the game was renamed from Dungeon of the Demon Queen; the user shares this zip on Discord). The zip holds `DelveOrDefend.exe` and `README.txt` with CRLF line endings. The save folder keeps its old name `DungeonOfTheDemonQueen` so saves carry over; don't rename it.
 - The exe must be **one standalone file**, with no DLLs. SFML, OpenAL, the font and all art are built in.
 - It must run **fullscreen with no black bars**.
 - **All game code stays in C++.** The Python scripts in `art/tools/` are only used to prepare the pictures.
@@ -179,12 +179,12 @@ mkdir -p /tmp/shots && DISPLAY=:92 /tmp/shot 3 8
 5. Build the exe:
    ```bash
    P=/tmp/win/prefix
-   x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -DSFML_STATIC -DAL_LIBTYPE_STATIC dungeon_sfml.cpp -o DungeonOfTheDemonQueen.exe \
+   x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -DSFML_STATIC -DAL_LIBTYPE_STATIC dungeon_sfml.cpp -o DelveOrDefend.exe \
      -I$P/include -L$P/lib -lsfml-graphics-s -lsfml-window-s -lsfml-audio-s -lsfml-system-s $P/lib/libOpenAL32.a \
      -lFLAC -lvorbisenc -lvorbisfile -lvorbis -logg -lfreetype -lopengl32 -lwinmm -lgdi32 -lole32 -loleaut32 -luuid -lavrt -lshlwapi \
      -static -mwindows
    ```
-6. Zip the exe with `release/README.txt` into `release/DungeonOfTheDemonQueen-windows.zip`. Keep CRLF line endings in `README.txt`.
+6. Zip the exe with `release/README.txt` into `release/DelveOrDefend-windows.zip`. Keep CRLF line endings in `README.txt`.
 
 Wine was broken in the old container, so the exe could not be run there. Test the same code on Linux instead.
 

@@ -1352,7 +1352,9 @@ void checkKingPlanningRoundTrip(Game& game) {
     const auto invalid = readKeyValues(KING_FILE);
     assert(!game.loadKing());
     game.openKing();
-    assert(game.kingUnreadable);
+    assert(game.state == State::KingStart && game.kingSlots[0].used);
+    game.kingActivate(W_KING_SLOT + 0);
+    assert(game.kingUnreadable && game.state == State::KingResults);
     game.kingActivate(W_KING_BACK);
     assert(readKeyValues(KING_FILE) == invalid);
     game.newKing();
@@ -1593,21 +1595,23 @@ void checkDemonKing(Game& game) {
     game.kingActivate(W_KING_TRAP);
     assert(game.king.slots[1].upgraded);
 
-    {   // A saved campaign asks to continue or start over, and an invasion in progress resumes.
+    {   // Saved campaigns live in slots: continue one, start a new one without losing the old, delete one.
         const int savedDp = game.king.dp;
+        assert(game.kingSlot == 0);
         game.kingActivate(W_KING_BACK);   // room menu -> dungeon
         game.kingActivate(W_KING_BACK);   // dungeon -> main menu
         assert(!game.kingActive && game.state == State::Menu);
         game.mode = MODE_DEMON_KING;
         game.openKing();
-        assert(game.state == State::KingStart && game.king.dp == savedDp && game.king.slots[1].upgraded);
+        assert(game.state == State::KingStart && game.kingSlots[0].used && game.kingSlots[0].readable);
+        assert(!game.kingSlots[1].used && !game.kingSlots[2].used && game.kingFreeSlot() == 1);
         game.layoutWidgets();
         game.kingActivate(W_KING_NEW_CAMPAIGN);
-        assert(game.state == State::KingSetup && game.kingReplacing);
+        assert(game.state == State::KingSetup && !game.kingReplacing && game.kingNewSlot == 1);
         game.kingActivate(W_KING_CANCEL);
-        assert(game.state == State::KingStart && game.king.dp == savedDp);
-        game.kingActivate(W_KING_CONTINUE);
-        assert(game.state == State::KingDungeon && game.king.dp == savedDp);
+        assert(game.state == State::KingStart);
+        game.kingActivate(W_KING_SLOT + 0);
+        assert(game.state == State::KingDungeon && game.king.dp == savedDp && game.king.slots[1].upgraded && game.kingSlot == 0);
         game.king.command = false;
         game.king.speed = 4;
         const auto beforeInvasion = game.king;
@@ -1618,17 +1622,19 @@ void checkDemonKing(Game& game) {
         game.kingActivate(W_KING_BACK);
         assert(!game.kingActive);
         game.openKing();
-        assert(game.state == State::KingStart && game.king.phase == KingPhase::Invasion);
-        game.kingActivate(W_KING_CONTINUE);
-        assert(game.state == State::Battle || game.state == State::KingTravel);
+        assert(game.state == State::KingStart && game.kingSlots[0].invading);
+        game.kingActivate(W_KING_SLOT + 0);
+        assert(game.king.phase == KingPhase::Invasion && (game.state == State::Battle || game.state == State::KingTravel));
         for (int frame = 0; frame < 30000 && game.king.phase == KingPhase::Invasion; ++frame) game.update(.12f);
         assert(game.state == State::KingResults);
-        // After the Final Assault the victory screen offers a new campaign as well as more play.
+        // After the Final Assault: keep playing or go to the menu; a new campaign goes to a free slot.
         game.king.completed = game.king.showVictory = true;
         game.king.loot.clear();
+        assert(game.saveKing());
+        const auto wonCampaign = readKeyValues(KING_SLOT_FILES[0]);
         game.layoutWidgets();
         game.kingActivate(W_KING_NEW);
-        assert(game.state == State::KingSetup && game.kingReplacing);
+        assert(game.state == State::KingSetup && !game.kingReplacing && game.kingNewSlot == 1);
         game.kingActivate(W_KING_CANCEL);
         assert(game.state == State::KingResults);
         game.kingActivate(W_KING_NEW);
@@ -1636,7 +1642,55 @@ void checkDemonKing(Game& game) {
         assert(game.state == State::KingDifficulty);
         game.kingActivate(W_KING_CONFIRM);
         assert(game.state == State::KingDungeon && !game.king.completed && game.king.serial == 0 && game.king.dp >= KING_START_DP);
-        game.king = beforeInvasion;   // carry on with the rest of the checks from the saved planning state
+        assert(game.kingSlot == 1 && fileExists(KING_SLOT_FILES[1]) && readKeyValues(KING_SLOT_FILES[0]) == wonCampaign);
+        // The lobby shows both; the won one says so. Delete needs two presses.
+        game.kingActivate(W_KING_BACK);
+        game.openKing();
+        assert(game.state == State::KingStart && game.kingSlots[0].completed && game.kingSlots[1].used && game.kingFreeSlot() == 2);
+        game.layoutWidgets();
+        game.kingActivate(W_KING_SLOT_DELETE + 1);
+        assert(fileExists(KING_SLOT_FILES[1]) && game.kingDeleteArm == 1);
+        game.kingActivate(W_KING_SLOT_DELETE + 1);
+        assert(!fileExists(KING_SLOT_FILES[1]) && !game.kingSlots[1].used && game.kingDeleteArm == -1);
+        assert(readKeyValues(KING_SLOT_FILES[0]) == wonCampaign);
+        // An empty slot card starts a new campaign there; with every slot used, New campaign is gone.
+        for (int slot : {1, 2}) {
+            game.kingActivate(W_KING_SLOT + slot);
+            assert(game.state == State::KingSetup && game.kingNewSlot == slot);
+            game.kingActivate(W_KING_CONFIRM);
+            game.kingActivate(W_KING_CONFIRM);
+            assert(game.state == State::KingDungeon && game.kingSlot == slot && fileExists(KING_SLOT_FILES[slot]));
+            game.kingActivate(W_KING_BACK);
+            game.openKing();
+        }
+        game.layoutWidgets();
+        assert(game.kingFreeSlot() < 0 && std::none_of(game.widgets.begin(), game.widgets.end(),
+               [](const Widget& w) { return w.id == W_KING_NEW_CAMPAIGN; }));
+        // A fallen Roguelite passes its Vault on once: the old save keeps the campaign but not the items.
+        game.kingActivate(W_KING_SLOT_DELETE + 2);
+        game.kingActivate(W_KING_SLOT_DELETE + 2);
+        game.kingActivate(W_KING_SLOT + 1);
+        assert(game.kingSlot == 1 && game.state == State::KingDungeon);
+        game.king.rule = KingRule::Roguelite;
+        game.king.lost = true;
+        game.king.phase = KingPhase::Results;
+        game.king.vault.clear();
+        game.king.vault.push_back(genItem(0, R_EPIC, 8, ClassType::Swordsman));
+        assert(game.saveKing());
+        game.state = State::KingResults;
+        game.kingActivate(W_KING_NEW);
+        assert(game.state == State::KingSetup && game.kingNewSlot == 2 && game.kingNewRule == KingRule::Roguelite);
+        game.kingActivate(W_KING_CONFIRM);
+        game.kingActivate(W_KING_CONFIRM);
+        const auto epic = [](const Item& it) { return it.rarity == R_EPIC; };
+        assert(game.kingSlot == 2 && std::count_if(game.king.recovered.begin(), game.king.recovered.end(), epic) +
+                                     std::count_if(game.king.vault.begin(), game.king.vault.end(), epic) >= 1);
+        game.kingSlot = 1;
+        assert(game.loadKing() && game.king.lost && game.king.vault.empty() && game.king.recovered.empty());
+        // Back to slot 1 alone, with the planning state the rest of the checks expect.
+        for (int slot : {1, 2}) { std::error_code ec; fs::remove(dataFile(KING_SLOT_FILES[slot]), ec); }
+        game.kingSlot = 0;
+        game.king = beforeInvasion;
         assert(game.saveKing());
         game.state = State::KingDungeon;
     }
@@ -1708,9 +1762,9 @@ void checkDemonKing(Game& game) {
         } else {
             assert(game.king.dp == 11);
             game.kingActivate(W_KING_NEW);
-            assert(game.state == State::KingSetup && game.kingReplacing);
+            assert(game.state == State::KingSetup && !game.kingReplacing && game.kingNewSlot == 1);
             game.kingActivate(W_KING_CANCEL);
-            assert(game.loadKing() && game.king.wins == 9);
+            assert(game.state == State::KingResults && game.kingSlot == 0 && game.loadKing() && game.king.wins == 9);
         }
     }
 

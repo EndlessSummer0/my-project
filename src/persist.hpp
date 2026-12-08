@@ -83,7 +83,7 @@ bool writeFile(const char* name, const std::string& text) {
         if (!out) return false;
     }
     std::error_code ec;
-    if (std::string_view(name) == KING_FILE || std::string_view(name) == KING_DAILY_FILE) {
+    if (isKingSaveFile(name)) {
 #ifdef _WIN32
         constexpr unsigned long replaceAndFlush = 0x1 | 0x8;
         return MoveFileExW(tmp.c_str(), target.c_str(), replaceAndFlush) != 0;

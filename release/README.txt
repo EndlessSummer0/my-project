@@ -1,10 +1,11 @@
-Dungeon of the Demon Queen - Windows build
+Delve or Defend - Windows build
+(formerly "Dungeon of the Demon Queen")
 
-Double-click DungeonOfTheDemonQueen.exe to play. It starts in full screen.
+Double-click DelveOrDefend.exe to play. It starts in full screen.
 Press F11 (or Alt+Enter) to switch between full screen and a window.
 No DLLs or other files are needed: SFML, OpenAL (sound) and the font are all built into the exe.
 Your settings, achievements and saved run are kept in %APPDATA%\DungeonOfTheDemonQueen
-(the Options screen shows the folder), so the exe can be in any folder.
+(the old folder name is kept so your saves carry over; the Options screen shows the folder), so the exe can be in any folder.
 
 Heroes Mode menu
   Start Campaign -> pick a mode (Story, Infinite, Daily) -> a difficulty -> your hero and relic -> Start Run.
@@ -92,15 +93,20 @@ Demon King
   Downed defenders are marked as needing healing and free up their room slot.
   Daily Demon King has a date-seeded, 10-invasion challenge. The first attempt counts toward the daily record.
   The regular campaign uses demonking.txt. The daily uses demonking-daily.txt.
-  Opening a saved campaign now asks: Continue campaign, or New campaign (replaces the save,
-    then you choose the rules). After you win the Final Assault or lose, Results also has New campaign.
+  Saved campaigns: up to 3 Demon King campaigns are kept side by side. Opening Demon King mode
+    lists them: pick one to continue, press Delete twice to erase one, or start a New campaign in a
+    free slot. A new campaign never replaces a saved one (only when all 3 slots are full and you
+    start over from a finished campaign does the setup screen ask to replace it).
+    A campaign from an older version shows up as slot 1.
+  Winning the Final Assault (invasion 30) shows a victory screen: Keep playing, start a New campaign,
+    or go back to the Main menu. The campaign stays saved.
   Rooms show places used and free, and why a defender can't go there (full, too big, or
     already has an awakened defender). Recruiting shows the DP left and where the defender goes.
 
 Defense 28 preview (new Hard Demon King campaigns only)
   From PowerShell in the extracted folder:
     $env:DQ_HARD_DEFENSE = "28"
-    .\DungeonOfTheDemonQueen.exe
+    .\DelveOrDefend.exe
   Test using a disposable Windows account. Create a new Hard campaign, play an
   invasion, return to the menu, and use Open campaign to verify that it continues.
   This cross-built preview still needs a native Windows playtest.

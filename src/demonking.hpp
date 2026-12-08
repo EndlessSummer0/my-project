@@ -209,12 +209,12 @@ bool Game::saveKing() {
         for (int field : partyCheckpoint) out << ' ' << field;
         out << '\n';
     }
-    kingSaveFailed = !writeFile(kingDailySlot ? KING_DAILY_FILE : KING_FILE, out.str());
+    kingSaveFailed = !writeFile(kingFileName(), out.str());
     return !kingSaveFailed;
 }
 
 bool Game::loadKing() {
-    const auto kv = readKeyValues(kingDailySlot ? KING_DAILY_FILE : KING_FILE);
+    const auto kv = readKeyValues(kingFileName());
     const auto meta = getInts(kv, "campaign");
     const auto rooms = getInts(kv, "rooms");
     const auto kills = getInts(kv, "kills");
@@ -484,28 +484,87 @@ void Game::openKing() {
     difficulty = 1;
     kingStepDebt = 0.f;
     kingUnreadable = false;
+    kingSaveFailed = false;
     kingSelected = 0;
+    kingDeleteArm = -1;
     runActive = false;
     focusId = -1;
     log.clear();
     clearEffects();
-    if (!loadKing()) {
-        if (fileExists(KING_FILE)) {
-            // Leave an unreadable file in place until the player explicitly starts a campaign.
-            king = KingCampaign{};
-            king.phase = KingPhase::Results;
-            king.lost = true;
-            kingSaveFailed = kingUnreadable = true;
-            state = State::KingResults;
-        } else { kingNewRule = KingRule::Roguelike; kingReplacing = false; state = State::KingSetup; }
-    } else {
-        // A saved campaign: let the player continue it or start a new one.
-        if (king.phase != KingPhase::Invasion && king.lost && king.wins > profile.demonKingBest) {
-            profile.demonKingBest = king.wins;
+    king = KingCampaign{};
+    readKingSlots();
+    bool any = false;
+    for (const auto& slot : kingSlots) {
+        any = any || slot.used;
+        if (slot.readable && slot.lost && slot.wins > profile.demonKingBest) {
+            profile.demonKingBest = slot.wins;
             saveProfile();
         }
-        state = State::KingStart;
     }
+    if (any) state = State::KingStart;   // saved campaigns: continue one, delete one or start a new one
+    else { kingReplaceFromStart = false; startKingInSlot(0, false); }
+    focusId = -1;
+}
+
+// A short summary of every save slot, read without touching the open campaign.
+void Game::readKingSlots() {
+    for (int i = 0; i < KING_SAVE_SLOTS; ++i) {
+        KingSlotInfo info;
+        info.used = fileExists(KING_SLOT_FILES[i]);
+        if (info.used) {
+            const auto kv = readKeyValues(KING_SLOT_FILES[i]);
+            const auto meta = getInts(kv, "campaign");
+            const auto progress = getInts(kv, "progress");
+            const auto final = getInts(kv, "kingFinal");
+            info.readable = getInt(kv, "version", 0) == 1 && meta.size() == 11 && progress.size() >= 2;
+            if (info.readable) {
+                info.invading = meta[0] == static_cast<int>(KingPhase::Invasion);
+                info.wins = std::max(0, meta[2]);
+                info.serial = std::max(0, meta[4]);
+                info.lost = meta[5] != 0;
+                info.rule = std::clamp(progress[1], 0, 2);
+                info.difficulty = std::clamp(getInt(kv, "kingDifficulty", 1), 0, 2);
+                info.completed = final.size() > 9 && final[9] != 0;
+            }
+        }
+        kingSlots[i] = info;
+    }
+}
+
+int Game::kingFreeSlot() const {
+    for (int i = 0; i < KING_SAVE_SLOTS; ++i) if (!kingSlots[i].used) return i;
+    return -1;
+}
+
+// Opens the campaign saved in a slot and picks it up where it was left.
+void Game::openKingSlot(int slot) {
+    kingSlot = std::clamp(slot, 0, KING_SAVE_SLOTS - 1);
+    kingDeleteArm = -1;
+    focusId = -1;
+    if (!loadKing()) {
+        // Leave an unreadable file in place until the player deletes it or starts a campaign over it.
+        king = KingCampaign{};
+        king.phase = KingPhase::Results;
+        king.lost = true;
+        kingSaveFailed = kingUnreadable = true;
+        state = State::KingResults;
+        return;
+    }
+    if (king.phase != KingPhase::Invasion && king.lost && king.wins > profile.demonKingBest) {
+        profile.demonKingBest = king.wins;
+        saveProfile();
+    }
+    continueKing();
+}
+
+// Goes to the rule and difficulty screens for a new campaign that will be saved in this slot.
+void Game::startKingInSlot(int slot, bool inheritFromLoaded) {
+    kingNewSlot = std::clamp(slot, 0, KING_SAVE_SLOTS - 1);
+    kingNewInherit = inheritFromLoaded;
+    kingReplacing = kingSlots[kingNewSlot].used;
+    kingNewRule = inheritFromLoaded ? king.rule : KingRule::Roguelike;
+    kingDeleteArm = -1;
+    state = State::KingSetup;
     focusId = -1;
 }
 
@@ -1141,6 +1200,8 @@ sf::FloatRect kingTypeCard(int i) { return {24.f + 152.f * i, 181.f, 144.f, 28.f
 const sf::FloatRect KING_DAILY_BEGIN_BUTTON{448.f, 465.f, 176.f, 34.f};
 sf::FloatRect kingDailyChoice(int i) { return {92.f, 174.f + i * 70.f, 616.f, 55.f}; }
 sf::FloatRect kingPanelChoice(int i) { return {92.f, 126.f + 82.f * i, 616.f, 55.f}; }
+sf::FloatRect kingSlotCard(int i) { return {40.f, 124.f + 84.f * i, 600.f, 70.f}; }
+sf::FloatRect kingSlotDelete(int i) { return {650.f, 139.f + 84.f * i, 110.f, 40.f}; }
 sf::FloatRect kingBattleChoice(int i) { return {110.f + 199.f * i, 428.f, 188.f, 32.f}; }
 sf::FloatRect partyTargetButton(int i) { return {28.f + 158.f * i, 414.f, 148.f, 34.f}; }
 const sf::FloatRect KING_CONTROL_BUTTON{177.f, 465.f, 144.f, 34.f};
@@ -1188,8 +1249,11 @@ void Game::kingWidgets() {
             }
             break;
         case State::KingStart:
-            addWidget(kingPanelChoice(0), W_KING_CONTINUE);
-            addWidget(kingPanelChoice(1), W_KING_NEW_CAMPAIGN);
+            for (int i = 0; i < KING_SAVE_SLOTS; ++i) {
+                addWidget(kingSlotCard(i), W_KING_SLOT + i);
+                if (kingSlots[i].used) addWidget(kingSlotDelete(i), W_KING_SLOT_DELETE + i);
+            }
+            if (kingFreeSlot() >= 0) addWidget(kingAction(4), W_KING_NEW_CAMPAIGN);
             addWidget(kingAction(0), W_KING_BACK);
             break;
         case State::KingSetup:
@@ -1437,12 +1501,27 @@ void Game::kingActivate(int id) {
         return;
     }
     if (state == State::KingStart) {
-        if (id == W_KING_CONTINUE) continueKing();
-        if (id == W_KING_NEW_CAMPAIGN) {
-            kingNewRule = king.rule;
-            kingReplacing = kingReplaceFromStart = true;
-            state = State::KingSetup;
+        const int armed = kingDeleteArm;
+        kingDeleteArm = -1;
+        if (id >= W_KING_SLOT && id < W_KING_SLOT + KING_SAVE_SLOTS) {
+            const int slot = id - W_KING_SLOT;
+            kingReplaceFromStart = true;
+            if (kingSlots[slot].used) openKingSlot(slot);
+            else startKingInSlot(slot, false);
+        } else if (id >= W_KING_SLOT_DELETE && id < W_KING_SLOT_DELETE + KING_SAVE_SLOTS) {
+            const int slot = id - W_KING_SLOT_DELETE;
+            if (armed != slot) { kingDeleteArm = slot; audio.play(Sfx::Error, 50.f); return; }   // press again to delete
+            std::error_code ec;
+            fs::remove(dataFile(KING_SLOT_FILES[slot]), ec);
+            fs::remove(exeDir() / KING_SLOT_FILES[slot], ec);   // an old copy next to the exe would come back otherwise
+            readKingSlots();
+            kingSaveFailed = kingSlots[slot].used;
+            if (!kingSaveFailed) addLog(F("Campaign {0} deleted.", slot + 1));
+            audio.play(Sfx::Smash, 60.f);
             focusId = -1;
+        } else if (id == W_KING_NEW_CAMPAIGN && kingFreeSlot() >= 0) {
+            kingReplaceFromStart = true;
+            startKingInSlot(kingFreeSlot(), false);
         }
         return;
     }
@@ -1450,7 +1529,8 @@ void Game::kingActivate(int id) {
         if (id >= W_KING_RULE && id < W_KING_RULE + 3) kingNewRule = static_cast<KingRule>(id - W_KING_RULE);
         if (id == W_KING_CONFIRM) { state = State::KingDifficulty; kingNewDifficulty = 1; focusId = -1; }
         if (id == W_KING_CANCEL) {
-            if (kingReplacing) state = kingReplaceFromStart ? State::KingStart : State::KingResults;
+            if (kingReplaceFromStart) { readKingSlots(); state = State::KingStart; }
+            else if (kingReplacing || king.phase == KingPhase::Results) state = State::KingResults;
             else { state = State::Menu; kingActive = false; difficulty = kingPreviousDifficulty; }
             focusId = -1;
         }
@@ -1458,7 +1538,22 @@ void Game::kingActivate(int id) {
     }
     if (state == State::KingDifficulty) {
         if (id >= W_KING_DIFFICULTY && id < W_KING_DIFFICULTY + 3) kingNewDifficulty = id - W_KING_DIFFICULTY;
-        if (id == W_KING_CONFIRM) { kingReplaceFromStart = false; newKing(); }
+        if (id == W_KING_CONFIRM) {
+            kingReplaceFromStart = false;
+            const bool inherit = kingNewInherit && king.lost && king.rule == KingRule::Roguelite && kingNewRule == KingRule::Roguelite;
+            if (!inherit) king = KingCampaign{};
+            else if (kingNewSlot != kingSlot && !kingDailySlot) {
+                // The fallen campaign stays saved in its own slot, but its items move on: empty its Vault
+                // there so they can't be passed on twice.
+                KingCampaign fallen = king;
+                king.vault.clear();
+                king.recovered.clear();
+                saveKing();
+                king = std::move(fallen);
+            }
+            if (!kingDailySlot) kingSlot = kingNewSlot;
+            newKing();
+        }
         if (id == W_KING_CANCEL) { state = State::KingSetup; focusId = -1; }
         return;
     }
@@ -1509,11 +1604,12 @@ void Game::kingActivate(int id) {
             return;
         }
         if (id == W_KING_NEW && (king.lost || king.showVictory)) {
-            kingNewRule = king.rule;
-            kingReplacing = true;
+            // A new campaign goes to a free slot, so this one stays saved; only with every slot in use
+            // does it replace this one (the setup screen says so).
+            readKingSlots();
+            const int free = kingFreeSlot();
             kingReplaceFromStart = false;
-            state = State::KingSetup;
-            focusId = -1;
+            startKingInSlot(free >= 0 ? free : kingSlot, true);
         } else if (id == W_KING_NEXT && (!king.lost || king.rule == KingRule::Persistent)) {
             if (king.pendingEvent >= 0) { state = State::KingEvent; focusId = -1; return; }
             KingCampaign before = king;
@@ -1805,9 +1901,10 @@ void Game::drawKing() {
     drawBackdrop();
     drawTitle(T(state == State::KingRecruit ? "Recruit defenders" : state == State::KingResults ? "Invasion results" : "Demon King"),
               18.f, 29, heading);
-    drawText(window, F("{0} DP | Defenses won: {1}", king.dp, king.wins), 400.f, 57.f, 15, copy, true);
+    if (state != State::KingStart)
+        drawText(window, F("{0} DP | Defenses won: {1}", king.dp, king.wins), 400.f, 57.f, 15, copy, true);
     if (state != State::KingSetup && state != State::KingDifficulty)
-        drawButton(window, kingAction(0), T(state == State::KingRecruit || state == State::KingManage || state == State::KingPerks || state == State::KingRoomMenu || state == State::KingHistory || state == State::KingHelp ? "Back" : "Menu"),
+        drawButton(window, kingAction(0), T(state == State::KingResults && king.showVictory ? "Main menu" : state == State::KingRecruit || state == State::KingManage || state == State::KingPerks || state == State::KingRoomMenu || state == State::KingHistory || state == State::KingHelp ? "Back" : "Menu"),
                    focused(W_KING_BACK));
     const float noticeY = state == State::KingRoomMenu ? 77.f : state == State::KingDungeon ? 402.f : 443.f;
     if (kingSaveFailed)
@@ -1824,23 +1921,39 @@ void Game::drawKing() {
         return;
     }
     if (state == State::KingStart) {
-        drawTitle(T("Saved campaign"), 86.f, 23, heading);
-        const bool over = king.lost && king.rule != KingRule::Persistent;
-        const std::string where = over ? std::string(T("This campaign is over."))
-            : king.phase == KingPhase::Invasion ? std::string(T("An invasion is under way."))
-            : king.completed ? std::string(T("All invasions won. The defense goes on."))
-            : F("Next: invasion {0} of {1}", std::min(king.serial + 1, kingGoal()), kingGoal());
-        const auto keep = kingPanelChoice(0);
-        drawCard(window, keep, focused(W_KING_CONTINUE), true, heading);
-        drawText(window, T(over ? "See the results" : "Continue campaign"), keep.left + 10.f, keep.top + 6.f, 15, heading);
-        drawTextFit(window, F("{0} · {1} · {2}", T(DIFFICULTIES[std::clamp(king.difficulty, 0, 2)].name),
-                              T(KING_RULES[static_cast<int>(king.rule)]), where),
-                    keep.left + 10.f, keep.top + 30.f, 14, keep.width - 20.f, copy);
-        const auto fresh = kingPanelChoice(1);
-        drawCard(window, fresh, focused(W_KING_NEW_CAMPAIGN), true, heading);
-        drawText(window, T("New campaign"), fresh.left + 10.f, fresh.top + 6.f, 15, heading);
-        drawTextFit(window, T("Replaces the saved campaign. Choose the rules next."),
-                    fresh.left + 10.f, fresh.top + 30.f, 14, fresh.width - 20.f, copy);
+        drawTitle(T("Saved campaigns"), 86.f, 23, heading);
+        for (int i = 0; i < KING_SAVE_SLOTS; ++i) {
+            const auto& slot = kingSlots[i];
+            const auto card = kingSlotCard(i);
+            drawCard(window, card, focused(W_KING_SLOT + i), true, slot.used ? heading : sf::Color(110, 88, 132));
+            std::string title, line;
+            if (!slot.used) {
+                title = F("Slot {0}: empty", i + 1);
+                line = T("Start a new campaign here.");
+            } else if (!slot.readable) {
+                title = F("Slot {0}: unreadable save", i + 1);
+                line = T("The file is kept as it is. Delete it to free the slot.");
+            } else {
+                const bool over = slot.lost && slot.rule != static_cast<int>(KingRule::Persistent);
+                title = F("Slot {0}: {1}", i + 1, T(over ? "See the results" : "Continue campaign"));
+                const std::string where = over ? F("Fell after {0} wins", slot.wins)
+                    : slot.invading ? std::string(T("An invasion is under way."))
+                    : slot.completed ? F("Won: {0} of {1} invasions. The defense goes on.", std::max(slot.wins, kingGoal()), kingGoal())
+                    : F("Next: invasion {0} of {1}", std::min(slot.serial + 1, kingGoal()), kingGoal());
+                line = F("{0} · {1} · {2}", T(DIFFICULTIES[slot.difficulty].name), T(KING_RULES[slot.rule]), where);
+            }
+            drawText(window, title, card.left + 12.f, card.top + 8.f, 16, heading);
+            drawTextFit(window, line, card.left + 12.f, card.top + 38.f, 14, card.width - 24.f, copy);
+            if (slot.used)
+                drawButton(window, kingSlotDelete(i), T(kingDeleteArm == i ? "Sure? Delete" : "Delete"),
+                           focused(W_KING_SLOT_DELETE + i), true, "", kingDeleteArm == i ? 11 : 14);
+        }
+        const int free = kingFreeSlot();
+        drawTextFit(window, kingDeleteArm >= 0 ? F("Press Delete again to erase slot {0} for good.", kingDeleteArm + 1)
+                            : free >= 0 ? std::string(T("A new campaign never replaces a saved one."))
+                                        : std::string(T("All slots are in use. Delete a campaign to start a new one.")),
+                    400.f, 384.f, 14, 720.f, kingDeleteArm >= 0 ? sf::Color(255, 160, 130) : copy, true);
+        if (free >= 0) drawButton(window, kingAction(4), T("New campaign"), focused(W_KING_NEW_CAMPAIGN));
         return;
     }
     if (state == State::KingHelp) {
@@ -2030,6 +2143,8 @@ void Game::drawKing() {
         for (int i = 0; i < 8; ++i)
             drawTextFit(window, lines[i], 96.f + (i % 2) * 351.f, 185.f + (i / 2) * 48.f, 16, 334.f, copy);
         drawPartyResults(390.f);
+        drawTextFit(window, T("You won the campaign! Keep playing, or go back to the main menu. It stays saved."),
+                    400.f, 148.f, 14, 720.f, sf::Color(255, 215, 117), true);
         drawButton(window, kingAction(4), T(!king.loot.empty() ? "Review loot" : "Keep playing"),
                    focused(!king.loot.empty() ? W_KING_LOOT : W_KING_NEXT));
         if (king.loot.empty()) drawButton(window, kingAction(3), T("New campaign"), focused(W_KING_NEW));

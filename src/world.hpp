@@ -44,12 +44,12 @@ void Game::createWindow(bool fs) {
     settings.fullscreen = fs;
     const sf::VideoMode desktop = sf::VideoMode::getDesktopMode();
     if (fs) {
-        window.create(desktop, "Dungeon of the Demon Queen", sf::Style::Fullscreen);
+        window.create(desktop, "Delve or Defend", sf::Style::Fullscreen);
     } else {
         // biggest size that fits comfortably on the desktop, keeping the game's shape
         const float k = std::max(1.f, std::min(desktop.width * 0.85f / WIN_W, desktop.height * 0.85f / WIN_H));
         window.create(sf::VideoMode(static_cast<unsigned>(WIN_W * k), static_cast<unsigned>(WIN_H * k)),
-                      "Dungeon of the Demon Queen", sf::Style::Default);
+                      "Delve or Defend", sf::Style::Default);
     }
     // VSync gives the smoothest motion (frames line up with the screen refresh).
     // run() caps rendering at 60 FPS if synchronization is unavailable or the display refreshes faster.

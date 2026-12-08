@@ -203,8 +203,8 @@ int main() {
             king = std::make_unique<Game>();
             king->mode = MODE_DEMON_KING;
             king->openKing();
-            expect(king->state == State::KingStart, "Demon King reopens on the Continue / New campaign screen");
-            king->kingActivate(W_KING_CONTINUE);
+            expect(king->state == State::KingStart && king->kingSlots[0].invading, "Demon King reopens on the saved campaigns screen");
+            king->kingActivate(W_KING_SLOT + 0);
             expect(king->king.phase == KingPhase::Invasion, "invasion still running after Continue");
             const auto after = state(*king);
             if (before != after) {

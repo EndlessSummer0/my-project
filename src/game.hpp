@@ -777,6 +777,18 @@ struct Game {
     bool kingReleased = false;
     bool kingChoosingHeal = false, kingConfirmEvolution = false, kingReplacing = false;
     bool kingReplaceFromStart = false;   // the replace-campaign screens were opened from the Continue / New campaign choice
+    // Campaign save slots: which one is open, a short summary of each for the lobby, and the slot whose
+    // Delete was pressed once (a second press deletes it).
+    struct KingSlotInfo { bool used = false, readable = false, lost = false, completed = false, invading = false;
+                          int wins = 0, serial = 0, difficulty = 1, rule = 0; };
+    std::array<KingSlotInfo, KING_SAVE_SLOTS> kingSlots{};
+    int kingSlot = 0, kingDeleteArm = -1, kingNewSlot = 0;
+    bool kingNewInherit = false;   // a Roguelite that fell passes its Vault on to the new campaign
+    const char* kingFileName() const { return kingDailySlot ? KING_DAILY_FILE : KING_SLOT_FILES[kingSlot]; }
+    void readKingSlots();
+    int kingFreeSlot() const;
+    void openKingSlot(int slot);
+    void startKingInSlot(int slot, bool inheritFromLoaded);
     int kingManagedUnit = 0, kingKiller = -1;
     KingRule kingNewRule = KingRule::Roguelike;
     std::pair<Intent, int> kingSpecial(int fi) const;

@@ -25,6 +25,13 @@ constexpr int KING_LEVEL_GROWTH[3] = {35, 38, 45};
 // Extra levels for the Hero Champion who leads the Final Assault.
 constexpr int KING_CHAMPION_LEVELS = 3;
 constexpr const char* KING_FILE = "demonking.txt";
+// Campaign save slots. Slot 1 keeps the old file name, so a campaign from an older version shows up there.
+constexpr int KING_SAVE_SLOTS = 3;
+constexpr const char* KING_SLOT_FILES[KING_SAVE_SLOTS] = {KING_FILE, "demonking-2.txt", "demonking-3.txt"};
+inline bool isKingSaveFile(std::string_view name) {
+    for (const char* f : KING_SLOT_FILES) if (name == f) return true;
+    return name == "demonking-daily.txt";
+}
 constexpr const char* KING_ROOM_NAMES[] = {"Combat", "Trap", "Regeneration", "Throne", "Curse room", "Treasure room"};
 enum class KingFamily { Beast, Undead, Brute, Arcane, Fiend };
 constexpr const char* KING_FAMILIES[] = {"Beasts", "Undead", "Brutes", "Arcane", "Fiends"};
@@ -221,7 +228,7 @@ enum KingWidget {
     W_KING_VAULT_ITEM = 2240, W_KING_EVENT_CHOICE = 2260, W_KING_SKIP = 2270, W_KING_UPGRADE, W_KING_HELP, W_KING_BOOK, W_KING_BOOK_CATEGORY, W_KING_BOOK_FAMILY,
     W_KING_BOOK_SORT, W_KING_BOOK_PREV, W_KING_BOOK_NEXT, W_KING_DAILY, W_KING_DAILY_RESUME, W_KING_DAILY_RECRUIT, W_KING_DAILY_BEGIN = 2300, W_KING_DAILY_BACKUP,
     W_KING_AWAKEN_ROYAL = 2320, W_KING_AWAKEN_UNIT = 2322, W_KING_DECREE,
-    W_KING_CONTINUE = 2330, W_KING_NEW_CAMPAIGN
+    W_KING_CONTINUE = 2330, W_KING_NEW_CAMPAIGN, W_KING_SLOT = 2332, W_KING_SLOT_DELETE = 2335
 };
 
 static_assert(W_KING_RULE + 3 <= W_KING_CONFIRM && W_KING_SET_ROOM + 5 <= W_KING_CONTROL);
