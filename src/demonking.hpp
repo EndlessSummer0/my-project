@@ -2254,6 +2254,12 @@ void Game::drawKing() {
     }
     if (king.defense28() && kingSelected != 0 && kingSelected != KING_THRONE)
         drawKingEditPreview(king.built & ~(1u << kingSelected), 447.f);
+    if (king.slots[kingSelected].type == KingRoom::Trap) {   // the exact change, before paying for it
+        const int scale = 100 + 25 * (king.slots[kingSelected].level - 1);
+        drawTextFit(window, king.slots[kingSelected].upgraded ? F("Trap hits each hero for {0} damage", 28 * scale / 100)
+                                                              : F("Trap upgrade: damage per hero {0} > {1}", 16 * scale / 100, 28 * scale / 100),
+                    400.f, 250.f, 14, 735.f, copy, true);
+    }
     if (king.slots[kingSelected].type == KingRoom::Trap && !king.slots[kingSelected].upgraded)
         drawButton(window, kingAction(2), F("Upgrade trap: {0} DP", KING_TRAP_UPGRADE), focused(W_KING_TRAP),
                    king.dp >= KING_TRAP_UPGRADE, "", 12);

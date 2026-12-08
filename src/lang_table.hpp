@@ -366,7 +366,7 @@ const TrEntry TR_TABLE[] = {
     {"Takes more damage from {0}", {"Recibe más daño de {0}", "Recebe mais dano de {0}", "Subit plus de dégâts de type {0}"}},
     {"Recovering", {"Recuperándose", "Em recuperação", "En récupération"}},
     {"{0}: {1} DP", {"{0}: {1} PD", "{0}: {1} PD", "{0} : {1} PD"}},
-    {"Upgrade trap: {0} DP", {"Mejorar: {0} PD", "Melhorar: {0} PD", "Améliorer : {0} PD"}},
+    {"Upgrade trap: {0} DP", {"Mejorar trampa: {0} PD", "Melhorar armadilha: {0} PD", "Améliorer piège : {0} PD"}},
     {"Recruit", {"Reclutar", "Recrutar", "Recruter"}},
     {"Start invasion", {"Iniciar invasión", "Iniciar invasão", "Lancer l’invasion"}},
     {"Room {0} of 5 | Invader {1} of {2}", {"Sala {0}/5 · Invasor {1}/{2}", "Sala {0}/5 · Invasor {1}/{2}", "Salle {0}/5 · Envahisseur {1}/{2}"}},
@@ -1872,4 +1872,6 @@ const TrEntry TR_TABLE[] = {
     {"Rune Break counts one extra rune. Rune Hammer boosts the attacks that build runes, and Quick Etching makes skills cheaper.", {"Rompe Runas cuenta una runa extra. Martillo Rúnico mejora los ataques que crean runas y Grabado Rápido abarata las habilidades.", "Quebra-Runa conta uma runa extra. Martelo Rúnico melhora os ataques que criam runas e Gravação Rápida barateia as habilidades.", "Brise-rune compte une rune de plus. Marteau runique renforce les attaques qui créent des runes et Gravure rapide rend les compétences moins chères."}},
     {"Roster full: {0}/{1} defenders", {"Plantilla llena: {0}/{1} defensores", "Elenco cheio: {0}/{1} defensores", "Effectif complet : {0}/{1} défenseurs"}},
     {"Needs {0} more DP", {"Faltan {0} PD", "Faltam {0} PD", "Il manque {0} PD"}},
+    {"Trap hits each hero for {0} damage", {"La trampa golpea a cada héroe por {0} de daño", "A armadilha causa {0} de dano a cada herói", "Le piège inflige {0} dégâts à chaque héros"}},
+    {"Trap upgrade: damage per hero {0} > {1}", {"Mejora de trampa: daño por héroe {0} > {1}", "Melhoria da armadilha: dano por herói {0} > {1}", "Amélioration du piège : dégâts par héros {0} > {1}"}},
 };
