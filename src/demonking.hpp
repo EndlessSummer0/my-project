@@ -480,6 +480,8 @@ int Game::kingDefenderMax(const KingDefender& unit) const {
 void Game::openKing() {
     kingDailySlot = false;
     kingActive = true;
+    audio.useMusicSet(2);   // the Demon King's songs; the Heroes Mode ones are freed
+    audio.playTrack(Track::KingPrep, 1.f, 1.5f);
     kingPreviousDifficulty = difficulty;
     difficulty = 1;
     kingStepDebt = 0.f;
@@ -781,6 +783,7 @@ void Game::advanceKing() {
     state = State::KingTravel;
     focusId = -1;
     kingTravel = 0.75f;
+    if (king.slots[king.room].type != KingRoom::Throne) audio.playTrack(Track::KingInvasion, 1.f, 1.2f);
 }
 
 void Game::enterKingRoom() {
@@ -1125,7 +1128,7 @@ void Game::finishInvasion(bool won) {
     state = State::KingResults;
     battleMob = -1;
     focusId = -1;
-    audio.playTrack(Track::Calm);
+    audio.playTrack(Track::KingPrep, 1.f, 2.5f);   // a slow fade back to the quiet version
 }
 
 void Game::updateKing(float dt) {
@@ -1463,6 +1466,7 @@ void Game::kingActivate(int id) {
             battleMob = -1;
             clearEffects();
             audio.playTrack(Track::Menu);
+            audio.useMusicSet(1);
         }
         focusId = -1;
         return;
@@ -1539,7 +1543,7 @@ void Game::kingActivate(int id) {
         if (id == W_KING_CANCEL) {
             if (kingReplaceFromStart) { readKingSlots(); state = State::KingStart; }
             else if (kingReplacing || king.phase == KingPhase::Results) state = State::KingResults;
-            else { state = State::Menu; kingActive = false; difficulty = kingPreviousDifficulty; }
+            else { state = State::Menu; kingActive = false; difficulty = kingPreviousDifficulty; audio.playTrack(Track::Menu); audio.useMusicSet(1); }
             focusId = -1;
         }
         return;
@@ -3892,6 +3896,8 @@ int Game::kingDailyScore() const {
 void Game::openKingDaily() {
     kingDailySlot = true;
     kingActive = true;
+    audio.useMusicSet(2);
+    audio.playTrack(Track::KingPrep, 1.f, 1.5f);
     kingPreviousDifficulty = difficulty;
     kingUnreadable = kingSaveFailed = false;
     kingDailyChoiceIndex = -1;

@@ -53,6 +53,11 @@ Heroes Mode menu
     boss and mini-boss has its own call before its big move. Misses, blocks and crits each sound
     different from a normal hit. The campfire crackles, the smith's hammer rings on the anvil,
     and Demon King invasions sound a horn, a room-lost toll and a throne alarm.
+  New music: exploring has low strings and a slow heartbeat, cursed altars add an uneasy layer,
+    the campfire and shops play a warmer version of the hero theme, and the Demon Queen's battle
+    turns that theme against you, growing fiercer in her second phase. Demon King mode has one
+    theme that grows from quiet planning to the invasion to the fight at the throne, without
+    starting over. After a battle, the exploring music carries on where it stopped.
   Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.

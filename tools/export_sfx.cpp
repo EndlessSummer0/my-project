@@ -15,4 +15,23 @@ int main(int argc, char** argv) {
         a.buffers[i].saveToFile(std::string(argv[1]) + "/" + SFX_N[i] + ".wav");
     }
     std::cout << "sfx bytes " << total << "\n";
+    static const char* TRACK_N[] = {"None", "Menu", "Explore", "Battle", "Boss", "Calm", "ExploreAltar", "Queen", "QueenRage",
+                                    "KingPrep", "KingInvasion", "KingThrone"};
+    static_assert(std::size(TRACK_N) == static_cast<std::size_t>(Track::Count), "update TRACK_N");
+    size_t musicBytes = 0;
+    for (int set = 1; set <= 2; ++set) {   // Heroes Mode songs, then the Demon King's (only one set is kept at a time)
+        c.restart();
+        a.useMusicSet(set);
+        a.finishMusic();
+        size_t setBytes = 0;
+        for (int i = 1; i < (int)Track::Count; ++i) {
+            setBytes += a.trackBufs[i].getSampleCount() * 2;
+            if (!Audio::inMusicSet((Track)i, set) || (set == 2 && i == (int)Track::Menu)) continue;
+            musicBytes += a.trackBufs[i].getSampleCount() * 2;
+            a.trackBufs[i].saveToFile(std::string(argv[1]) + "/music_" + TRACK_N[i] + ".wav");
+            std::cout << "music_" << TRACK_N[i] << " " << a.trackBufs[i].getDuration().asSeconds() << " s, gain " << a.trackGain[i] << "\n";
+        }
+        std::cout << "set " << set << ": made in " << c.getElapsedTime().asMilliseconds() << " ms, in memory " << setBytes << " bytes\n";
+    }
+    std::cout << "music bytes " << musicBytes << "\n";
 }

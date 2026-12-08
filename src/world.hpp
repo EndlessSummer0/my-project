@@ -416,7 +416,8 @@ void Game::loadRoom(int savedEntryKills) {
     fade = 1.f;
     const Track tr = nodeType == NodeType::Boss ? Track::Boss
                    : (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Cursed) ? Track::Explore
-                                                                                                                   : Track::Calm;
+                   : nodeType == NodeType::Altar ? Track::ExploreAltar   // the exploration theme with its unsettling layer
+                                                 : Track::Calm;
     audio.playTrack(tr, themeDef().musicPitch);
     addLog(F("Depth {0}: {1}", depth, T(themeDef().name)));
     if (nodeType == NodeType::Boss) {

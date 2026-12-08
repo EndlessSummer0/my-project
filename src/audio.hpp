@@ -104,7 +104,17 @@ std::vector<sf::Int16> synth(const std::vector<Layer>& layers) {
 // A tiny step sequencer: every track is 8 bars of 16 steps with a chord progression,
 // bass, arpeggio, pad, an optional melody and drums. Notes that ring past the end of
 // the loop wrap around to the start, so every track loops seamlessly.
-enum class Track { None, Menu, Explore, Battle, Boss, Calm, Count };
+enum class Track { None, Menu, Explore, Battle, Boss, Calm, ExploreAltar, Queen, QueenRage, KingPrep, KingInvasion, KingThrone, Count };
+
+// Tracks in the same group share tempo and length: switching between them keeps the spot.
+inline int trackGroup(Track t) {
+    switch (t) {
+        case Track::Explore: case Track::ExploreAltar: return 1;
+        case Track::Queen: case Track::QueenRage: return 2;
+        case Track::KingPrep: case Track::KingInvasion: case Track::KingThrone: return 3;
+        default: return 0;
+    }
+}
 
 struct TrackSpec {
     float bpm;
@@ -212,6 +222,8 @@ std::vector<sf::Int16> synthTrack(const TrackSpec& sp) {
     return out;
 }
 
+#include "music_synth.hpp"
+
 struct Audio {
     std::array<sf::SoundBuffer, static_cast<std::size_t>(Sfx::Count)> buffers;
     std::array<sf::Sound, 16> voices;
@@ -228,6 +240,12 @@ struct Audio {
     std::array<float, static_cast<std::size_t>(Track::Count)> trackGain{};
     sf::Sound music[2];             // two players so tracks can cross-fade
     float musicFade[2] = {0.f, 0.f};
+    float fadeRate = 1.2f;          // cross-fade speed (volume per second)
+    std::array<float, 4> groupSpot{};   // where each track group was left, to resume there
+    // Music made on a background thread: Menu is made at once, the rest arrives a moment later.
+    std::thread musicThread;
+    std::atomic<bool> musicDone{false};
+    std::vector<std::tuple<Track, std::vector<sf::Int16>, float>> musicData;
     Track musicTrack[2] = {Track::None, Track::None};
     int cur = 0;
     float musicVolume = 0.6f;       // 0..1, from the options
@@ -252,11 +270,76 @@ struct Audio {
     Audio() = default;
     Audio(const Audio&) = delete;
     Audio& operator=(const Audio&) = delete;
-    ~Audio() { if (bankThread.joinable()) bankThread.join(); }
 
     void load(Sfx s, const std::vector<Layer>& layers) {
         const std::vector<sf::Int16> data = synth(layers);
         buffers[static_cast<std::size_t>(s)].loadFromSamples(data.data(), data.size(), 1, 44100);
+    }
+
+    // Music sets: only the playing mode's songs stay in memory. 1 = Heroes Mode (and the menu's
+    // first minutes), 2 = Demon King mode. The menu theme is always loaded.
+    int musicSet = 0, musicBuilding = 0, musicWanted = 0;
+    static bool inMusicSet(Track t, int set) {
+        switch (t) {
+            case Track::Menu: case Track::None: case Track::Count: return true;
+            case Track::KingPrep: case Track::KingInvasion: case Track::KingThrone: return set == 2;
+            default: return set == 1;
+        }
+    }
+    void useMusicSet(int set) {
+        musicWanted = set;
+        if (musicThread.joinable() || set == musicSet) return;   // busy: started again when it is done
+        musicBuilding = set;
+        musicDone = false;
+        musicThread = std::thread([this, set] { composeMusic(set); musicDone = true; });
+    }
+    void finishMusic() {
+        if (!musicThread.joinable()) return;
+        musicThread.join();
+        for (auto& [t, data, gain] : musicData) {
+            trackBufs[static_cast<std::size_t>(t)].loadFromSamples(data.data(), data.size(), 1, 22050);
+            trackGain[static_cast<std::size_t>(t)] = gain;
+        }
+        musicData.clear();
+        musicData.shrink_to_fit();
+        musicSet = musicBuilding;
+        for (int i = 1; i < static_cast<int>(Track::Count); ++i) {   // free the other mode's songs
+            const Track t = static_cast<Track>(i);
+            const bool playing = (t == musicTrack[0] && music[0].getStatus() == sf::Sound::Playing) ||
+                                 (t == musicTrack[1] && music[1].getStatus() == sf::Sound::Playing);
+            if (!inMusicSet(t, musicSet) && !playing && trackBufs[static_cast<std::size_t>(i)].getSampleCount() > 0)
+                trackBufs[static_cast<std::size_t>(i)] = sf::SoundBuffer();
+        }
+        const Track wanted = musicTrack[cur];   // asked for before it was ready: start it now
+        if (wanted != Track::None && music[cur].getStatus() != sf::Sound::Playing &&
+            trackBufs[static_cast<std::size_t>(wanted)].getSampleCount() > 0) {
+            const float pitch = music[cur].getPitch();
+            musicTrack[cur] = Track::None;
+            playTrack(wanted, pitch);
+        }
+        if (musicWanted != musicSet) useMusicSet(musicWanted);
+    }
+    void composeMusic(int set) {   // background thread: touches only musicData
+        if (set == 2) {
+            musicData.emplace_back(Track::KingPrep, music::king(0), 0.38f);
+            musicData.emplace_back(Track::KingInvasion, music::king(1), 0.68f);
+            musicData.emplace_back(Track::KingThrone, music::king(2), 0.8f);
+            return;
+        }
+        const float C = 65.41f, E = 41.2f;
+        musicData.emplace_back(Track::Explore, music::explore(false), 0.6f);
+        musicData.emplace_back(Track::Calm, music::calm(), 0.62f);
+        musicData.emplace_back(Track::Battle, synthTrack({132.f, E, {0, 10, 8, 10, 0, 10, 8, 7}, {true, false, false, false, true, false, false, true},
+                                                          1, 2, 2, 0.09f, 0.03f, 37}), 0.75f);
+        musicData.emplace_back(Track::ExploreAltar, music::explore(true), 0.64f);
+        musicData.emplace_back(Track::Boss, synthTrack({148.f, C, {0, 1, 0, 10, 0, 1, 3, 1}, {true, false, true, false, true, false, false, false},
+                                                        2, 2, 3, 0.10f, 0.04f, 51}), 0.8f);
+        musicData.emplace_back(Track::Queen, music::queen(false), 0.7f);
+        musicData.emplace_back(Track::QueenRage, music::queen(true), 0.9f);
+    }
+    ~Audio() {
+        if (bankThread.joinable()) bankThread.join();
+        if (musicThread.joinable()) musicThread.join();
     }
 
     void loadTrack(Track t, const TrackSpec& spec, float gain) {
@@ -316,17 +399,10 @@ struct Audio {
         load(Sfx::Whoosh,    {{{300, 2500, 0.2f, 0.35f, Noise}}});
         if (!bankThread.joinable() && !bankDone) bankThread = std::thread([this] { initBank(); bankDone = true; });
 
-        const float A = 55.f, C = 65.41f, D = 73.42f, E = 41.2f;
+        const float A = 55.f;
         loadTrack(Track::Menu,    {78.f, A, {0, 8, 3, 10, 0, 8, 5, 7}, {true, false, false, false, true, false, true, true},
                                    0, 1, 0, 0.10f, 0.05f, 11}, 0.8f);
-        loadTrack(Track::Explore, {66.f, D, {0, 0, 8, 8, 5, 5, 7, 7}, {true, true, false, false, true, true, true, true},
-                                   0, 1, 1, 0.06f, 0.05f, 23}, 0.65f);
-        loadTrack(Track::Battle,  {132.f, E, {0, 10, 8, 10, 0, 10, 8, 7}, {true, false, false, false, true, false, false, true},
-                                   1, 2, 2, 0.09f, 0.03f, 37}, 0.75f);
-        loadTrack(Track::Boss,    {148.f, C, {0, 1, 0, 10, 0, 1, 3, 1}, {true, false, true, false, true, false, false, false},
-                                   2, 2, 3, 0.10f, 0.04f, 51}, 0.8f);
-        loadTrack(Track::Calm,    {88.f, C, {0, 9, 5, 7, 0, 9, 5, 7}, {false, true, false, false, false, true, false, false},
-                                   0, 1, 0, 0.09f, 0.05f, 67}, 0.7f);
+        useMusicSet(1);
         for (sf::Sound& m : music) m.setLoop(true);
     }
 
@@ -380,31 +456,50 @@ struct Audio {
         if (log) log->emplace_back(now, s, legacy);
     }
 
-    // Switches to another music track, cross-fading over about a second.
-    void playTrack(Track t, float pitch = 1.f) {
+    // Switches to another music track, cross-fading (about a second by default). A track of the
+    // same group starts at the spot the old one had reached, so the change is heard as a layer
+    // coming in or out, not as a new song; going back to a group resumes where it was left.
+    void playTrack(Track t, float pitch = 1.f, float fadeSeconds = 0.85f) {
         if (musicTrack[cur] == t) { music[cur].setPitch(pitch); return; }
+        const Track old = musicTrack[cur];
+        const std::size_t ti = static_cast<std::size_t>(t);
+        float spot = 0.f;
+        if (old != Track::None && trackGroup(old) != 0 && music[cur].getStatus() == sf::Sound::Playing) {
+            spot = music[cur].getPlayingOffset().asSeconds();
+            groupSpot[static_cast<std::size_t>(trackGroup(old))] = spot;
+        }
+        if (trackGroup(t) == 0) spot = 0.f;
+        else if (trackGroup(t) != trackGroup(old)) spot = groupSpot[static_cast<std::size_t>(trackGroup(t))];
+        fadeRate = 1.f / std::max(0.1f, fadeSeconds);
         cur = 1 - cur;
         music[cur].stop();
         musicTrack[cur] = t;
         musicFade[cur] = 0.f;
-        if (t != Track::None) {
-            music[cur].setBuffer(trackBufs[static_cast<std::size_t>(t)]);
-            music[cur].setPitch(pitch);
+        music[cur].setPitch(pitch);
+        if (t != Track::None && trackBufs[ti].getSampleCount() > 0) {
+            music[cur].setBuffer(trackBufs[ti]);
             music[cur].setVolume(0.f);
-            music[cur].play();
+            const float len = trackBufs[ti].getDuration().asSeconds();
+            music[cur].play();   // the spot is set once playing: some OpenAL versions drop it on a stopped source
+            music[cur].setPlayingOffset(sf::seconds(len > 0.f ? std::fmod(spot, len) : 0.f));
         }
     }
 
     void update(float dt) {
         now += dt;
         if (bankDone && bankThread.joinable()) finishBank();
+        if (musicDone && musicThread.joinable()) finishMusic();
         for (int i = 0; i < 2; ++i) {
             const float target = i == cur ? 1.f : 0.f;
-            musicFade[i] += std::clamp(target - musicFade[i], -dt * 1.2f, dt * 1.2f);
+            musicFade[i] += std::clamp(target - musicFade[i], -dt * fadeRate, dt * fadeRate);
             if (musicTrack[i] == Track::None) continue;
             const float v = 100.f * musicVolume * musicFade[i] * trackGain[static_cast<std::size_t>(musicTrack[i])];
             music[i].setVolume(v);
-            if (i != cur && musicFade[i] <= 0.f && music[i].getStatus() == sf::Sound::Playing) music[i].stop();
+            if (i != cur && musicFade[i] <= 0.f && music[i].getStatus() == sf::Sound::Playing) {
+                music[i].stop();
+                const std::size_t ti = static_cast<std::size_t>(musicTrack[i]);
+                if (!inMusicSet(musicTrack[i], musicSet) && musicTrack[i] != musicTrack[cur]) trackBufs[ti] = sf::SoundBuffer();   // the other mode's song, faded out
+            }
         }
     }
 

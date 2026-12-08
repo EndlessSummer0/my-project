@@ -147,6 +147,64 @@ Counts are over 12 battles per boss (one per hero class), with bosses given 6x H
 | Demon King | a room's defenders are beaten | RoomFall | Watch 4x, Command 2x |
 | Demon King | invaders really reach the throne | ThroneAlarm, once per arrival | Watch 2x, Command 1x |
 
+## Music
+
+All the music is composed and synthesized in code too (`src/music_synth.hpp` for the newer songs,
+`synthTrack` in `src/audio.hpp` for the older menu and battle songs). Nothing is recorded or
+borrowed, so it needs no licence. The instruments are made in code: low strings, a church organ,
+a choir, a plucked harp/lute, flute, brass, bells, drums and hi-hat.
+
+| Song | When | What it is | Length |
+|---|---|---|---|
+| Menu | menus | the old menu song, kept | 24.6 s |
+| Explore | fight, elite, treasure, boss and mystery rooms | low strings, a slow "heartbeat" drum, a quiet harp and the hero theme on a flute (D minor, 66 bpm) | 29.1 s |
+| ExploreAltar | cursed altar rooms and after Cursed Elites | the same song plus a trembling high cluster, a low tritone choir and a distant bell | 29.1 s |
+| Calm | campfire, merchant, blacksmith, cleared rooms | the hero theme made major and gentle, lute and soft strings (F major) | 24.0 s |
+| Battle / Boss | normal and boss battles | the old battle songs, kept | 14.5 s / 13.0 s |
+| Queen | the Demon Queen's battle | the hero theme on brass and organ over driving strings and timpani | 14.5 s |
+| QueenRage | her phase 2 | the same with choir, heavier drums and the theme an octave higher | 14.5 s |
+| KingPrep | Demon King: planning, results | the Demon King theme, low organ and a quiet pulse (C minor, 92 bpm) | 20.9 s |
+| KingInvasion | heroes moving through the dungeon | the same plus snare, toms and the first bars of the hero theme as the invaders march | 20.9 s |
+| KingThrone | heroes fighting at the throne | full organ, choir and timpani | 20.9 s |
+
+**How it moves**
+
+- Songs that belong together share their tempo and length: Explore and ExploreAltar; Queen and
+  QueenRage; and the three Demon King songs. Switching between them cross-fades at the same spot
+  in the bar, so it sounds like a layer coming in or out, not a new song.
+- After a battle, the exploration song carries on from where it was left, not from the start.
+- Entering a room with the same song, buying or placing a defender, editing a room and switching
+  Command/Watch do not restart the music (the same song is simply left playing).
+- Loops are seamless: notes that ring past the end of a song wrap round to its start. Measured:
+  the jump between the last and first sample of every song is smaller than the usual jump between
+  two neighbouring samples inside the song. No sample clips.
+- Music volume is separate from sound volume (Options).
+
+**Memory and start-up**
+
+- Only the songs of the mode being played are kept: Heroes Mode songs (made in 0.8 s on a
+  background thread, 7.2 MB) or Demon King songs (0.3 s, 3.8 MB). The menu song is always there.
+  Entering Demon King mode makes its songs and frees the Heroes Mode ones, and back again.
+- Before this, all the music took 4.4 MB and was made before the menu opened. Now the menu opens
+  sooner (the songs are made while the menu is already showing); the most memory used for music
+  at once is 7.2 MB plus the menu song.
+
+**Music tests**
+
+- `tools/music_flow_test.cpp` (needs a display; prints "Music flow passed"): plays the real game
+  code and checks: a fight room plays Explore; a second room with the same song doesn't restart
+  it; a battle plays Battle and Explore then resumes where it was left; an altar room plays the
+  altar version at the same spot; the Queen's phase 2 switches at the same spot; Demon King mode
+  makes its songs and frees the Heroes Mode ones; buying, building and Command/Watch don't
+  restart the planning song; an invasion moves to the invasion version at the same spot; the
+  throne version plays when heroes reach the throne; it goes back to the planning song after;
+  leaving goes back to the menu song and frees the Demon King songs.
+- `tools/export_sfx.cpp <folder>` also writes every song as a WAV file, with its length and how
+  long each set takes to make.
+- **Nobody listened to the music either.** It was checked by the tests and by measuring the
+  WAV files, not by ear. Whether it sounds good, and whether the loudness between songs is right,
+  still needs a listen on a real PC.
+
 ## Tests done
 
 - **`tools/audio_probe.cpp`** (needs a display): 276 battles (12 classes × 23 monster kinds)

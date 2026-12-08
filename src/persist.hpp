@@ -572,7 +572,7 @@ void Game::restoreRoom(const std::vector<int>& r) {
     openCursedAltar(serviceUsed);   // a cleared Cursed Elite room keeps its altar
     if (roomClear() && (nodeType == NodeType::Fight || nodeType == NodeType::Elite || nodeType == NodeType::Boss ||
                         nodeType == NodeType::Cursed))
-        audio.playTrack(Track::Calm, themeDef().musicPitch);
+        audio.playTrack(nodeType == NodeType::Cursed ? Track::ExploreAltar : Track::Calm, themeDef().musicPitch);
 }
 
 #include "demonking.hpp"

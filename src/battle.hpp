@@ -178,7 +178,14 @@ void Game::startBattle(int mobIdx) {
     g_art.loadMonsterPoses(poseKinds);
     targetIdx = firstAlive();
     shownHeroHp = ghostHeroHp = static_cast<float>(hero.hp);
-    audio.playTrack(boss ? Track::Boss : Track::Battle);
+    {   // Demon King mode: invasion music in the rooms, the full throne version at the throne
+        Track track = boss ? Track::Boss : Track::Battle;
+        if (kingActive) track = king.slots[king.room].type == KingRoom::Throne ? Track::KingThrone : Track::KingInvasion;
+        else if (std::any_of(foes().begin(), foes().end(), [](const Enemy& f) { return f.kind == EnemyKind::Queen; }))
+            track = std::any_of(foes().begin(), foes().end(), [](const Enemy& f) { return f.kind == EnemyKind::Queen && f.phase2; })
+                    ? Track::QueenRage : Track::Queen;
+        audio.playTrack(track);
+    }
     const Enemy& lead = foes()[targetIdx];
     if (lead.kind == EnemyKind::Queen) {
         addLog(T("The Demon Queen rises from her throne!"));
@@ -1831,6 +1838,7 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             for (int k = 0; k < 3; ++k) fx(FxKind::Ring, base, sf::Color(255, 80, 60), 0.7f, k * 0.15f, 2.f + k);
             audio.play(Sfx::Roar);
             audio.cue(e.kind == EnemyKind::Dragon ? Sfx::MagmaPulse : Sfx::QueenRage, 90.f);
+            if (e.kind == EnemyKind::Queen && !kingActive) audio.playTrack(Track::QueenRage, 1.f, 0.6f);   // same spot, phase 2
             addShake(18.f);
             flashWhite = 0.6f;
             zoom = 1.f;
@@ -2342,7 +2350,7 @@ void Game::finishBattle() {
                 playLater(Sfx::Door, 0.5f);
                 burst({(MAP_W - 0.5f) * TILE, DOOR_Y * TILE + TILE / 2.f}, 40,
                       sf::Color(120, 255, 150), 30.f, 140.f, 1.5f, 3.5f, 1.2f, 0.f, true);
-                audio.playTrack(Track::Calm, themeDef().musicPitch);
+                audio.playTrack(nodeType == NodeType::Cursed ? Track::ExploreAltar : Track::Calm, themeDef().musicPitch);
             } else {
                 audio.playTrack(Track::Explore, themeDef().musicPitch);
             }
