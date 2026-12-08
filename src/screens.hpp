@@ -2898,7 +2898,8 @@ void Game::drawScene(State s) {
 }
 
 void Game::draw() {
-    g_heroAwakened = state != State::Menu && !kingActive && hero.awakened;
+    // Records and Medals show every class, so the last run's awakened glow must not leak onto them.
+    g_heroAwakened = state != State::Menu && state != State::Records && state != State::Medals && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
     const State scene = state == State::Paused ? pausedFrom : state;
     unsigned awakenedMask = 0;

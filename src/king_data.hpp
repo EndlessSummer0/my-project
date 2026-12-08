@@ -115,6 +115,8 @@ struct KingHistory {
 constexpr int KING_MAX_GROUPS = 6;
 constexpr int KING_REGEN_HEAL = 40, KING_POTION_HEAL = 20;   // % of the hero's max HP
 constexpr int KING_GROUP_REST = 50;   // % HP the defenders get back between hero groups
+// One invasion sends at most 6 hero groups of up to 3 heroes: the most heroes one room can defeat.
+constexpr int KING_MAX_ROOM_KILLS = 6 * 3;
 inline int kingGroupsFor(int serial, int goal) {
     if (serial >= goal) return 6;
     return serial >= 28 ? 5 : serial >= 20 ? 4 : serial >= 12 ? 3 : serial >= 6 ? 2 : 1;

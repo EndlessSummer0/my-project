@@ -162,6 +162,68 @@ int main() {
     std::cout << "Depth " << game->depth << ", battles " << battles << ", save and reopen " << reloads << " times, boss "
               << (bossBeaten ? "beaten" : "not reached") << '\n';
     if (!bossBeaten) ++failures;
+
+    // Demon King: a long invasion (three hero groups) in Watch. At every new room or group the
+    // campaign is saved, the game is thrown away, and a fresh game reopens it and picks Continue.
+    {
+        auto king = std::make_unique<Game>();
+        king->mode = MODE_DEMON_KING;
+        king->openKing();
+        king->kingNewRule = KingRule::Persistent;
+        king->kingNewDifficulty = 1;
+        king->newKing();
+        king->king.seed = 71517;
+        king->king.dp = 2000;
+        king->kingSelected = KING_THRONE;
+        for (int r = 0; r < 3; ++r) king->kingRecruit(r);
+        king->kingSelected = 1;
+        king->kingEditRoom(true);
+        for (int r = 3; r < 6; ++r) king->kingRecruit(r);
+        king->king.serial = 21;   // four hero groups
+        king->king.command = false;
+        king->king.speed = 4;
+        king->startInvasion();
+        const int groups = king->kingGroups(king->king.serial);
+        int lastRoom = -1, lastGroup = -1, kingReloads = 0, frames = 0;
+        const auto state = [](const Game& g) {
+            std::vector<int> v{g.king.group, g.king.room, g.king.invader, g.king.serial, g.king.dp, g.king.kingHp,
+                               static_cast<int>(g.king.roster.size())};
+            for (const auto& unit : g.king.roster) { v.push_back(unit.hp); v.push_back(unit.room); v.push_back(unit.xp); }
+            for (int k : g.king.kills) v.push_back(k);
+            return v;
+        };
+        for (; frames < 200000 && king->king.phase == KingPhase::Invasion; ++frames) {
+            king->update(1.f / 60.f);
+            if (king->king.phase != KingPhase::Invasion) break;
+            if (king->king.group == lastGroup && king->king.room == lastRoom) continue;
+            lastGroup = king->king.group;
+            lastRoom = king->king.room;
+            const auto before = state(*king);
+            expect(king->saveKing(), "saveKing");
+            king = std::make_unique<Game>();
+            king->mode = MODE_DEMON_KING;
+            king->openKing();
+            expect(king->state == State::KingStart, "Demon King reopens on the Continue / New campaign screen");
+            king->kingActivate(W_KING_CONTINUE);
+            expect(king->king.phase == KingPhase::Invasion, "invasion still running after Continue");
+            const auto after = state(*king);
+            if (before != after) {
+                std::cout << "  group " << before[0] << " room " << before[1] << ":";
+                for (std::size_t i = 0; i < before.size() && i < after.size(); ++i)
+                    if (before[i] != after[i]) std::cout << " [" << i << "] " << before[i] << "->" << after[i];
+                std::cout << '\n';
+            }
+            expect(before == after, "Demon King state after reopening (group " + std::to_string(before[0]) + ", room " +
+                                    std::to_string(before[1] + 1) + ")");
+            ++kingReloads;
+        }
+        std::cout << "Demon King: " << groups << " hero groups, " << frames << " frames, save and reopen " << kingReloads
+                  << " times, ended " << (king->king.phase == KingPhase::Results ? (king->king.lost ? "lost" : "won") : "unfinished") << '\n';
+        if (king->king.phase != KingPhase::Results || lastGroup + 1 < groups) {
+            std::cout << "MISMATCH: the invasion did not reach its last group and results\n";
+            ++failures;
+        }
+    }
     std::cout << (failures ? "Playthrough FAILED" : "Playthrough passed") << '\n';
     return failures ? 1 : 0;
 }

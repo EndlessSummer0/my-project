@@ -29,6 +29,9 @@ Heroes Mode menu
     for Demon King mode, 6 per page.
   Records -> Bestiary: every monster you have defeated, its weak spots, how to beat it and how many you've slain.
   Records -> Hero builds: which attributes to raise for each class, with a tip for its skills.
+  Records -> Awakened builds: for each awakened hero, the attributes to raise, the best
+    awakened perk at levels 3, 6 and 9, and how to play it.
+  Cursed Altar: each pact card now says what you lose, what you gain and how long it lasts.
   Heroes and monsters have painted attack, special, hurt and defeated poses in battle.
   Skill buttons count down the turns until they are ready ("wait 2", "wait 1").
   Rogue: the opening Stab and Shadowstep give +30% crit chance instead of a sure crit.
@@ -89,6 +92,10 @@ Demon King
   Downed defenders are marked as needing healing and free up their room slot.
   Daily Demon King has a date-seeded, 10-invasion challenge. The first attempt counts toward the daily record.
   The regular campaign uses demonking.txt. The daily uses demonking-daily.txt.
+  Opening a saved campaign now asks: Continue campaign, or New campaign (replaces the save,
+    then you choose the rules). After you win the Final Assault or lose, Results also has New campaign.
+  Rooms show places used and free, and why a defender can't go there (full, too big, or
+    already has an awakened defender). Recruiting shows the DP left and where the defender goes.
 
 Defense 28 preview (new Hard Demon King campaigns only)
   From PowerShell in the extracted folder:

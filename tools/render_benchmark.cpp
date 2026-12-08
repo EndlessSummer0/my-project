@@ -70,16 +70,19 @@ int main() {
                   << ',' << at(0.99) << ",,," << count << ',' << mib << std::endl;
     };
     // Frames that also run the game's update, so effects and AI move as they do in play.
-    const auto play = [&](const char* scene, int frames, float dt = 1.f / 60.f) {
+    // Plays the invasion until it ends (results screen frames are not counted). In Command,
+    // every defender turn is answered with a plain attack, as a player clicking would.
+    const auto invade = [&](const char* scene, bool command) {
         std::vector<float> times;
-        times.reserve(frames);
-        for (int i = 0; i < frames; ++i) {
+        for (int i = 0; i < 20000 && game.king.phase == KingPhase::Invasion; ++i) {
             sf::Clock timer;
-            game.update(dt);
+            if (command && game.kingWaiting()) game.kingCommand(false);
+            game.update(1.f / 60.f);
             frame();
             times.push_back(timer.getElapsedTime().asMicroseconds() / 1000.f);
         }
         print(scene, times);
+        std::cout << scene << "_frames," << times.size() << ",groups," << game.king.group + 1 << '\n';
     };
     // Time each drawing layer on its own (glFinish after each), averaged over 60 frames.
     const auto layers = [&](const char* scene) {
@@ -182,11 +185,19 @@ int main() {
         game.mobs[0].squad = {game.makeEnemy(EnemyKind::Slime, false, ELITE_NONE),
                              game.makeEnemy(EnemyKind::Bat, true, ELITE_NONE),
                              game.makeEnemy(EnemyKind::Skeleton, true, ELITE_NONE)};
-        {
+        {   // the first battle: start, the battle painting, then the first frame (fonts, light map, poses)
             sf::Clock timer;
             game.startBattle(0);
+            const float start = timer.restart().asMicroseconds() / 1000.f;
+            g_art.bgPic(static_cast<int>(game.theme));
+            glFinish();
+            const float painting = timer.restart().asMicroseconds() / 1000.f;
             frame();
-            std::cout << "battle_load_ms," << timer.getElapsedTime().asMicroseconds() / 1000.f << '\n';
+            const float first = timer.restart().asMicroseconds() / 1000.f;
+            frame();
+            const float second = timer.restart().asMicroseconds() / 1000.f;
+            std::cout << "battle_load_ms,start," << start << ",background_painting," << painting << ",first_frame," << first
+                      << ",second_frame," << second << '\n';
         }
         game.battleIntro = game.flashWhite = 0.f;
         sample("battle");
@@ -236,20 +247,21 @@ int main() {
         sample("command");
         game.king.command = false;
         sample("watch");
-        // A long invasion played by the AI at 4x speed: walking, fights, groups, results.
-        game.returnToMenu();
-        game.openKing();
-        game.newKing();
-        game.king.seed = 71517;
-        game.king.dp = 2000;
-        game.kingSelected = KING_THRONE;
-        for (int r = 0; r < 3; ++r) game.kingRecruit(r);
-        game.king.serial = 13;   // three hero groups
-        game.king.command = false;
-        game.king.speed = 4;
-        game.startInvasion();
-        play("king_invasion_watch", 3600);
-        std::cout << "king_invasion_state," << static_cast<int>(game.state) << ",group," << game.king.group << '\n';
+        // A long invasion (three hero groups) at 4x speed, once in Watch and once in Command.
+        for (const bool command : {false, true}) {
+            game.returnToMenu();
+            game.openKing();
+            game.newKing();
+            game.king.seed = 71517;
+            game.king.dp = 2000;
+            game.kingSelected = KING_THRONE;
+            for (int r = 0; r < 3; ++r) game.kingRecruit(r);
+            game.king.serial = 13;
+            game.king.command = command;
+            game.king.speed = 4;
+            game.startInvasion();
+            invade(command ? "king_invasion_command" : "king_invasion_watch", command);
+        }
 
         if (std::getenv("DQ_RENDER_SOAK"))
             for (int cycle = 0; cycle < 24; ++cycle) {

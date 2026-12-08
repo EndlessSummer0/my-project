@@ -271,7 +271,7 @@ bool Game::loadKing() {
     for (int i = 0; i < KING_LEGACY_ROOMS; ++i) {
         if (i != KING_THRONE) saved.slots[i].type = static_cast<KingRoom>(rooms[2 * i] == 3 ? 0 : std::clamp(rooms[2 * i], 0, 5));
         saved.slots[i].upgraded = saved.slots[i].type == KingRoom::Trap && rooms[2 * i + 1] != 0;
-        saved.kills[i] = std::clamp(kills[i], 0, saved.party);
+        saved.kills[i] = std::clamp(kills[i], 0, KING_MAX_ROOM_KILLS);   // several hero groups can fall in one room
     }
     saved.hp = std::clamp(status[0], -1, 9999);
     int* fields[] = {&saved.mp, &saved.poison, &saved.poisonDmg, &saved.burn, &saved.burnDmg, &saved.weak, &saved.sunder, &saved.smoke, &saved.barrier, &saved.barrierTurns};
@@ -310,7 +310,7 @@ bool Game::loadKing() {
             const int offset = 1 + 3 * (i - KING_LEGACY_ROOMS);
             const int value = std::clamp(grid[offset], 0, 5);
             saved.slots[i] = {static_cast<KingRoom>(value == 3 ? 0 : value), value == 1 && grid[offset + 1] != 0};
-            saved.kills[i] = std::clamp(grid[offset + 2], 0, 3);
+            saved.kills[i] = std::clamp(grid[offset + 2], 0, KING_MAX_ROOM_KILLS);
         }
     }
     if (!(saved.built & (1u << saved.room))) return false;
@@ -318,7 +318,7 @@ bool Game::loadKing() {
     if (route.size() == 5) {
         saved.branching = route[0] != 0;
         saved.previous = std::clamp(route[1], -1, KING_ROOMS - 1);
-        saved.fled = std::clamp(route[2], 0, 3);
+        saved.fled = std::clamp(route[2], 0, KING_MAX_ROOM_KILLS);   // heroes who fled, over every group
         saved.bounty = std::clamp(route[3], 0, 1000);
         saved.nextMemory = std::clamp(route[4], 1, 1000000);
     }
