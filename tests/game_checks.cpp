@@ -1593,6 +1593,54 @@ void checkDemonKing(Game& game) {
     game.kingActivate(W_KING_TRAP);
     assert(game.king.slots[1].upgraded);
 
+    {   // A saved campaign asks to continue or start over, and an invasion in progress resumes.
+        const int savedDp = game.king.dp;
+        game.kingActivate(W_KING_BACK);   // room menu -> dungeon
+        game.kingActivate(W_KING_BACK);   // dungeon -> main menu
+        assert(!game.kingActive && game.state == State::Menu);
+        game.mode = MODE_DEMON_KING;
+        game.openKing();
+        assert(game.state == State::KingStart && game.king.dp == savedDp && game.king.slots[1].upgraded);
+        game.layoutWidgets();
+        game.kingActivate(W_KING_NEW_CAMPAIGN);
+        assert(game.state == State::KingSetup && game.kingReplacing);
+        game.kingActivate(W_KING_CANCEL);
+        assert(game.state == State::KingStart && game.king.dp == savedDp);
+        game.kingActivate(W_KING_CONTINUE);
+        assert(game.state == State::KingDungeon && game.king.dp == savedDp);
+        game.king.command = false;
+        game.king.speed = 4;
+        const auto beforeInvasion = game.king;
+        game.startInvasion();
+        assert(game.king.phase == KingPhase::Invasion);
+        for (int frame = 0; frame < 3 && game.king.phase == KingPhase::Invasion; ++frame) game.update(.05f);
+        assert(game.king.phase == KingPhase::Invasion && game.saveKing());
+        game.kingActivate(W_KING_BACK);
+        assert(!game.kingActive);
+        game.openKing();
+        assert(game.state == State::KingStart && game.king.phase == KingPhase::Invasion);
+        game.kingActivate(W_KING_CONTINUE);
+        assert(game.state == State::Battle || game.state == State::KingTravel);
+        for (int frame = 0; frame < 30000 && game.king.phase == KingPhase::Invasion; ++frame) game.update(.12f);
+        assert(game.state == State::KingResults);
+        // After the Final Assault the victory screen offers a new campaign as well as more play.
+        game.king.completed = game.king.showVictory = true;
+        game.king.loot.clear();
+        game.layoutWidgets();
+        game.kingActivate(W_KING_NEW);
+        assert(game.state == State::KingSetup && game.kingReplacing);
+        game.kingActivate(W_KING_CANCEL);
+        assert(game.state == State::KingResults);
+        game.kingActivate(W_KING_NEW);
+        game.kingActivate(W_KING_CONFIRM);
+        assert(game.state == State::KingDifficulty);
+        game.kingActivate(W_KING_CONFIRM);
+        assert(game.state == State::KingDungeon && !game.king.completed && game.king.serial == 0 && game.king.dp >= KING_START_DP);
+        game.king = beforeInvasion;   // carry on with the rest of the checks from the saved planning state
+        assert(game.saveKing());
+        game.state = State::KingDungeon;
+    }
+
     for (int wins : {0, 2, 5}) {
         game.newKing();
         game.king.wins = wins;

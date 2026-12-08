@@ -200,7 +200,7 @@ struct Profile {
 };
 
 enum class State { Menu, Options, Records, Exploring, Battle, Paused, Character, PerkChoice, Map, Shop, Rest,
-                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp, KingBestiary, KingDaily };
+                   Treasure, GameOver, Victory, Altar, AltarChoice, Mystery, MysteryResult, Blacksmith, KingDungeon, KingRecruit, KingTravel, KingResults, KingSetup, KingManage, KingPerks, KingDifficulty, Medals, KingRoomMenu, KingHistory, KingVault, KingGear, KingEvent, KingScout, KingHelp, KingBestiary, KingDaily, KingStart };
 enum class BattleResult { None, Won, Lost, Fled };
 
 struct Widget {
@@ -686,6 +686,7 @@ struct Game {
     bool saveKing();
     bool loadKing();
     void openKing();
+    void continueKing();
     void newKing();
     bool kingCommit(KingCampaign before);
     bool kingRecruit(int recruit);
@@ -775,6 +776,7 @@ struct Game {
     bool kingWaiting() const;
     bool kingReleased = false;
     bool kingChoosingHeal = false, kingConfirmEvolution = false, kingReplacing = false;
+    bool kingReplaceFromStart = false;   // the replace-campaign screens were opened from the Continue / New campaign choice
     int kingManagedUnit = 0, kingKiller = -1;
     KingRule kingNewRule = KingRule::Roguelike;
     std::pair<Intent, int> kingSpecial(int fi) const;
@@ -826,6 +828,7 @@ struct Game {
     void drawRecords();
     void drawBestiary();
     void drawBuildTips();
+    void drawAwakeBuilds();
     void drawCharacter();
     void drawItemCard(const Item& it, sf::FloatRect r, bool focus, const Item* compare);
     void drawItemTooltip(const Item& it, float x, float y, const Item* compare);

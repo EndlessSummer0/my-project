@@ -498,15 +498,22 @@ void Game::openKing() {
             kingSaveFailed = kingUnreadable = true;
             state = State::KingResults;
         } else { kingNewRule = KingRule::Roguelike; kingReplacing = false; state = State::KingSetup; }
-    } else if (king.phase == KingPhase::Invasion) {
-        advanceKing();
     } else {
-        state = king.phase == KingPhase::Results ? State::KingResults : State::KingDungeon;
-        if (king.lost && king.wins > profile.demonKingBest) {
+        // A saved campaign: let the player continue it or start a new one.
+        if (king.phase != KingPhase::Invasion && king.lost && king.wins > profile.demonKingBest) {
             profile.demonKingBest = king.wins;
             saveProfile();
         }
+        state = State::KingStart;
     }
+    focusId = -1;
+}
+
+// Picks the saved campaign up where it was left.
+void Game::continueKing() {
+    focusId = -1;
+    if (king.phase == KingPhase::Invasion) advanceKing();
+    else state = king.phase == KingPhase::Results ? State::KingResults : State::KingDungeon;
 }
 
 void Game::newKing() {
@@ -1180,6 +1187,11 @@ void Game::kingWidgets() {
                 }
             }
             break;
+        case State::KingStart:
+            addWidget(kingPanelChoice(0), W_KING_CONTINUE);
+            addWidget(kingPanelChoice(1), W_KING_NEW_CAMPAIGN);
+            addWidget(kingAction(0), W_KING_BACK);
+            break;
         case State::KingSetup:
             for (int i = 0; i < 3; ++i) addWidget(kingPanelChoice(i), W_KING_RULE + i);
             addWidget(kingAction(0), W_KING_CANCEL);
@@ -1312,6 +1324,7 @@ void Game::kingWidgets() {
             addWidget(kingAction(0), W_KING_BACK);
             addWidget(kingAction(4), !king.loot.empty() ? W_KING_LOOT :
                       king.lost && king.rule != KingRule::Persistent ? W_KING_NEW : W_KING_NEXT);
+            if (king.loot.empty() && king.showVictory) addWidget(kingAction(3), W_KING_NEW);   // the 30 invasions are won
             break;
         default: break;
     }
@@ -1423,11 +1436,21 @@ void Game::kingActivate(int id) {
             kingCommand(true, id - W_KING_TARGET);
         return;
     }
+    if (state == State::KingStart) {
+        if (id == W_KING_CONTINUE) continueKing();
+        if (id == W_KING_NEW_CAMPAIGN) {
+            kingNewRule = king.rule;
+            kingReplacing = kingReplaceFromStart = true;
+            state = State::KingSetup;
+            focusId = -1;
+        }
+        return;
+    }
     if (state == State::KingSetup) {
         if (id >= W_KING_RULE && id < W_KING_RULE + 3) kingNewRule = static_cast<KingRule>(id - W_KING_RULE);
         if (id == W_KING_CONFIRM) { state = State::KingDifficulty; kingNewDifficulty = 1; focusId = -1; }
         if (id == W_KING_CANCEL) {
-            if (kingReplacing) state = State::KingResults;
+            if (kingReplacing) state = kingReplaceFromStart ? State::KingStart : State::KingResults;
             else { state = State::Menu; kingActive = false; difficulty = kingPreviousDifficulty; }
             focusId = -1;
         }
@@ -1435,7 +1458,7 @@ void Game::kingActivate(int id) {
     }
     if (state == State::KingDifficulty) {
         if (id >= W_KING_DIFFICULTY && id < W_KING_DIFFICULTY + 3) kingNewDifficulty = id - W_KING_DIFFICULTY;
-        if (id == W_KING_CONFIRM) newKing();
+        if (id == W_KING_CONFIRM) { kingReplaceFromStart = false; newKing(); }
         if (id == W_KING_CANCEL) { state = State::KingSetup; focusId = -1; }
         return;
     }
@@ -1485,9 +1508,10 @@ void Game::kingActivate(int id) {
             if (id == W_KING_NEW || id == W_KING_NEXT) { kingDailyChoiceIndex = -1; state = State::KingDaily; focusId = -1; }
             return;
         }
-        if (id == W_KING_NEW && king.lost) {
+        if (id == W_KING_NEW && (king.lost || king.showVictory)) {
             kingNewRule = king.rule;
             kingReplacing = true;
+            kingReplaceFromStart = false;
             state = State::KingSetup;
             focusId = -1;
         } else if (id == W_KING_NEXT && (!king.lost || king.rule == KingRule::Persistent)) {
@@ -1799,6 +1823,26 @@ void Game::drawKing() {
         drawButton(window, kingAction(4), T(kingReplacing ? "Replace campaign" : "Start campaign"), focused(W_KING_CONFIRM));
         return;
     }
+    if (state == State::KingStart) {
+        drawTitle(T("Saved campaign"), 86.f, 23, heading);
+        const bool over = king.lost && king.rule != KingRule::Persistent;
+        const std::string where = over ? std::string(T("This campaign is over."))
+            : king.phase == KingPhase::Invasion ? std::string(T("An invasion is under way."))
+            : king.completed ? std::string(T("All invasions won. The defense goes on."))
+            : F("Next: invasion {0} of {1}", std::min(king.serial + 1, kingGoal()), kingGoal());
+        const auto keep = kingPanelChoice(0);
+        drawCard(window, keep, focused(W_KING_CONTINUE), true, heading);
+        drawText(window, T(over ? "See the results" : "Continue campaign"), keep.left + 10.f, keep.top + 6.f, 15, heading);
+        drawTextFit(window, F("{0} · {1} · {2}", T(DIFFICULTIES[std::clamp(king.difficulty, 0, 2)].name),
+                              T(KING_RULES[static_cast<int>(king.rule)]), where),
+                    keep.left + 10.f, keep.top + 30.f, 14, keep.width - 20.f, copy);
+        const auto fresh = kingPanelChoice(1);
+        drawCard(window, fresh, focused(W_KING_NEW_CAMPAIGN), true, heading);
+        drawText(window, T("New campaign"), fresh.left + 10.f, fresh.top + 6.f, 15, heading);
+        drawTextFit(window, T("Replaces the saved campaign. Choose the rules next."),
+                    fresh.left + 10.f, fresh.top + 30.f, 14, fresh.width - 20.f, copy);
+        return;
+    }
     if (state == State::KingHelp) {
         drawTitle(T("Dungeon guide"), 88.f, 25, heading);
         const char* topics[] = {
@@ -1941,6 +1985,12 @@ void Game::drawKing() {
                 drawButton(window, kingAction(4), T("Confirm evolution"), focused(W_KING_CONFIRM), ready, "", 12);
             } else if (!kingConfirmEvolution && !king.dailyDay && unit.evolved && kingAwakenable(evo)) {
                 drawTextFit(window, T(kingAwakenedDescription(evo)), 247.f, 416.f, 12, 520.f, heading);
+                if (!unit.awakened) {
+                    KingDefender awake = unit;
+                    awake.awakened = true;
+                    drawTextFit(window, F("If awakened: HP {0} > {1} · ATK +2 · 1 per room", kingDefenderMax(unit), kingDefenderMax(awake)),
+                                247.f, 398.f, 12, 520.f, copy);
+                }
                 drawButton(window, kingAction(4), unit.awakened ? T("Awakened") : F("Awaken: {0} DP", KING_AWAKEN_DEFENDER_COST),
                            focused(W_KING_AWAKEN_UNIT), kingCanAwakenDefender(kingManagedUnit), "", 12);
             } else if (!kingConfirmEvolution) drawButton(window, kingAction(4), T("Evolution"), focused(W_KING_EVOLVE),
@@ -1982,6 +2032,7 @@ void Game::drawKing() {
         drawPartyResults(390.f);
         drawButton(window, kingAction(4), T(!king.loot.empty() ? "Review loot" : "Keep playing"),
                    focused(!king.loot.empty() ? W_KING_LOOT : W_KING_NEXT));
+        if (king.loot.empty()) drawButton(window, kingAction(3), T("New campaign"), focused(W_KING_NEW));
         return;
     }
     if (state == State::KingResults) {
@@ -2043,6 +2094,18 @@ void Game::drawKing() {
             if (!weak.empty())
                 drawTextFit(window, F("Takes more damage from {0}", weak), 400.f, 413.f, 12, 735.f, heading, true);
             const int price = recruit.price;
+            KingDefender preview{0, kingSelectedRecruit, -1, 0, 0};
+            const bool here = kingCanAssign(kingSelected, preview);
+            if (king.roster.size() >= KING_ROSTER_LIMIT)
+                drawTextFit(window, F("Roster full: {0}/{1} defenders", static_cast<int>(king.roster.size()), static_cast<int>(KING_ROSTER_LIMIT)),
+                            30.f, 433.f, 12, 470.f, copy);
+            else if (king.dp < price)
+                drawTextFit(window, F("Needs {0} more DP", price - king.dp), 30.f, 433.f, 12, 470.f, copy);
+            else
+                drawTextFit(window, F("After buying: {0} DP left · {1} · Defenders {2}/{3}", king.dp - price,
+                                      here ? F("Goes to room {0}", kingSelected + 1) : std::string(T("Goes to reserve")),
+                                      static_cast<int>(king.roster.size()) + 1, static_cast<int>(KING_ROSTER_LIMIT)),
+                            30.f, 433.f, 12, 470.f, copy);
             drawButton(window, kingAction(2), F("Buy: {0} DP", price), focused(W_KING_BUY),
                        king.dp >= price && king.roster.size() < KING_ROSTER_LIMIT, "", 13);
         }
@@ -2051,7 +2114,8 @@ void Game::drawKing() {
         drawButton(window, kingAction(4), F("Heal one: {0} DP", KING_HEAL_COST), focused(W_KING_HEAL),
                    damaged != king.roster.end() && king.dp >= KING_HEAL_COST, "", 13);
         if (damaged != king.roster.end())
-            drawTextRight(window, F("Next to heal: #{0}", damaged->id), 775.f, 441.f, 13, copy);
+            drawTextRight(window, F("Next to heal: #{0}, HP {1} > {2}", damaged->id, std::max(0, damaged->hp), kingDefenderMax(*damaged)),
+                          775.f, 441.f, 13, copy);
         return;
     }
     if (state == State::KingDungeon) {
@@ -2146,10 +2210,14 @@ void Game::drawKing() {
         drawTextFit(window, F("{0} light / {1} medium / {2} heavy", slots[0], slots[1], slots[2]),
                     400.f, 231.f, 11, 735.f, heading, true);
     }
-    if (kingRoomCapacity(kingSelected) > 0)
-        drawTextFit(window, F("{0}/{1} defenders ready · Select to assign or move to reserve",
-                             kingRoomCount(kingSelected), kingRoomCapacity(kingSelected)),
-                    400.f, 215.f, 13, 740.f, copy, true);
+    if (kingRoomCapacity(kingSelected) > 0) {
+        const int used = kingRoomCount(kingSelected), cap = kingRoomCapacity(kingSelected);
+        std::string rules = F("Places: {0}/{1} used, {2} free", used, cap, std::max(0, cap - used));
+        if (std::any_of(king.roster.begin(), king.roster.end(), [](const KingDefender& unit) { return unit.awakened; }))
+            rules += " · " + std::string(T("1 awakened defender per room"));
+        rules += " · " + std::string(T("Select to assign or move to reserve"));
+        drawTextFit(window, rules, 400.f, 215.f, 13, 740.f, copy, true);
+    }
     int visible = 0;
     for (int i = 0; i < static_cast<int>(king.roster.size()); ++i) {
         const auto& unit = king.roster[i];
@@ -2164,6 +2232,13 @@ void Game::drawKing() {
         drawTextFit(window, F("#{0} {1} / Lv {2}", unit.id, T(name), unit.level()), r.left + 7.f, r.top + 3.f, 13, 226.f, copy);
         std::string status = unit.room < 0 ? T("Reserve") : F("Room {0}", unit.room + 1);
         status += " | " + (!ready ? std::string(T("Needs healing")) : F("HP {0}/{1}", unit.hp, kingDefenderMax(unit)));
+        if (ready && !assigned && !available) {   // say why, not only with a darker card
+            const bool awakeClash = unit.awakened && std::any_of(king.roster.begin(), king.roster.end(),
+                [&](const KingDefender& other) { return &other != &unit && other.room == kingSelected && other.awakened; });
+            status += " | " + std::string(T(awakeClash ? "Room has an awakened one"
+                                           : kingRoomCount(kingSelected) >= kingRoomCapacity(kingSelected) ? "Room full"
+                                           : "No place for its size"));
+        }
         drawTextFit(window, status, r.left + 7.f, r.top + 21.f, 11, 226.f, heading);
     }
     if (!visible && kingRoomCapacity(kingSelected))
