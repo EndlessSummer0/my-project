@@ -58,6 +58,11 @@ Heroes Mode menu
     turns that theme against you, growing fiercer in her second phase. Demon King mode has one
     theme that grows from quiet planning to the invasion to the fight at the throne, without
     starting over. After a battle, the exploring music carries on where it stopped.
+  Rooms look different now: each zone has its own look (damp wood in the cellar, niches in the
+    catacombs, roots in the swamp, banners in the throne room...) and each room has its own
+    furniture: shelves at the merchant, benches and the smith's corner at the campfire, a niche
+    for treasure, a great arch for bosses, marks round cursed altars. The way between the doors
+    always stays clear.
   Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
