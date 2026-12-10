@@ -2779,7 +2779,7 @@ void checkAwakenedArt() {
 
 void checkMercenaries(Game& game) {
     // Affinity levels and the shared constants.
-    assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 4 && mercLevel(12) == 5 && mercLevel(99) == 5);
+    assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 3 && mercLevel(9) == 4 && mercLevel(12) == 5 && mercLevel(99) == 5);
     // Every talk exists in all four languages for all 12 heroes.
     for (int lang = 0; lang < LANG_COUNT; ++lang) {
         g_lang = lang;
