@@ -23,3 +23,12 @@
 ## The bar (Heroes Mode hub)
 - You own a tavern/camp. Visit, talk to mercenaries you unlocked, and hire them again there.
 - Items from a run can be saved in the bar; at the start of a new run you pick one.
+
+## Decisions (second round)
+- Mercenaries appear in Normal, Hard (all curse levels) and Infinite Escalation. Not in Easy, Daily or Demon King mode.
+- The bar unlocks with the first run won with a mercenary.
+- A fallen mercenary gets back up when you rest at a campfire; they are gone for good when the run ends.
+- Tamer: the 2 slots are shared between tamed monsters and mercenaries.
+- The AI plays the mercenary; one button tells them "use your skill now".
+- Mercenaries level up with the hero; loot is the player's.
+- Bar talks: each mercenary has a short story told in 3 to 5 talks, one new talk per affinity level, in EN/ES/PT/FR. Portraits come later.
