@@ -2777,6 +2777,29 @@ void checkAwakenedArt() {
                         [](const ArtPic& pic) { return pic.ok; }));
 }
 
+void checkSkins(Game& game) {
+    game.profile.classWins = 0;
+    game.profile.skin.fill(0);
+    assert(game.skinUnlocked(3, 0));
+    assert(!game.skinUnlocked(3, 1));                    // no win with the Mage yet
+    game.profile.classWins = 1u << 3;
+    assert(game.skinUnlocked(3, 1));
+    assert(!game.skinUnlocked(0, 1) && !Art::skinArtReady(0));   // the Swordsman's costume is not embedded yet
+    game.profile.classWins = (1u << CLASS_COUNT) - 1;
+    assert(!game.skinUnlocked(0, 1));
+    game.profile.skin[3] = 1;
+    game.profile.skin[7] = 1;
+    game.saveProfile();
+    game.profile.skin.fill(0);
+    game.loadProfile();
+    assert(game.profile.skin[3] == 1 && game.profile.skin[7] == 1 && game.profile.skin[4] == 0);
+    game.profile.skin.fill(0);
+    game.saveProfile();
+    game.loadProfile();
+    assert(game.profile.skin[3] == 0);
+    game.profile.classWins = 0;
+}
+
 void checkMercenaries(Game& game) {
     // Affinity levels and the shared constants.
     assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 3 && mercLevel(9) == 4 && mercLevel(12) == 5 && mercLevel(99) == 5);
@@ -3387,6 +3410,7 @@ int main() {
     checkAwakenedEncounters(game);
     checkRoyalAwakening(game);
     checkMercenaries(game);
+    checkSkins(game);
     game.window.close();
     fs::remove_all(prefix);
     std::cout << "Game checks passed\n";

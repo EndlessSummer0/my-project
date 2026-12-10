@@ -240,6 +240,11 @@ void Game::loadProfile() {
     profile.blessingEarned = bl.size() > 1 ? std::clamp(bl[1], 0, 100000000) : profile.blessing;
     profile.awakened = static_cast<unsigned>(getInt(kv, "awakened", 0)) & ((1u << CLASS_COUNT) - 1);
     {
+        const std::vector<int> sk = getInts(kv, "skins");
+        for (int i = 0; i < CLASS_COUNT; ++i)
+            profile.skin[i] = i < static_cast<int>(sk.size()) ? std::clamp(sk[i], 0, SKIN_COUNT - 1) : 0;
+    }
+    {
         const std::vector<int> mp = getInts(kv, "mercPoints"), mt = getInts(kv, "mercTalks");
         for (int i = 0; i < CLASS_COUNT; ++i) {
             profile.mercPoints[i] = i < static_cast<int>(mp.size()) ? std::clamp(mp[i], 0, 99) : 0;
@@ -282,6 +287,9 @@ void Game::saveProfile() const {
     out << "curseCleared " << profile.curseCleared << '\n';
     out << "blessing " << profile.blessing << ' ' << profile.blessingEarned << '\n';
     out << "awakened " << profile.awakened << '\n';
+    out << "skins";
+    for (int v : profile.skin) out << ' ' << v;
+    out << '\n';
     out << "mercPoints";
     for (int v : profile.mercPoints) out << ' ' << v;
     out << "\nmercTalks";

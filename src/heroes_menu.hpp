@@ -198,8 +198,25 @@ bool Game::heroesActivate(int id) {
             }
             if (id == W_HH_RUN) { startFromMenu(menuClass); return true; }
             if (id == W_HH_AWAKE_TOGGLE) { playAwakened = !playAwakened; audio.play(Sfx::Click); return true; }
-            if (id == W_HH_SECRET || id == W_HH_SKINS) {
-                toast(T(id == W_HH_SECRET ? "Secret Heroes" : "Skins"), T("Coming soon!"), sf::Color(200, 180, 255));
+            if (id == W_HH_SKINS) {
+                const int sel = std::clamp(menuClass, 0, CLASS_COUNT - 1);
+                if (!Art::skinArtReady(sel)) {
+                    toast(T("Skins"), T("Coming soon!"), sf::Color(200, 180, 255));
+                } else {
+                    const int next = (profile.skin[sel] + 1) % SKIN_COUNT;
+                    if (skinUnlocked(sel, next)) {
+                        profile.skin[sel] = next;
+                        saveProfile();
+                    } else {
+                        toast(T(SKIN_NAMES[next]), F("Win a run with the {0} to unlock this skin.", T(CLASSES[sel].name)),
+                              sf::Color(200, 180, 255));
+                    }
+                }
+                audio.play(Sfx::Click);
+                return true;
+            }
+            if (id == W_HH_SECRET) {
+                toast(T("Secret Heroes"), T("Coming soon!"), sf::Color(200, 180, 255));
                 audio.play(Sfx::Click);
                 return true;
             }
@@ -359,11 +376,20 @@ void Game::drawHeroesMenu() {
             drawButton(window, HH_RUN, T("Start Run"), focused(W_HH_RUN), classPlayable(sel), "", 18);
             const char* bottoms[] = {"Back", "Secret Heroes", "Skins"};
             const int bids[] = {W_HH_BACK, W_HH_SECRET, W_HH_SKINS};
-            for (int i = 0; i < 3; ++i) drawButton(window, hhBottom(i), T(bottoms[i]), focused(bids[i]), true, "", 14);
+            for (int i = 0; i < 3; ++i) {
+                std::string label = T(bottoms[i]);
+                if (i == 2 && Art::skinArtReady(sel)) label = F("Skin: {0}", T(SKIN_NAMES[profile.skin[sel]]));
+                drawButton(window, hhBottom(i), label, focused(bids[i]), true, "", 14);
+            }
             const int fc = focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT ? focusId - W_CLASS : sel;
             const ClassStats& c = CLASSES[fc];
             if (focusId == W_RELIC) tip = daily() ? T("The Daily challenge always uses Normal and no relic.")
                                                   : std::string(T(RELICS[relic].desc)) + "  -  " + T("Unlock more relics with achievements.");
+            else if (focusId == W_HH_SKINS)
+                tip = !Art::skinArtReady(sel) ? std::string(T("This hero's costume is coming soon."))
+                      : skinUnlocked(sel, (profile.skin[sel] + 1) % SKIN_COUNT)
+                          ? F("Click to change the costume. Next: {0}.", T(SKIN_NAMES[(profile.skin[sel] + 1) % SKIN_COUNT]))
+                          : F("Win a run with the {0} to unlock the {1} costume.", T(CLASSES[sel].name), T(SKIN_NAMES[(profile.skin[sel] + 1) % SKIN_COUNT]));
             else if (focusId == W_HH_AWAKE_TOGGLE) tip = T("Awakened heroes: +3 to every attribute, 20% more damage, skills ready 1 turn sooner.");
             else if (daily() && !classPlayable(fc)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
             else if (!classPlayable(fc)) tip = classUnlockHint(fc);

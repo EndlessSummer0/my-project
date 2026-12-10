@@ -63,9 +63,16 @@ struct Art {
     static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
                                                 "martial_artist", "necromancer", "runesmith"};
     static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
+    // The Gran Salon skin is embedded for every hero but the Swordsman (his special pose is being redrawn).
+    static constexpr bool skinArtReady(int cls) { return cls > 0 && cls < PAINTED_HERO_COUNT; }
 
     std::array<ArtPic, AW_COUNT> awakened;
     int awakenedClass = -1;
+    // Cosmetic hero skin (Gran Salon): one class at a time, loaded only while that hero is shown.
+    std::array<ArtPic, HERO_FRAMES> skinPose;
+    std::array<ArtPic, WALK_FRAMES> skinWalk;
+    int skinClass = -1;
+    bool skinOn(ClassType c) const { return on() && skinClass == static_cast<int>(c) && skinPose[HF_IDLE].ok; }
     ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
@@ -112,6 +119,7 @@ struct Art {
     bool on() const { return loaded && enabled; }
     const ArtPic* heroPic(ClassType c, int f) const {
         if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (skinOn(c)) return skinPose[f].ok ? &skinPose[f] : &skinPose[HF_IDLE];
         const ArtPic& p = hero[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
@@ -142,18 +150,42 @@ struct Art {
         }
 #endif
     }
+    void loadSkin(int id) {
+        if (!enabled || id < 0 || id >= PAINTED_HERO_COUNT) id = -1;
+        if (id == skinClass) return;
+        for (auto& pic : skinPose) if (pic.ok) pic = ArtPic{};
+        for (auto& pic : skinWalk) if (pic.ok) pic = ArtPic{};
+        skinClass = id;
+#ifdef DUNGEON_EMBED_ART
+        if (id < 0) return;
+        static constexpr const char* poses[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
+        const std::string hero = std::string("hero_") + HERO_NAMES[id] + "_gs_";
+        const std::string walkName = std::string("walk_") + HERO_NAMES[id] + "_gs_";
+        for (const auto& blob : ART_BLOBS) {
+            const std::string_view name = blob.name;
+            if (name.rfind(hero, 0) == 0) {
+                for (int f = 0; f < HERO_FRAMES; ++f)
+                    if (name.substr(hero.size()) == poses[f]) { loadPic(blob, &skinPose[f]); break; }
+            } else if (name.rfind(walkName, 0) == 0 && name.size() == walkName.size() + 1) {
+                const int n = name.back() - '0';
+                if (n >= 0 && n < WALK_FRAMES) loadPic(blob, &skinWalk[n]);
+            }
+        }
+#endif
+    }
     const ArtPic* walkPic(ClassType c, int f) const {
         if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (skinOn(c)) return skinWalk[f].ok ? &skinWalk[f] : nullptr;
         const ArtPic& p = walk[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
     const ArtPic* stepPic(ClassType c, int f) const {
-        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT || skinOn(c)) return nullptr;
         const ArtPic& p = step[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
     const ArtPic* transitionPic(ClassType c, int pose, int f) const {
-        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT || skinOn(c)) return nullptr;
         const ArtPic& p = transition[static_cast<int>(c)][pose - 1][f];
         return on() && p.ok ? &p : nullptr;
     }

@@ -39,3 +39,31 @@
 - Mercenary strength: matches the player's level, plain class stats, small bonus at max affinity, can be awakened.
 - Build order approved: (1) mercenaries + bar + stash + talks with placeholder art, (2) Tamer, (3) other secret heroes one per round, (4) skins when art is ready.
 - Open question from the user: should the game move to an engine? (answered in chat: not now)
+
+## The bar as a real place (idea from the user, not built)
+
+Today "The Bar" is a menu of cards. The user wants an actual bar scene where the mercenaries
+you have met are sitting, and a bartender. Proposal:
+- One painted bar interior (counter, shelves, a few tables, a fireplace). Each mercenary you have met
+  sits or stands at a fixed spot; clicking one opens his or her talk list (same talks as now).
+- Not-yet-met spots stay empty, so the room fills up as you win runs with mercenaries.
+- **Bartender**: the player picks a man or a woman (a toggle in the bar, saved in the profile). Each has
+  a few lines of their own (hello, tips about mercenaries, hints about unlocks). Needs two painted
+  bartenders (idle + a talking pose) and the bar background. Placeholder until the art arrives.
+- The stash (save an item, pick one at the start of a run) lives on the counter or a shelf.
+- Art needed: bar interior (day/night optional), bartender man + woman, one "seated" pose per hero
+  (12) or reuse the campfire-rest art.
+
+## Skins (cosmetic costumes)
+
+Built: `Gran Salon` for 11 heroes (Swordsman shows "Coming soon!"). The hero-select screen has a
+`Skin:` button that cycles the costumes of the selected hero. Choice saved per hero in the profile
+line `skins`. Costumes are pictures only (7 poses + 6 walk frames; no in-betweens yet, so motion is
+a little snappier). An awakened hero in a run keeps the awakened art. Not shown in the Demon King mode.
+
+**Unlock rule is provisional**: win a run with that hero (`profile.classWins`). Other options:
+- bar affinity 5 with that hero (ties skins to mercenaries);
+- curse levels (armor themes) or Demon King medals (monster costumes);
+- buy with blessing points;
+- achievements (e.g. one costume per class-boss achievement).
+The rule lives in one function, `Game::skinUnlocked`.

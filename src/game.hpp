@@ -197,6 +197,7 @@ struct Profile {
     int curseCleared = -1;                      // highest curse level won in Story on Hard (-1: none)
     int blessing = 0, blessingEarned = 0;       // blessing points to spend, and earned in total
     unsigned awakened = 0;                      // bit per class: its awakened hero was bought
+    std::array<int, CLASS_COUNT> skin{};        // chosen costume per hero (0 Classic, 1 Gran Salon)
     // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
     std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
     unsigned mercMet = 0;
@@ -420,6 +421,8 @@ struct Game {
     int dailyOverride = 0;                       // tests set this instead of reading the clock
     int today() const;
     bool classPlayable(int cls) const;
+    bool skinUnlocked(int cls, int skin) const;    // Gran Salon opens after a win with that hero (provisional rule)
+    int activeSkinClass() const;                   // the class whose costume is loaded right now (-1: none)
     bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
     std::vector<Enemy>& foes() { return mobs[battleMob].squad; }
     const std::vector<Enemy>& foes() const { return mobs[battleMob].squad; }

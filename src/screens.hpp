@@ -271,6 +271,25 @@ bool Game::classUnlocked(int cls) const {
 }
 
 // In the Daily challenge only today's hero can be picked, even a locked one.
+bool Game::skinUnlocked(int cls, int skin) const {
+    if (skin <= 0) return true;
+    if (cls < 0 || cls >= CLASS_COUNT || !Art::skinArtReady(cls)) return false;
+    return (profile.classWins >> cls & 1u) != 0;
+}
+
+// The hero whose costume should be loaded: the selected hero on the hero screen, the playing hero in a run.
+// Awakened heroes keep their awakened art; Records, Medals and the Demon King mode show the classic look.
+int Game::activeSkinClass() const {
+    int cls = -1;
+    if (state == State::Menu) {
+        if (!frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO) cls = menuClass;
+    } else if (state != State::Records && state != State::Medals && !kingActive && !hero.awakened) {
+        cls = static_cast<int>(hero.cls);
+    }
+    if (cls < 0 || cls >= CLASS_COUNT) return -1;
+    return profile.skin[cls] > 0 && skinUnlocked(cls, profile.skin[cls]) ? cls : -1;
+}
+
 bool Game::classPlayable(int cls) const {
     return daily() ? cls == dailyClass(today()) : classUnlocked(cls);
 }
@@ -2905,6 +2924,7 @@ void Game::draw() {
     // Records and Medals show every class, so the last run's awakened glow must not leak onto them.
     g_heroAwakened = state != State::Menu && state != State::Records && state != State::Medals && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
+    g_art.loadSkin(activeSkinClass());
     const State scene = state == State::Paused ? pausedFrom : state;
     unsigned awakenedMask = 0;
     const auto collectAwakened = [&](const Mob& mob) {
