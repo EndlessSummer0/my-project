@@ -255,6 +255,6 @@ Las pruebas y herramientas de Dungeon se conservan en GitHub para validar cambio
 ## Delegation (models)
 
 - **Sonnet is the main model; Opus is the advisor.** Sonnet owns code changes, tests and integration.
-- Delegate simple, well-scoped lookups to the **`haiku-helper`** subagent (`.claude/agents/haiku-helper.md`, read-only: Read, Grep, Glob): locate files or references, compare perk names with their descriptions, inventory assets, summarize existing test logs. It returns evidence (paths, line numbers, quotes) and never changes files.
+- Delegate simple, well-scoped work to the **`haiku-helper`** subagent (`.claude/agents/haiku-helper.md`; tools Read, Grep, Glob, Bash): locate files or references, compare perk names with their descriptions, inventory assets, summarize existing test logs, and run a simple command it is given (a test, a bench, a build). It returns evidence (paths, line numbers, quotes, command output), never edits source files, never uses git or the network, and answers `NEEDS HELP: <reason>` when it is blocked, so Sonnet can step in.
 - Ask Opus for advice only on difficult design or balance decisions.
 

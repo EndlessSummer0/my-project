@@ -423,3 +423,64 @@ Monster notes to add (what moves, so the frames look right):
 File names to save: `mon_<kind>_attack_<n>.png`, `_special_<n>`, `_hurt_<n>` with n = 0..3 (the game's
 hero pictures use `pose_<class>_<pose>_<n>`; the monster ones will follow the same idea). Awakened
 versions are done the same way from the awakened pictures if you want them later.
+
+---
+
+## 5. Other ideas: secret heroes, awakened defenders, Infinite Escalation icon
+
+### 5a. Secret heroes (concept sheets first, then the 7 battle poses)
+
+Same size and style as the 12 normal heroes (idle, attack, skill, hurt, focus, guard, defeated; facing right,
+about 40 game units tall, feet on the same line). Do the concept sheet first; I will approve it before the poses.
+
+**Dual-wield swordsman** (a sword in each hand):
+
+```
+Pixel-art game hero, full body, facing right, transparent background, no text, no frame, no ground shadow.
+A lean twin-blade swordsman: short dark-red hair, black and crimson coat with a high collar, a
+short sword in EACH hand held low in a crossing stance, one blade silver, the other with a faint red
+edge. Same pixel-art style, dark outline and size as the other heroes of the game (attached reference:
+the Swordsman and the Rogue). Show 3 views on one sheet: idle, attack (both blades crossing in front),
+skill (spinning slash with a thin red arc).
+```
+
+**Monster tamer** (tames the weakest dungeon monsters and fights with them; answers pending):
+
+```
+Pixel-art game hero, full body, facing right, transparent background, no text, no frame, no ground shadow.
+A wild monster tamer: a rope whip or tamer's staff, a leather coat with many pouches, a small collar
+charm. At the hero's feet a tiny tamed slime; on the shoulder a tiny tamed bat. Same pixel-art style,
+dark outline and size as the other heroes (attached reference: the Archer and the Mage). One sheet: idle,
+attack (whip crack), skill (the tamed slime and bat leap forward). Keep the tamed pets as separate cut-out
+pieces so the game can animate them on their own.
+```
+
+Locked silhouette (shown in the menu until unlocked): ask for each secret hero "the same picture as a flat
+solid dark blue silhouette, no inner detail, transparent background".
+
+### 5b. Awakened Demon King defenders (new: Bone Lord, Matriarch, Vampire Lord, Ogre Chief, Pit Lord)
+
+Slime King, Lich and Forge Titan already use the awakened look. Upload each monster's idle picture and use:
+
+```
+Use the attached pixel-art monster as the reference. Draw the SAME monster in its AWAKENED form:
+same pose and silhouette, but with gold-trimmed armour or markings, glowing eyes, small floating runes
+and a soft golden-white aura. Pixel-art style with dark outlines, 512 x 512, transparent background,
+no text, no frame, no ground.
+Monster:
+```
+
+Add one line after "Monster:": **Bone Lord** (gold cracks and a pale blue flame in the ribcage; he stands back up);
+**Swamp Matriarch** (glowing green veins, floating spores); **Vampire Lord** (crimson cape lining, bat-wing aura);
+**Ogre Chief** (war paint glowing orange, a banner of bones on his back); **Pit Lord** (molten gold horns, embers).
+Save as `mon_<name>_awake.png`.
+
+### 5c. Infinite Escalation badge
+
+```
+A small pixel-art badge icon, 128 x 128, transparent background, no text: a dark purple demon-skull
+medallion inside a golden infinity symbol, red embers rising from it, dark outline, same style as the
+game's achievement icons.
+```
+
+Save as `icon_infinite_escalation.png`.
