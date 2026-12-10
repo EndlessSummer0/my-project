@@ -251,3 +251,10 @@ Las pruebas y herramientas de Dungeon se conservan en GitHub para validar cambio
 - Tools: `tools/audio_probe.cpp` (every class vs every monster, plus a Demon King invasion in Watch and Command; prints which sounds fired), `tools/export_sfx.cpp <folder>` (all sounds as WAV). Their `SFX_N` name list must follow `enum class Sfx` (a `static_assert` checks the count).
 - **Music** (Claude): `src/music_synth.hpp` composes the newer songs in code (`Track` Explore, ExploreAltar, Calm, Queen, QueenRage, KingPrep, KingInvasion, KingThrone; Menu, Battle and Boss are the old `synthTrack` songs). `trackGroup` puts songs that share tempo and length together (1 Explore/Altar, 2 Queen/QueenRage, 3 the Demon King songs); `playTrack` cross-fades inside a group at the same spot and `groupSpot` resumes a group where it was left. Only one mode's songs are in memory: `useMusicSet(1|2)` makes them on `musicThread` and `finishMusic` frees the other set. Test: `tools/music_flow_test.cpp` ("Music flow passed"). Details in `docs/AUDIO_TABLE.md`.
 - **Exploration rooms** (Claude): `src/room_decor.hpp` (`decor::Painter`, called from `buildBackground`) adds each zone's materials and each room type's furniture to the room's background picture; `decor::keepOut` keeps clutter off the door row, the centre service and the boss spot. It uses its own seeded generator, never `rng`. Only exploration changed, not `drawBattleStage`. Test pictures: `tools/room_shots.cpp`; notes and table: `docs/ROOMS.md`, pictures in `docs/room_shots/`.
+
+## Delegation (models)
+
+- **Sonnet is the main model; Opus is the advisor.** Sonnet owns code changes, tests and integration.
+- Delegate simple, well-scoped lookups to the **`haiku-helper`** subagent (`.claude/agents/haiku-helper.md`, read-only: Read, Grep, Glob): locate files or references, compare perk names with their descriptions, inventory assets, summarize existing test logs. It returns evidence (paths, line numbers, quotes) and never changes files.
+- Ask Opus for advice only on difficult design or balance decisions.
+
