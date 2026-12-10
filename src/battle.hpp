@@ -295,7 +295,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     if (kingActive) dmg = kingAbsorbAwakeningWard(fi, kingReduceSkillDamage(dmg));
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
-    if (kingActive) kingAwakeningThreshold(e);
+    if (kingActive) { kingAwakeningThreshold(e); kingReflect(fi, dealt); }
     hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
     if (dealt >= 300) unlock(ACH_BIG_HIT);
     if (awakePerk(AP_LIFESTEAL) > 0 && dealt > 0 && hero.hp > 0) hero.hp = std::min(hero.maxHp, hero.hp + std::max(1, dealt / 10));
@@ -1145,7 +1145,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
 int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
     const bool belowHalf = 2LL * e.hp < e.maxHp;
     const double surge = belowHalf && e.kind == EnemyKind::OgreChief ? 1.30 : belowHalf && e.lastStand ? 1.35 : 1.0;
-    const double a = static_cast<double>(e.atk + (kingActive && magic ? e.kingMagic + (e.demonKing ? kingPerkStrength(1) : 0) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
+    const double a = static_cast<double>(e.atk + e.rallyAtk + (kingActive && magic ? e.kingMagic + (e.demonKing ? kingPerkStrength(1) : 0) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
     const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
@@ -2008,6 +2008,7 @@ void Game::guardianRound() {
 
 // End of a full round: damage over time, timers, resource regeneration, new intents.
 void Game::endRound() {
+    if (kingActive) kingEndRoundAwakening();
     for (int i = 0; i < foeCount(); ++i) {
         Enemy& e = foes()[i];
         if (!e.alive) continue;
@@ -2084,7 +2085,7 @@ void Game::loseBattle() {
 // A foe has died: XP and gold are collected now, its death animation starts after delay.
 void Game::onFoeDeath(int fi, float delay) {
     Enemy& e = foes()[fi];
-    if (!e.alive || (kingActive && kingRevive(fi))) return;
+    if (!e.alive || (kingActive && (kingBoneRise(fi) || kingRevive(fi)))) return;
     const EnemyStats& st = statsOf(e);
     e.alive = false;
     e.hp = 0;
