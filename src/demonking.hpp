@@ -1225,7 +1225,7 @@ sf::FloatRect kingTypeCard(int i) { return {24.f + 152.f * i, 181.f, 144.f, 28.f
 const sf::FloatRect KING_DAILY_BEGIN_BUTTON{448.f, 465.f, 176.f, 34.f};
 sf::FloatRect kingDailyChoice(int i) { return {92.f, 174.f + i * 70.f, 616.f, 55.f}; }
 sf::FloatRect kingPanelChoice(int i) { return {92.f, 126.f + 82.f * i, 616.f, 55.f}; }
-sf::FloatRect kingDiffChoice(int i) { return {92.f, 112.f + 66.f * i, 616.f, 52.f}; }
+sf::FloatRect kingDiffChoice(int i) { return {92.f, 124.f + 64.f * i, 616.f, 52.f}; }
 sf::FloatRect kingSlotCard(int i) { return {40.f, 124.f + 84.f * i, 600.f, 70.f}; }
 sf::FloatRect kingSlotDelete(int i) { return {650.f, 139.f + 84.f * i, 110.f, 40.f}; }
 sf::FloatRect kingBattleChoice(int i) { return {110.f + 199.f * i, 428.f, 188.f, 32.f}; }
