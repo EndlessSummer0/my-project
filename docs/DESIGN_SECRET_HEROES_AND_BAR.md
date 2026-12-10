@@ -32,3 +32,10 @@
 - The AI plays the mercenary; one button tells them "use your skill now".
 - Mercenaries level up with the hero; loot is the player's.
 - Bar talks: each mercenary has a short story told in 3 to 5 talks, one new talk per affinity level, in EN/ES/PT/FR. Portraits come later.
+
+## Decisions (third round)
+- Affinity: 5 levels. Each opens a talk. Level 5 unlocks gear upgrade and awakening.
+- Early levels give small perks in runs (user said yes, "elaborate"). Proposal: L1 +3% HP, L2 +3% ATK, L3 first skill 1 turn sooner, L4 +5% HP/ATK, L5 gear upgrade + awakening.
+- Mercenary strength: matches the player's level, plain class stats, small bonus at max affinity, can be awakened.
+- Build order approved: (1) mercenaries + bar + stash + talks with placeholder art, (2) Tamer, (3) other secret heroes one per round, (4) skins when art is ready.
+- Open question from the user: should the game move to an engine? (answered in chat: not now)
