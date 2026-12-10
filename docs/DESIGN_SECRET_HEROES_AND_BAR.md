@@ -1,0 +1,25 @@
+# Design notes: secret heroes, the Tamer, mercenaries and the bar (agreed with the user, not built yet)
+
+## Secret heroes (each unlocked by one achievement)
+- **Dual-wield swordsman**: win a run with the Swordsman using only basic attacks.
+- **Monster tamer**: see below. Unlock: beat a Demon King campaign without losing a defender, or kill 100 Slimes.
+- **Shadow Duelist**: parries and counters. Unlock: win a run without taking damage in 3 fights.
+- **Alchemist**: throws potions with random effects. Unlock: use 50 consumables in one run.
+- **Bard**: songs buff the hero and weaken enemies. Unlock: finish a run without using any skill.
+- **Gambler**: every attack is a coin flip. Unlock: open 5 chests in one run.
+- **Fallen Hero** (an awakened Demon King's champion): win a Demon King campaign on Hard.
+
+## Monster Tamer
+- Tames a monster with a skill at low HP (and a chance on hits). At most **2** tamed monsters fight with the tamer.
+- Tameable: Slime, Bat, Skeleton, Lizard, and their awakened versions.
+- A fallen tamed monster can be revived with a potion sold by the merchant.
+- Tamed monsters level up with the tamer.
+
+## Mercenaries (Heroes Mode)
+- At some campfires a mercenary rests next to the fire (needs "resting" art). Hire for gold; up to 2 per run; they stay for the run.
+- A mercenary is a second fighter in battle, with their own HP; any of the 12 normal heroes except the one you play.
+- Winning a run with a mercenary unlocks visiting them. Affinity grows with runs together and talks; max affinity lets you upgrade their equipment or awaken them.
+
+## The bar (Heroes Mode hub)
+- You own a tavern/camp. Visit, talk to mercenaries you unlocked, and hire them again there.
+- Items from a run can be saved in the bar; at the start of a new run you pick one.
