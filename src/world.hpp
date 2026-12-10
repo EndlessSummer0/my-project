@@ -301,6 +301,7 @@ void Game::newRun(ClassType c) {
     legacyHeroRoute = false;
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
+    resetMercs();
     fountainLoss = 0;
     shrineCurse = false;
     hero.cls = c;
@@ -727,6 +728,8 @@ void Game::finishRun(bool won) {
     if (won && mode == 0 && difficulty == ESCALATION_DIFFICULTY) unlock(ACH_ESCALATION);
     if (!runActive) return;
     runActive = false;
+    if (won && !daily()) mercsWin();
+    resetMercs();
     classUnlockNotice.clear();
     curseUnlockNotice.clear();
     blessingNotice.clear();
@@ -1181,6 +1184,7 @@ void Game::restChoice(bool train) {
     const int before = hero.hp;
     hero.hp = std::min(hero.maxHp, hero.hp + heal);
     addLog(F("You rest by the fire (+{0} HP).", hero.hp - before));
+    mercsRest();
     floatText(hero.pos + sf::Vector2f(0, -25), "+" + std::to_string(hero.hp - before), sf::Color(110, 255, 120));
     burst(hero.pos, 30, sf::Color(255, 200, 120), 20.f, 80.f, 1.5f, 3.f, 1.f, -40.f, true);
     audio.play(Sfx::Heal);

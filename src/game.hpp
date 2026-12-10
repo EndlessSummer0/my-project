@@ -5,6 +5,7 @@
 #include "audio.hpp"
 #include "sprites.hpp"
 #include "king_data.hpp"
+#include "merc_data.hpp"
 #include "sound_map.hpp"
 
 // ---------- Run-time structures ----------
@@ -196,6 +197,10 @@ struct Profile {
     int curseCleared = -1;                      // highest curse level won in Story on Hard (-1: none)
     int blessing = 0, blessingEarned = 0;       // blessing points to spend, and earned in total
     unsigned awakened = 0;                      // bit per class: its awakened hero was bought
+    // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
+    std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
+    unsigned mercMet = 0;
+    bool barUnlocked = false;                   // opened by the first run won with a mercenary
     // Starting stat upgrades bought with blessing points, per class and attribute
     // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
     std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
@@ -237,7 +242,7 @@ enum WidgetId {
     W_PERK = 600,
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
-    W_REST = 900, W_TRAIN, W_REST_LEAVE,
+    W_REST = 900, W_TRAIN, W_REST_LEAVE, W_MERC_HIRE = 905,
     W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_OFFERS,
     W_ALCHOICE = 930, W_ALCHOICE_BACK = 940,
     W_SMITH = 950, W_SMITH_BACK = 965, W_SMITH_OPEN, W_EVENT = 970, W_EVENT_CONTINUE = 974,
@@ -647,7 +652,7 @@ struct Game {
     int adventureMode = 0;
     // Heroes Mode menus (heroes_menu.hpp): hub -> mode -> difficulty -> hero, plus
     // Hero Awakening and Upgrade Heroes.
-    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE };
+    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE, HS_BAR };
     int heroStep = HS_HUB, menuClass = 0, awakenClass = 0, upgradeClass = 0;
     bool playAwakened = false, upgradeAwake = false;
     int medalPage = 0;
@@ -750,6 +755,32 @@ struct Game {
         int damageSource = 0; // Defender slot plus one, or zero if unset.
     };
     std::array<PartyFighter, 3> partyFighters{};
+
+    // ----- Mercenaries (Heroes Mode, see mercenary.hpp) -----
+    Merc mercs[MERC_MAX];
+    int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
+    float mercFlash[MERC_MAX] = {};
+    int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
+    struct MercStats { int maxHp, atk, mag, def, mr; };
+    bool mercEnabled() const;
+    int mercCount() const;
+    int mercsAlive() const;
+    int mercOffer() const;
+    int mercPrice() const;
+    bool hireMerc();
+    MercStats mercStats(const Merc& m) const;
+    int mercPickAlive();
+    void mercsAct();
+    bool damageMerc(int idx, int dmg, bool magic);
+    void mercsRest();
+    void mercsWin();
+    void resetMercs();
+    void drawMercStrip();
+    void drawMercsOnStage();
+    void drawTavern();
+    void barWidgets();
+    bool barActivate(int id);
+    std::string mercTalkText(int cls, int idx) const;
     std::array<int, 6> partyOrder{};
     std::array<int, 3> partyTargets{};
     int partyOrderSize = 0, partyCursor = 0, partyRound = 0, partyAction = 0;

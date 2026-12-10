@@ -138,6 +138,7 @@ void Game::layoutWidgets() {
             addWidget(restCard(1), W_TRAIN);
             addWidget(restCard(2), W_SMITH_OPEN);
             addWidget(REST_LEAVE, W_REST_LEAVE);
+            if (mercOffer() >= 0) addWidget(MERC_HIRE_BTN, W_MERC_HIRE);
             break;
         case State::Blacksmith:
             for (int row = 0, shown = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row)
@@ -430,6 +431,7 @@ void Game::activate(int id) {
             break;
         case W_REST:      restChoice(false); break;
         case W_TRAIN:     restChoice(true); break;
+        case W_MERC_HIRE: hireMerc(); break;
         case W_REST_LEAVE: case W_ALTAR_LEAVE: state = State::Exploring; focusId = -1; audio.play(Sfx::Click); break;
         case W_ALCHOICE_BACK:
             if (state == State::AltarChoice && altarChoice != AltarChoice::Prize) {
@@ -1272,6 +1274,7 @@ void Game::drawBattleStage() {
         drawEnemySprite(window, summon, EnemyKind::Skeleton, time);
     }
 
+    drawMercsOnStage();
     // hero
     {
         if (kingInParty() && partyScene) drawPartyFighters();
@@ -2542,6 +2545,7 @@ void Game::drawRest() {
         drawTextFit(window, T("Upgrade one item"), r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
     }
     drawButton(window, REST_LEAVE, T("Leave"), focused(W_REST_LEAVE), true, "", 14);
+    drawMercStrip();
 }
 
 void Game::drawBlacksmith() {
@@ -2982,3 +2986,4 @@ void Game::drawMedals() {
 }
 
 #include "heroes_menu.hpp"
+#include "mercenary.hpp"

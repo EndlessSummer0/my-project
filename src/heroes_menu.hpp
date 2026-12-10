@@ -3,6 +3,7 @@
 // Upgrade Heroes screens where blessing points are spent. Included from screens.hpp.
 #pragma once
 
+constexpr int W_HH_BAR = 3095;
 constexpr int W_HH_CAMPAIGN = 3020, W_HH_AWAKEN = 3021, W_HH_BACK = 3022, W_HH_RUN = 3023, W_HH_SECRET = 3024,
               W_HH_SKINS = 3025, W_HH_AWAKE_TOGGLE = 3026, W_HH_UPGRADES = 3027, W_HH_BUY = 3028, W_HH_UP_MODE = 3029,
               W_HH_DIFF = 3030, W_HH_AW_HERO = 3050, W_HH_UP_HERO = 3070, W_HH_UP_ATTR = 3090;
@@ -17,7 +18,8 @@ static void diffChoice(int i, int& d, int& c) {
     else { d = ESCALATION_DIFFICULTY; c = 0; }
 }
 
-sf::FloatRect hubRow(int i) { return {270.f, 104.f + 44.f * i, 260.f, 38.f}; }
+bool g_hubTight = false;   // nine rows (the bar is open) are packed a little closer
+sf::FloatRect hubRow(int i) { return g_hubTight ? sf::FloatRect{270.f, 98.f + 40.f * i, 260.f, 35.f} : sf::FloatRect{270.f, 104.f + 44.f * i, 260.f, 38.f}; }
 sf::FloatRect modeRow(int i) { return {230.f, 140.f + 76.f * i, 340.f, 62.f}; }
 sf::FloatRect diffRow(int i) { return {100.f + (i / 7) * 310.f, 96.f + (i % 7) * 42.f, 290.f, 34.f}; }
 sf::FloatRect heroCard(int i) { return {28.f + (i % 2) * 236.f, 70.f + (i / 2) * 52.f, 228.f, 48.f}; }
@@ -52,9 +54,15 @@ std::string Game::difficultyHint(int d, int c) const {
 void Game::heroesWidgets() {
     switch (heroStep) {
         case HS_HUB: {
-            const int ids[] = {W_HH_CAMPAIGN, W_CONTINUE, W_HH_AWAKEN, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
-            for (int i = 0; i < 8; ++i)
-                if (ids[i] != W_CONTINUE || hasSave()) addWidget(hubRow(i), ids[i]);
+            g_hubTight = profile.barUnlocked;
+            std::vector<int> ids = {W_HH_CAMPAIGN, W_CONTINUE, W_HH_AWAKEN, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
+            if (profile.barUnlocked) ids.insert(ids.begin() + 3, W_HH_BAR);
+            for (std::size_t i = 0; i < ids.size(); ++i)
+                if (ids[i] != W_CONTINUE || hasSave()) addWidget(hubRow(static_cast<int>(i)), ids[i]);
+            break;
+        }
+        case HS_BAR: {
+            barWidgets();
             break;
         }
         case HS_MODE:
@@ -98,6 +106,7 @@ void Game::heroesBack() {
         case HS_DIFF: heroStep = HS_MODE; break;
         case HS_HERO: heroStep = daily() ? HS_MODE : HS_DIFF; break;
         case HS_AWAKEN: heroStep = HS_HUB; break;
+        case HS_BAR: heroStep = HS_HUB; break;
         case HS_UPGRADE: heroStep = HS_AWAKEN; break;
     }
 }
@@ -146,8 +155,10 @@ void Game::buyUpgrade(int cls, int attr, bool awake) {
 bool Game::heroesActivate(int id) {
     if (id == W_HH_BACK) { heroesBack(); return true; }
     switch (heroStep) {
+        case HS_BAR: return barActivate(id);
         case HS_HUB:
             if (id == W_HH_CAMPAIGN) { heroStep = HS_MODE; focusId = -1; audio.play(Sfx::Click); return true; }
+            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HH_AWAKEN) { heroStep = HS_AWAKEN; focusId = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HOME_BACK) { frontMenu = true; focusId = -1; return true; }
             return false;
@@ -249,18 +260,22 @@ void Game::drawHeroesMenu() {
         case HS_HUB: {
             drawTitle(T("Heroes Mode"), 26.f, 38, sf::Color(235, 190, 90));
             drawBlessing(window, profile.blessing, 76.f);
-            const char* labels[] = {"Start Campaign", "Continue", "Hero Awakening", "Achievements", "Options", "Records", "Main Menu", "Exit"};
-            const int ids[] = {W_HH_CAMPAIGN, W_CONTINUE, W_HH_AWAKEN, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
-            for (int i = 0; i < 8; ++i)
-                drawButton(window, hubRow(i), T(labels[i]), focused(ids[i]), ids[i] != W_CONTINUE || hasSave(), "", 15);
-            drawText(window, F("Achievements: {0} / {1}", __builtin_popcountll(profile.ach), ACH_COUNT), WIN_W / 2.f, 462.f, 12,
+            g_hubTight = profile.barUnlocked;
+            std::vector<const char*> labels = {"Start Campaign", "Continue", "Hero Awakening", "Achievements", "Options", "Records", "Main Menu", "Exit"};
+            std::vector<int> ids = {W_HH_CAMPAIGN, W_CONTINUE, W_HH_AWAKEN, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
+            if (profile.barUnlocked) { labels.insert(labels.begin() + 3, "The Bar"); ids.insert(ids.begin() + 3, W_HH_BAR); }
+            for (std::size_t i = 0; i < ids.size(); ++i)
+                drawButton(window, hubRow(static_cast<int>(i)), T(labels[i]), focused(ids[i]), ids[i] != W_CONTINUE || hasSave(), "", 15);
+            drawText(window, F("Achievements: {0} / {1}", __builtin_popcountll(profile.ach), ACH_COUNT), WIN_W / 2.f, profile.barUnlocked ? 470.f : 462.f, 12,
                      sf::Color(200, 170, 90), true);
             if (focusId == W_HH_AWAKEN) tip = T("Spend blessing points on awakened heroes and on better starting stats.");
             else if (focusId == W_CONTINUE) tip = hasSave() ? T("Continue your saved run.") : T("No saved run.");
             else tip = T("Win Story on Hard with a curse to earn blessing points. Higher curses give more.");
-            drawWrapped(window, tip, 400.f - 320.f, 484.f, 12, 640.f, 15.f, sf::Color(185, 175, 160), 2);
+            if (focusId == W_HH_BAR) tip = T("Talk to the mercenaries you have hired. Each one has a story.");
+            drawWrapped(window, tip, 400.f - 320.f, profile.barUnlocked ? 490.f : 484.f, 12, 640.f, 15.f, sf::Color(185, 175, 160), 2);
             return;
         }
+        case HS_BAR: drawTavern(); return;
         case HS_MODE: {
             drawTitle(T("Heroes Mode"), 26.f, 38, sf::Color(235, 190, 90));
             drawText(window, T("Choose a mode"), WIN_W / 2.f, 96.f, 18, sf::Color(220, 210, 195), true);

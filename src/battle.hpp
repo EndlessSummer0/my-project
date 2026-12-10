@@ -1013,6 +1013,13 @@ void Game::battleAction(int choice) {
         return;
     }
     fixTarget();
+    mercsAct();
+    for (int i = 0; i < foeCount(); ++i) killCheck(i, 0.35f);
+    if (allFoesDead()) {
+        winBattle();
+        return;
+    }
+    fixTarget();
     if (!kingInParty()) beginEnemyPhase();
     if (!kingInParty()) actTimer += extraDelay;
 }
@@ -1060,6 +1067,10 @@ void Game::applyHeroDamage(int dmg) {
 
 // Returns false if the attack missed or was dodged.
 bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
+    if (fromFoe >= 0 && !kingActive && mercsAlive() > 0 && chance(MERC_REDIRECT_PCT)) {   // a mercenary takes the blow
+        const int idx = mercPickAlive();
+        if (idx >= 0) return damageMerc(idx, dmg, magic);
+    }
     const sf::Vector2f p = heroEffectOrigin() + sf::Vector2f(0.f, -60.f);
     if (hero.smokeTurns > 0 && fromFoe >= 0 && chance(70)) {
         addLog(T("The attack misses you in the smoke!"));
@@ -2387,6 +2398,7 @@ void Game::finishBattle() {
 
 void Game::updateBattle(float dt) {
     if (battleIntro > 0.f) battleIntro = std::max(0.f, battleIntro - dt);
+    for (float& f : mercFlash) f = std::max(0.f, f - dt);
     heroLunge = std::max(0.f, heroLunge - dt);
     heroFlash = std::max(0.f, heroFlash - dt);
     auto approach = [&](float& shown, float& ghost, float target) {
