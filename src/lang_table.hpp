@@ -1918,7 +1918,7 @@ const TrEntry TR_TABLE[] = {
     {"{0} is ready to fight again.", {"{0} está listo para luchar de nuevo.", "{0} está pronto para lutar de novo.", "{0} est prêt à se battre de nouveau."}},
     {"The Bar is open!", {"¡El bar está abierto!", "O bar está aberto!", "Le bar est ouvert !"}},
     {"Visit it from the Heroes Mode menu.", {"Visítalo desde el menú del Modo Héroes.", "Visite-o no menu do Modo Heróis.", "Visite-le depuis le menu du Mode Héros."}},
-    {"A mercenary rests by the fire. Hire them for this run. Affinity {0}.", {"Un mercenario descansa junto al fuego. Contrátalo para esta partida. Afinidad {0}.", "Um mercenário descansa perto do fogo. Contrate-o para esta partida. Afinidade {0}.", "Un mercenaire se repose près du feu. Engage-le pour cette partie. Affinité {0}."}},
+    {"Rests by the fire. Hire for this run. Affinity {0}.", {"Descansa junto al fuego. Contrátalo esta partida. Afinidad {0}.", "Descansa perto do fogo. Contrate nesta partida. Afinidade {0}.", "Se repose près du feu. Engage-le cette partie. Affinité {0}."}},
     {"Hire for {0} g", {"Contratar por {0} o", "Contratar por {0} o", "Engager pour {0} or"}},
     {"The Bar", {"El Bar", "O Bar", "Le Bar"}},
         {"Not met yet", {"Aún no lo conoces", "Ainda não conhecido", "Pas encore rencontré"}},

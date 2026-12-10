@@ -195,7 +195,7 @@ void Game::drawMercStrip() {
     drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time);
     drawText(window, std::string(MERC_LORE[c].name) + " - " + T(CLASSES[c].name), MERC_STRIP.left + 84.f, MERC_STRIP.top + 8.f, 17, CLASSES[c].color);
     const int lvl = mercLevel(profile.mercPoints[c]);
-    drawTextFit(window, F("A mercenary rests by the fire. Hire them for this run. Affinity {0}.", lvl),
+    drawTextFit(window, F("Rests by the fire. Hire for this run. Affinity {0}.", lvl),
                 MERC_STRIP.left + 84.f, MERC_STRIP.top + 34.f, 12, 440.f, sf::Color(205, 200, 190));
     drawButton(window, MERC_HIRE_BTN, F("Hire for {0} g", mercPrice()), focused(W_MERC_HIRE), hero.gold >= mercPrice(), "", 15);
 }
