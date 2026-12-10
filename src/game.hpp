@@ -72,6 +72,7 @@ struct Enemy {
     bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     int shadowHits = 0;        // Vampire Lord's Blade Shadow: hero actions left in which crits miss it
     bool summoned = false;     // the Queen has called the Demon King
+    unsigned awakeBits = 0;    // Heroes Mode awakened abilities: 1 = first-hit/half-HP trick used, 2 = Bone Lord risen
     int rallyAtk = 0;          // Ogre Chief's war cry: extra attack until the end of the round
     // battle animation
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
@@ -663,6 +664,8 @@ struct Game {
     void openMedals(bool demons, bool fromKing = false);
     void awardKingMedal(int medal);
     int kingNewDifficulty = 1;
+    bool kingNewEscalation = false;
+    int kingScalingPercent() const;
     bool kingNav(int dx, int dy);
     int kingHistoryPage = 0;
     bool kingEditRoom(bool build);
@@ -812,6 +815,9 @@ struct Game {
     int kingPathRank(int path) const;
     int kingChaosBonus(int room) const;
     bool kingRevive(int foe);
+    bool awakeUsed(int foe) const;
+    bool awakeRisen(int foe) const;
+    void awakeMark(int foe, bool risen);
     bool kingBoneRise(int foe);
     void kingReflect(int foe, int dealt);
     void kingWarCry(int foe);

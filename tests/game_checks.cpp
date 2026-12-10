@@ -3025,6 +3025,44 @@ void checkRoyalAwakening(Game& g) {
     g.kingAwakeningThreshold(squad[0]);
     assert(g.foeCount() == 2 && g.foes()[1].kind == EnemyKind::Ogre && g.foes()[1].alive);
     g.kingActive = false;
+    // Heroes Mode: the same tricks work on awakened enemies (Hard Curse, Infinite Escalation).
+    squad = {g.makeEnemy(EnemyKind::BoneLord, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    assert(g.kingBoneRise(0) && squad[0].hp == std::max(1, squad[0].maxHp / 2) && !g.kingBoneRise(0));
+    assert(g.kingAbsorbAwakeningWard(0, 20) == 10);
+    squad = {g.makeEnemy(EnemyKind::PitLord, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.hero.burnTurns = 0;
+    g.kingAwakeningAction(0, Intent::Attack, 8);
+    assert(g.hero.burnTurns >= 3);
+    g.hero.hp = g.hero.maxHp;
+    g.kingReflect(0, 40);
+    assert(g.hero.hp == g.hero.maxHp - 10);
+    squad = {g.makeEnemy(EnemyKind::Matriarch, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.hero.poisonTurns = 0;
+    g.kingAwakeningAction(0, Intent::Attack, 9);
+    assert(g.hero.poisonTurns >= 3);
+    squad = {g.makeEnemy(EnemyKind::OgreChief, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.battleStartHp = {squad[0].hp};
+    squad[0].hp = squad[0].maxHp / 2;
+    g.kingAwakeningThreshold(squad[0]);
+    assert(g.foeCount() == 2 && g.foes()[1].kind == EnemyKind::Ogre);
+    // Infinite Demon King: invaders grow with every invasion won, and keep growing after the 30th.
+    g.king.dailyDay = 0;
+    g.king.escalation = false;
+    g.king.wins = KING_GOAL - 1;
+    assert(g.kingScalingPercent() == 0);
+    g.king.wins = KING_GOAL + 4;
+    assert(g.kingScalingPercent() == 5 * KING_ENDLESS_PCT);
+    g.king.escalation = true;
+    g.king.wins = 10;
+    assert(g.kingScalingPercent() == 10 * KING_ESCALATION_PCT);
+    g.king.wins = 100000;
+    assert(g.kingScalingPercent() == KING_SCALING_CAP);
+    g.king.escalation = false;
+    g.king.wins = 0;
 }
 
 int main() {
