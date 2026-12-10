@@ -2961,6 +2961,69 @@ void checkRoyalAwakening(Game& g) {
     assert(squad[2].intent == Intent::Shield);
     g.foeTurn(2, false);
     assert(g.king.awakeningWards[1] > 0 && g.king.awakeningWards[0] == 0);
+
+    // The five newer awakenings, their prices and the Bat's evolution.
+    assert(kingEvolution(EnemyKind::Bat) == EnemyKind::VampireLord);
+    for (EnemyKind k : {EnemyKind::BoneLord, EnemyKind::Matriarch, EnemyKind::VampireLord, EnemyKind::OgreChief, EnemyKind::PitLord})
+        assert(kingAwakenable(k));
+    assert(kingAwakenCost(EnemyKind::BoneLord) == 75 && kingAwakenCost(EnemyKind::Matriarch) == 90 &&
+           kingAwakenCost(EnemyKind::VampireLord) == 90 && kingAwakenCost(EnemyKind::OgreChief) == 110 &&
+           kingAwakenCost(EnemyKind::PitLord) == 150 && kingAwakenCost(EnemyKind::Lich) == 75);
+    g.king.awakeningUsed = 0;
+    g.king.awakeningWards.fill(0);
+    squad = {g.makeEnemy(EnemyKind::BoneLord, false, ELITE_NONE), g.makeEnemy(EnemyKind::VampireLord, false, ELITE_NONE),
+             g.makeEnemy(EnemyKind::PitLord, false, ELITE_NONE)};
+    for (auto& defender : squad) defender.awakened = true;
+    // Bone Lord: rises once at half HP, then takes half damage.
+    squad[0].hp = 1;
+    g.onFoeDeath(0, 0.f);
+    assert(squad[0].alive && squad[0].hp == squad[0].maxHp / 2 && (g.king.awakeningUsed & 1u));
+    assert(g.kingAbsorbAwakeningWard(0, 20) == 10);
+    squad[0].hp = 0;
+    g.onFoeDeath(0, 0.f);
+    assert(!squad[0].alive);
+    // Vampire Lord: the first attack heals half the damage; the second does not.
+    squad[1].hp = squad[1].maxHp - 20;
+    g.kingAwakeningAction(1, Intent::Attack, 12);
+    assert(squad[1].hp == squad[1].maxHp - 14);
+    g.kingAwakeningAction(1, Intent::Attack, 12);
+    assert(squad[1].hp == squad[1].maxHp - 14);
+    // Pit Lord: the first hit burns, and a quarter of what he takes comes back.
+    g.hero.burnTurns = 0;
+    g.kingAwakeningAction(2, Intent::Attack, 8);
+    assert(g.hero.burnTurns >= 3);
+    g.hero.hp = g.hero.maxHp;
+    g.kingReflect(2, 40);
+    assert(g.hero.hp == g.hero.maxHp - 10);
+    g.hero.hp = 3;
+    g.kingReflect(2, 400);
+    assert(g.hero.hp == 1);
+    g.hero.hp = g.hero.maxHp;
+    // Matriarch: the first hit poisons the strongest invader.
+    squad = {g.makeEnemy(EnemyKind::Matriarch, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.king.awakeningUsed = 0;
+    g.hero.poisonTurns = 0;
+    g.kingAwakeningAction(0, Intent::Attack, 9);
+    assert(g.hero.poisonTurns >= 3 || g.partyScene);
+    // Ogre Chief: war cry rallies allies for one round...
+    squad = {g.makeEnemy(EnemyKind::OgreChief, false, ELITE_NONE), g.makeEnemy(EnemyKind::Slime, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.king.awakeningUsed = 0;
+    g.battleStartHp = {squad[0].hp, squad[1].hp};
+    squad[0].hp = squad[0].maxHp / 2;
+    g.kingAwakeningThreshold(squad[0]);
+    assert(g.foeCount() == 2 && squad[1].rallyAtk > 0);
+    g.kingEndRoundAwakening();
+    assert(squad[1].rallyAtk == 0);
+    // ...and with no ally left he calls an Ogre guard.
+    squad = {g.makeEnemy(EnemyKind::OgreChief, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.king.awakeningUsed = 0;
+    g.battleStartHp = {squad[0].hp};
+    squad[0].hp = squad[0].maxHp / 2;
+    g.kingAwakeningThreshold(squad[0]);
+    assert(g.foeCount() == 2 && g.foes()[1].kind == EnemyKind::Ogre && g.foes()[1].alive);
     g.kingActive = false;
 }
 

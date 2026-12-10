@@ -72,6 +72,7 @@ struct Enemy {
     bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     int shadowHits = 0;        // Vampire Lord's Blade Shadow: hero actions left in which crits miss it
     bool summoned = false;     // the Queen has called the Demon King
+    int rallyAtk = 0;          // Ogre Chief's war cry: extra attack until the end of the round
     // battle animation
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
     float hitDelay = -1.f, hitStrength = 0.f;   // a hit whose visuals are still on the way
@@ -811,6 +812,10 @@ struct Game {
     int kingPathRank(int path) const;
     int kingChaosBonus(int room) const;
     bool kingRevive(int foe);
+    bool kingBoneRise(int foe);
+    void kingReflect(int foe, int dealt);
+    void kingWarCry(int foe);
+    void kingEndRoundAwakening();
     int kingPerkStrength(int path) const;
     int kingPendingPerk() const;
     bool kingEvolve(int index);

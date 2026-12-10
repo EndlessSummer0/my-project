@@ -294,7 +294,7 @@ bool Game::loadKing() {
     }
     const auto awakeningCombat = getInts(kv, "kingAwakeningCombat");
     if (!saved.dailyDay && saved.phase == KingPhase::Invasion && awakeningCombat.size() == 9) {
-        saved.awakeningUsed = static_cast<unsigned>(awakeningCombat[0]) & 7u;
+        saved.awakeningUsed = static_cast<unsigned>(awakeningCombat[0]) & 0x3Fu;
         saved.royalMarked = std::clamp(awakeningCombat[1], -1, 2);
         saved.decreeArmed = awakeningCombat[2] == 1;
         saved.decreeUsed = awakeningCombat[3] == 1;
@@ -2116,7 +2116,7 @@ void Game::drawKing() {
                     drawTextFit(window, F("If awakened: HP {0} > {1} · ATK +2 · 1 per room", kingDefenderMax(unit), kingDefenderMax(awake)),
                                 247.f, 398.f, 12, 520.f, copy);
                 }
-                drawButton(window, kingAction(4), unit.awakened ? T("Awakened") : F("Awaken: {0} DP", KING_AWAKEN_DEFENDER_COST),
+                drawButton(window, kingAction(4), unit.awakened ? T("Awakened") : F("Awaken: {0} DP", kingAwakenCost(kingEvolution(KING_RECRUITS[unit.recruit].kind))),
                            focused(W_KING_AWAKEN_UNIT), kingCanAwakenDefender(kingManagedUnit), "", 12);
             } else if (!kingConfirmEvolution) drawButton(window, kingAction(4), T("Evolution"), focused(W_KING_EVOLVE),
                                                           base != evo && !unit.evolved);
@@ -2519,6 +2519,7 @@ std::pair<Intent, int> Game::kingSpecial(int fi) const {
         return {Intent::Heavy, 0};
     }
     if (e.kind == EnemyKind::DemonKing) return {Intent::Heavy, 0};   // Abyss Cleave
+    if (e.kind == EnemyKind::VampireLord) return {Intent::Drain, 1};   // Blood Feast
     switch (baseEnemy(e.kind)) {
         case EnemyKind::Slime: return {Intent::Heal, 0};
         case EnemyKind::Bat: case EnemyKind::Wraith: case EnemyKind::Mimic: return {Intent::Drain, 1};

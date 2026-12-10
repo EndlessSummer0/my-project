@@ -73,6 +73,7 @@ const EnemyStats DEMON_KING_STATS = {
 inline EnemyKind kingEvolution(EnemyKind kind) {
     switch (kind) {
         case EnemyKind::Slime: return EnemyKind::SlimeKing;
+        case EnemyKind::Bat: return EnemyKind::VampireLord;
         case EnemyKind::Skeleton: return EnemyKind::BoneLord;
         case EnemyKind::Lizard: return EnemyKind::Matriarch;
         case EnemyKind::Wraith: return EnemyKind::Lich;
@@ -128,11 +129,22 @@ inline int kingGroupsFor(int serial, int goal) {
     if (serial >= goal) return 6;
     return serial >= 28 ? 5 : serial >= 20 ? 4 : serial >= 12 ? 3 : serial >= 6 ? 2 : 1;
 }
-constexpr int KING_AWAKEN_DEFENDER_COST = 75;
+constexpr int KING_AWAKEN_DEFENDER_COST = 75;   // Slime King, Lich, Forge Titan, Bone Lord
 constexpr int KING_ROYAL_COST[] = {4, 8};
 enum KingRoyal { KR_KING, KR_QUEEN, KR_COUNT };
 constexpr bool kingAwakenable(EnemyKind kind) {
-    return kind == EnemyKind::SlimeKing || kind == EnemyKind::Lich || kind == EnemyKind::ForgeTitan;
+    return kind == EnemyKind::SlimeKing || kind == EnemyKind::Lich || kind == EnemyKind::ForgeTitan ||
+           kind == EnemyKind::BoneLord || kind == EnemyKind::Matriarch || kind == EnemyKind::VampireLord ||
+           kind == EnemyKind::OgreChief || kind == EnemyKind::PitLord;
+}
+// Dungeon Points to awaken an evolved defender (kind = its evolved form).
+constexpr int kingAwakenCost(EnemyKind kind) {
+    switch (kind) {
+        case EnemyKind::Matriarch: case EnemyKind::VampireLord: return 90;
+        case EnemyKind::OgreChief: return 110;
+        case EnemyKind::PitLord: return 150;
+        default: return KING_AWAKEN_DEFENDER_COST;
+    }
 }
 
 struct KingCampaign {
