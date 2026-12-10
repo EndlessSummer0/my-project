@@ -458,24 +458,11 @@ pieces so the game can animate them on their own.
 Locked silhouette (shown in the menu until unlocked): ask for each secret hero "the same picture as a flat
 solid dark blue silhouette, no inner detail, transparent background".
 
-### 5b. Awakened Demon King defenders (new: Bone Lord, Matriarch, Vampire Lord, Ogre Chief, Pit Lord)
+### 5b. Awakened monsters
 
-Slime King, Lich and Forge Titan already use the awakened look. Upload each monster's idle picture and use:
+Nothing to draw: every awakened monster (including Bone Lord, Matriarch, Vampire Lord, Ogre Chief and Pit Lord) already has its picture in the game.
 
-```
-Use the attached pixel-art monster as the reference. Draw the SAME monster in its AWAKENED form:
-same pose and silhouette, but with gold-trimmed armour or markings, glowing eyes, small floating runes
-and a soft golden-white aura. Pixel-art style with dark outlines, 512 x 512, transparent background,
-no text, no frame, no ground.
-Monster:
-```
-
-Add one line after "Monster:": **Bone Lord** (gold cracks and a pale blue flame in the ribcage; he stands back up);
-**Swamp Matriarch** (glowing green veins, floating spores); **Vampire Lord** (crimson cape lining, bat-wing aura);
-**Ogre Chief** (war paint glowing orange, a banner of bones on his back); **Pit Lord** (molten gold horns, embers).
-Save as `mon_<name>_awake.png`.
-
-### 5c. Infinite Escalation badge
+### 5b. Infinite Escalation badge
 
 ```
 A small pixel-art badge icon, 128 x 128, transparent background, no text: a dark purple demon-skull
