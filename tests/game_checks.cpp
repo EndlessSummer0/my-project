@@ -2802,12 +2802,13 @@ void checkSkins(Game& game) {
 
 void checkMercenaries(Game& game) {
     // Affinity levels and the shared constants.
-    assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 3 && mercLevel(9) == 4 && mercLevel(12) == 5 && mercLevel(99) == 5);
+    assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 3 && mercLevel(9) == 4 && mercLevel(12) == 5 && mercLevel(16) == 6 && mercLevel(37) == 9 && mercLevel(38) == 10 && mercLevel(99) == 10);
+    assert(MERC_TALK_LEVEL[MERC_TALKS - 1] == MERC_LEVELS);
     // Every talk exists in all four languages for all 12 heroes.
     for (int lang = 0; lang < LANG_COUNT; ++lang) {
         g_lang = lang;
         for (int c = 0; c < CLASS_COUNT; ++c)
-            for (int t = 0; t < MERC_LEVELS; ++t) {
+            for (int t = 0; t < MERC_TALKS; ++t) {
                 const std::string text = game.mercTalkText(c, t);
                 assert(text.size() > 10 && text.find("{0}") == std::string::npos);
             }
@@ -2969,6 +2970,24 @@ void checkMercenaries(Game& game) {
     game.profile.barBell = 0;
     game.loadProfile();
     assert(game.profile.mercRequest == 0 && game.profile.barBell == 1u << static_cast<int>(ClassType::Samurai));
+    // Tavern fund: 20% of the gold left at the end of a run (Normal and above, not Daily), saved with the profile.
+    game.profile.barFund = 0; game.profile.barLevel = 1;
+    game.mode = 0; game.difficulty = 1;
+    game.newRun(ClassType::Mage);
+    game.hero.gold = 255;
+    game.finishRun(false);
+    assert(game.profile.barFund == 255 * BAR_FUND_PCT / 100 && !game.fundNotice.empty());
+    game.newRun(ClassType::Mage);
+    game.difficulty = 0; game.hero.gold = 500;   // Easy pays nothing
+    game.finishRun(false);
+    assert(game.profile.barFund == 255 * BAR_FUND_PCT / 100 && game.fundNotice.empty());
+    game.profile.barLevel = 3;
+    game.saveProfile();
+    game.profile.barFund = 0; game.profile.barLevel = 1;
+    game.loadProfile();
+    assert(game.profile.barFund == 255 * BAR_FUND_PCT / 100 && game.profile.barLevel == 3);
+    game.profile.barFund = 0; game.profile.barLevel = 1;
+    game.mode = 0; game.difficulty = 1;
     // The bartender, the drink and the seats in the bar.
     game.profile.bartender = 2;
     game.profile.drink = true;

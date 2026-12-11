@@ -206,6 +206,7 @@ struct Profile {
     std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
     unsigned mercRequest = 0;                   // bit per hero: a message left with the bartender, offered at your next campfire
     unsigned barBell = 0;                       // bit per hero: came to your campfire because you asked; the bar's door bell rings once for them
+    int barFund = 0, barLevel = 1;              // tavern fund (gold kept from your runs) and tavern level 1..4
     int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
     bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
     int barVisits = 0;                          // times the bar was opened (picks the rumour)
@@ -351,7 +352,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
-    std::string classUnlockNotice, curseUnlockNotice, blessingNotice;
+    std::string classUnlockNotice, curseUnlockNotice, blessingNotice, fundNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;

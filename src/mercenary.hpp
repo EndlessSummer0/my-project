@@ -61,8 +61,8 @@ Game::MercStats Game::mercStats(const Merc& m) const {
     for (int i = 0; i < ATTR_COUNT; ++i) t.attr[i] = CLASSES[static_cast<int>(t.cls)].attrs[i] + (hero.level - 1);
     deriveStats(t);
     const int lvl = mercLevel(profile.mercPoints[std::clamp(m.cls, 0, CLASS_COUNT - 1)]);
-    const int hpPct = (lvl >= 1 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0);
-    const int atkPct = (lvl >= 2 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0);
+    const int hpPct = (lvl >= 1 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0) + (lvl >= 6 ? 3 : 0) + (lvl >= 8 ? 5 : 0) + (lvl >= 10 ? 5 : 0);
+    const int atkPct = (lvl >= 2 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0) + (lvl >= 7 ? 3 : 0) + (lvl >= 9 ? 5 : 0) + (lvl >= 10 ? 5 : 0);
     return {t.maxHp * (100 + hpPct) / 100, t.atk * (100 + atkPct) / 100, t.mag * (100 + atkPct) / 100, t.def, t.mr};
 }
 
@@ -358,7 +358,7 @@ void Game::barWidgets() {
         if (stashSel < stashSlots() && profile.stash[stashSel].valid()) addWidget(BAR_THROW_BTN, W_BAR_THROW);
     } else {
         for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
-        for (int i = 0; i < MERC_LEVELS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
+        for (int i = 0; i < MERC_TALKS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
         if (profile.mercMet >> barMerc & 1u) addWidget(BAR_ASK_BTN, W_BAR_ASK);
     }
     addWidget(BAR_MODE_BTN, W_BAR_MODE);
@@ -441,10 +441,11 @@ bool Game::barActivate(int id) {
         audio.play(Sfx::Click);
         return true;
     }
-    if (id >= W_BAR_TALK && id < W_BAR_TALK + MERC_LEVELS) {
+    if (id >= W_BAR_TALK && id < W_BAR_TALK + MERC_TALKS) {
         const int t = id - W_BAR_TALK;
         const int lvl = mercLevel(profile.mercPoints[barMerc]);
-        if (!(profile.mercMet >> barMerc & 1u) || lvl < t + 1) { audio.play(Sfx::Error); return true; }
+        const bool alreadyRead = profile.mercTalks[barMerc] >> t & 1;   // older profiles opened talks earlier: keep them
+        if (!(profile.mercMet >> barMerc & 1u) || (lvl < MERC_TALK_LEVEL[t] && !alreadyRead)) { audio.play(Sfx::Error); return true; }
         barTalk = t;
         audio.play(Sfx::Click);
         if (!(profile.mercTalks[barMerc] >> t & 1)) {   // the first time you read a talk: a little affinity
@@ -746,7 +747,7 @@ void Game::drawTavern() {
             drawText(window, T(CLASSES[i].name), r.left + 52.f, r.top + 26.f, 11, sf::Color(200, 195, 185));
             const int ml = mercLevel(profile.mercPoints[i]);
             drawTextRight(window, std::to_string(ml) + "/" + std::to_string(MERC_LEVELS), r.left + r.width - 8.f, r.top + 14.f, 13, sf::Color(255, 215, 110));
-            if (ml >= 1) drawBarIcon(ml - 1, r.left + r.width - 50.f, r.top + 9.f, 22.f);
+            if (ml >= 1) drawBarIcon((ml - 1) / 2, r.left + r.width - 50.f, r.top + 9.f, 22.f);
         } else {
             drawText(window, "???", r.left + 16.f, r.top + 12.f, 16, sf::Color(130, 125, 120));
             drawText(window, T("Not met yet"), r.left + 70.f, r.top + 16.f, 12, sf::Color(130, 125, 120));
@@ -763,16 +764,16 @@ void Game::drawTavern() {
         drawText(window, T(CLASSES[barMerc].name), HERO_PANEL.left + 100.f, HERO_PANEL.top + 48.f, 13, sf::Color(205, 200, 190));
         const int next = lvl < MERC_LEVELS ? MERC_LEVEL_POINTS[lvl] : pts;
         drawText(window, F("Affinity {0} / {1}", lvl, MERC_LEVELS), HERO_PANEL.left + 100.f, HERO_PANEL.top + 72.f, 13, sf::Color(255, 215, 110));
-        if (lvl >= 1) drawBarIcon(lvl - 1, HERO_PANEL.left + 214.f, HERO_PANEL.top + 66.f, 24.f);
+        if (lvl >= 1) drawBarIcon((lvl - 1) / 2, HERO_PANEL.left + 214.f, HERO_PANEL.top + 66.f, 24.f);
         drawText(window, F("Points {0} / {1}", pts, next), HERO_PANEL.left + 100.f, HERO_PANEL.top + 92.f, 12, sf::Color(200, 190, 160));
         const bool asked = profile.mercRequest >> barMerc & 1u;
         drawButton(window, BAR_ASK_BTN, asked ? T("Message left (cancel)") : T("Ask the bartender to call them"), focused(W_BAR_ASK) || asked, true, "", 12);
     } else {
         drawWrapped(window, T("Hire this hero at a campfire to meet them."), HERO_PANEL.left + 14.f, HERO_PANEL.top + 40.f, 14, 236.f, 18.f, sf::Color(190, 185, 175), 3);
     }
-    for (int i = 0; i < MERC_LEVELS; ++i) {
-        const bool open = met && lvl >= i + 1;
-        drawButton(window, barTalkBtn(i), open ? F("Talk {0}", i + 1) : F("Talk {0} (affinity {1})", i + 1, i + 1),
+    for (int i = 0; i < MERC_TALKS; ++i) {
+        const bool open = met && (lvl >= MERC_TALK_LEVEL[i] || (profile.mercTalks[barMerc] >> i & 1));
+        drawButton(window, barTalkBtn(i), open ? F("Talk {0}", i + 1) : F("Talk {0} (affinity {1})", i + 1, MERC_TALK_LEVEL[i]),
                    focused(W_BAR_TALK + i) || barTalk == i, open, "", 13);
     }
     if (met && barTalk >= 0) {
@@ -780,9 +781,10 @@ void Game::drawTavern() {
                     BAR_TALK_AREA.left, BAR_TALK_AREA.top, 14, BAR_TALK_AREA.width, 18.f, sf::Color(235, 225, 205), 4);
     } else {
         const char* lines[MERC_LEVELS] = {"Affinity 1: +3% HP", "Affinity 2: +3% attack", "Affinity 3: skill ready 1 round sooner",
-                                          "Affinity 4: +5% HP and attack", "Affinity 5: +5% HP and attack (gear upgrade and awakening: coming)"};
+                                          "Affinity 4: +5% HP and attack", "Affinity 5: +5% HP and attack", "Affinity 6: +3% HP",
+                                          "Affinity 7: +3% attack", "Affinity 8: +5% HP", "Affinity 9: +5% attack", "Affinity 10: +5% HP and attack"};
         for (int i = 0; i < MERC_LEVELS; ++i)
-            drawText(window, T(lines[i]), BAR_TALK_AREA.left + 6.f, BAR_TALK_AREA.top + 14.f * i, 12,
+            drawText(window, T(lines[i]), BAR_TALK_AREA.left + 6.f + (i / 5) * 360.f, BAR_TALK_AREA.top + 14.f * (i % 5), 12,
                      lvl >= i + 1 ? sf::Color(255, 220, 130) : sf::Color(150, 145, 140));
     }
     drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));

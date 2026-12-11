@@ -729,6 +729,12 @@ void Game::finishRun(bool won) {
     if (!runActive) return;
     runActive = false;
     if (won && !daily()) mercsWin();
+    fundNotice.clear();
+    if (!daily() && (mode == 0 || mode == 1) && difficulty >= 1 && hero.gold > 0) {   // part of what is left goes to the tavern, the rest is lost to the road
+        const int kept = std::max(1, hero.gold * BAR_FUND_PCT / 100);
+        profile.barFund = std::min(9999999, profile.barFund + kept);
+        fundNotice = F("Tavern fund +{0} gold ({1}% of what you had left). The rest went to travel costs and taxes.", kept, BAR_FUND_PCT);
+    }
     resetMercs();
     classUnlockNotice.clear();
     curseUnlockNotice.clear();
