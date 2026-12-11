@@ -5,6 +5,7 @@
 #pragma once
 #include "data.hpp"
 
+constexpr int BAR_DRINK_GOLD = 10;     // a drink at the bar: taken from the next run's starting gold, gives one potion
 constexpr int MERC_MAX = 2;            // hired at the same time
 constexpr int MERC_OFFER_PCT = 40;     // chance that a campfire has a mercenary resting by it
 constexpr int MERC_REDIRECT_PCT = 30;  // chance that an enemy attack hits a mercenary instead of you

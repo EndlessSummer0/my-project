@@ -107,7 +107,10 @@ void Game::heroesBack() {
         case HS_DIFF: heroStep = HS_MODE; break;
         case HS_HERO: heroStep = daily() ? HS_MODE : HS_DIFF; break;
         case HS_AWAKEN: heroStep = HS_HUB; break;
-        case HS_BAR: heroStep = HS_HUB; break;
+        case HS_BAR:
+            if (barPlace != 0) { barPlace = 0; barStash = false; barSay.clear(); }
+            else heroStep = HS_HUB;
+            break;
         case HS_UPGRADE: heroStep = HS_AWAKEN; break;
     }
 }
@@ -159,7 +162,8 @@ bool Game::heroesActivate(int id) {
         case HS_BAR: return barActivate(id);
         case HS_HUB:
             if (id == W_HH_CAMPAIGN) { heroStep = HS_MODE; focusId = -1; audio.play(Sfx::Click); return true; }
-            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; audio.play(Sfx::Click); return true; }
+            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; barPlace = 0; barChat = 0; barSay.clear();
+                profile.barVisits = std::min(profile.barVisits + 1, 1000000); saveProfile(); audio.play(Sfx::Click); return true; }
             if (id == W_HH_AWAKEN) { heroStep = HS_AWAKEN; focusId = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HOME_BACK) { frontMenu = true; focusId = -1; return true; }
             return false;

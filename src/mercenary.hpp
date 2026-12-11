@@ -278,7 +278,52 @@ constexpr int W_BAR_MERC = 3100, W_BAR_TALK = 3115, W_BAR_MODE = 3121, W_BAR_ASK
 const sf::FloatRect BAR_MODE_BTN(560.f, 466.f, 212.f, 34.f), BAR_ASK_BTN(520.f, 178.f, 240.f, 26.f), BAR_THROW_BTN(520.f, 340.f, 240.f, 28.f);
 sf::FloatRect barSlot(int i) { return {520.f, 100.f + 70.f * i, 240.f, 62.f}; }
 
+constexpr int W_BAR_KEEP = 3140, W_BAR_SEAT = 3141, W_BAR_RUMOR = 3145, W_BAR_DRINK = 3146, W_BAR_CHAT = 3147,
+              W_BAR_STASHB = 3148, W_BAR_CHANGE = 3149, W_BAR_MAN = 3150, W_BAR_WOMAN = 3151;
+constexpr int BAR_SEATS = 4;
+const sf::FloatRect BAR_KEEP_RECT(330.f, 96.f, 140.f, 170.f);
+sf::FloatRect barSeatRect(int i) { static const float xs[BAR_SEATS] = {70.f, 230.f, 450.f, 610.f}; return {xs[i], 318.f, 120.f, 128.f}; }
+sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
+const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
+
+// The mercenaries sitting in the room: the ones you know best, up to four.
+std::vector<int> barSeated(const Profile& p) {
+    std::vector<int> v;
+    for (int i = 0; i < CLASS_COUNT; ++i) if (p.mercMet >> i & 1u) v.push_back(i);
+    std::stable_sort(v.begin(), v.end(), [&](int a, int b) { return p.mercPoints[a] > p.mercPoints[b]; });
+    if (static_cast<int>(v.size()) > BAR_SEATS) v.resize(BAR_SEATS);
+    return v;
+}
+
+const char* const BAR_RUMORS[] = {
+    "The Vampire Lord dodges every critical hit while his shadow is up. Bring something that does not rely on crits.",
+    "The Red Dragon changes when he is hurt. At half health he turns to magma and hits harder.",
+    "The Demon Queen is not alone. At half health the Demon King walks in beside her.",
+    "Cursed elites guard a legendary item, but they hit hard. Rest before you open that door.",
+    "Awakened heroes get stronger perks at levels 3, 6 and 9. The blessing points are well spent.",
+    "A campfire is worth more than it looks. Rest, or let the blacksmith sharpen your gear.",
+    "Mercenaries soak up some of the hits meant for you. Treat them well and they stay with you.",
+    "Not every chest is a gift. They say the Mimic King waits at the end of the road."};
+constexpr int BAR_RUMOR_COUNT = sizeof(BAR_RUMORS) / sizeof(BAR_RUMORS[0]);
+
 void Game::barWidgets() {
+    if (barPlace == 0) {
+        if (profile.bartender == 0) {
+            addWidget(BAR_MAN_BTN, W_BAR_MAN);
+            addWidget(BAR_WOMAN_BTN, W_BAR_WOMAN);
+        } else {
+            addWidget(BAR_KEEP_RECT, W_BAR_KEEP);
+            const std::vector<int> seated = barSeated(profile);
+            for (std::size_t i = 0; i < seated.size(); ++i) addWidget(barSeatRect(static_cast<int>(i)), W_BAR_SEAT + static_cast<int>(i));
+        }
+        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        return;
+    }
+    if (barPlace == 1) {
+        for (int i = 0; i < 5; ++i) addWidget(barKeepBtn(i), W_BAR_RUMOR + i);
+        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        return;
+    }
     if (barStash) {
         for (int i = 0; i < stashSlots(); ++i) addWidget(barSlot(i), W_BAR_SLOT + i);
         if (stashSel < stashSlots() && profile.stash[stashSel].valid()) addWidget(BAR_THROW_BTN, W_BAR_THROW);
@@ -292,6 +337,55 @@ void Game::barWidgets() {
 }
 
 bool Game::barActivate(int id) {
+    if (id == W_BAR_MAN || id == W_BAR_WOMAN) {
+        profile.bartender = id == W_BAR_MAN ? 1 : 2;
+        barPlace = 1;
+        barSay = F("Welcome. I am {0}. Ask me anything, or sit with your friends.", profile.bartender == 1 ? "Garrick" : "Marla");
+        focusId = -1;
+        audio.play(Sfx::Click);
+        saveProfile();
+        return true;
+    }
+    if (id == W_BAR_KEEP) { barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id >= W_BAR_SEAT && id < W_BAR_SEAT + BAR_SEATS) {
+        const std::vector<int> seated = barSeated(profile);
+        const std::size_t at = static_cast<std::size_t>(id - W_BAR_SEAT);
+        if (at >= seated.size()) return true;
+        barMerc = seated[at];
+        barTalk = -1;
+        barStash = false;
+        barPlace = 2;
+        focusId = -1;
+        audio.play(Sfx::Click);
+        return true;
+    }
+    if (id == W_BAR_RUMOR) { barSay = T(BAR_RUMORS[profile.barVisits % BAR_RUMOR_COUNT]); audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_DRINK) {
+        if (profile.drink) { barSay = T("You already have one waiting for your next run."); audio.play(Sfx::Error); return true; }
+        profile.drink = true;
+        barSay = F("Here you go. It will be waiting for your next run. The {0} gold comes out of your starting purse.", BAR_DRINK_GOLD);
+        audio.play(Sfx::Click);
+        saveProfile();
+        return true;
+    }
+    if (id == W_BAR_CHAT) {
+        std::vector<std::string> lines;
+        int won = 0;
+        for (int i = 0; i < CLASS_COUNT; ++i) if (profile.classWins >> i & 1u) ++won;
+        int met = 0;
+        for (int i = 0; i < CLASS_COUNT; ++i) if (profile.mercMet >> i & 1u) ++met;
+        if (won > 0) lines.push_back(F("You have won with {0} different heroes. People talk.", won));
+        if (profile.curseCleared >= 1) lines.push_back(F("Hard, Curse {0} cleared? That is how legends start.", profile.curseCleared));
+        if (profile.monsterKills() > 0) lines.push_back(F("{0} monsters slain, they say. The rats keep their distance.", profile.monsterKills()));
+        if (met > 0) lines.push_back(F("{0} of your friends drink here now. They speak well of you.", met));
+        lines.push_back(T("Quiet night. Sit, have a drink, tell me about the road."));
+        barSay = lines[static_cast<std::size_t>(profile.barVisits + barChat) % lines.size()];
+        ++barChat;
+        audio.play(Sfx::Click);
+        return true;
+    }
+    if (id == W_BAR_STASHB) { barPlace = 2; barStash = true; stashThrowArm = -1; focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_CHANGE) { profile.bartender = 0; barPlace = 0; barSay.clear(); focusId = -1; audio.play(Sfx::Click); saveProfile(); return true; }
     if (id == W_BAR_MODE) { barStash = !barStash; stashThrowArm = -1; focusId = -1; audio.play(Sfx::Click); return true; }
     if (id == W_BAR_ASK) {
         profile.mercRequest ^= 1u << barMerc;
@@ -331,7 +425,117 @@ bool Game::barActivate(int id) {
     return false;
 }
 
+// The bartender, drawn with simple shapes until there is painted art. (x, y) is the middle of the feet.
+static void drawBartenderFigure(sf::RenderTarget& t, float x, float y, float k, bool woman, float time) {
+    auto box = [&](float dx, float dy, float w, float h, sf::Color c) {
+        sf::RectangleShape r({w * k, h * k});
+        r.setPosition(x + dx * k, y + dy * k);
+        r.setFillColor(c);
+        t.draw(r);
+    };
+    auto dot = [&](float dx, float dy, float rad, sf::Color c) {
+        sf::CircleShape cs(rad * k);
+        cs.setOrigin(rad * k, rad * k);
+        cs.setPosition(x + dx * k, y + dy * k);
+        cs.setFillColor(c);
+        t.draw(cs);
+    };
+    const float sway = std::sin(time * 1.6f) * 0.6f;
+    const sf::Color skin(224, 182, 148), hair = woman ? sf::Color(122, 52, 40) : sf::Color(70, 52, 38);
+    if (woman) box(-11.f, -40.f, 22.f, 34.f, hair);                      // long hair behind
+    box(-11.f, -44.f + sway, 22.f, 30.f, woman ? sf::Color(150, 60, 70) : sf::Color(70, 90, 120));   // shirt
+    box(-12.f, -26.f + sway, 24.f, 26.f, sf::Color(235, 232, 224));      // apron
+    dot(0.f, -52.f + sway, 9.f, skin);                                   // head
+    box(-9.f, -62.f + sway, 18.f, 6.f, hair);                            // hair on top
+    if (!woman) box(-7.f, -50.f + sway, 14.f, 5.f, hair);                // beard
+    dot(-3.f, -53.f + sway, 1.1f, sf::Color(40, 30, 28));
+    dot(3.f, -53.f + sway, 1.1f, sf::Color(40, 30, 28));
+}
+
+void Game::drawBarRoom() {
+    auto box = [&](float x, float y, float w, float h, sf::Color c) {
+        sf::RectangleShape r({w, h});
+        r.setPosition(x, y);
+        r.setFillColor(c);
+        window.draw(r);
+    };
+    box(0.f, 0.f, 800.f, 300.f, sf::Color(52, 36, 30));              // back wall
+    for (int i = 0; i < 16; ++i) box(i * 50.f, 0.f, 2.f, 300.f, sf::Color(40, 28, 24));
+    box(0.f, 300.f, 800.f, 220.f, sf::Color(70, 50, 36));            // floor
+    for (int i = 0; i < 9; ++i) box(0.f, 300.f + i * 26.f, 800.f, 2.f, sf::Color(56, 40, 30));
+    for (int s = 0; s < 2; ++s) {                                    // shelves with bottles
+        const float sy = 112.f + 54.f * s;
+        box(90.f, sy + 36.f, 620.f, 6.f, sf::Color(96, 66, 42));
+        for (int b = 0; b < 15; ++b) {
+            const sf::Color c = (b + s) % 3 == 0 ? sf::Color(70, 130, 90) : (b + s) % 3 == 1 ? sf::Color(150, 70, 60) : sf::Color(100, 110, 150);
+            box(104.f + b * 40.f, sy + 10.f + (b % 2) * 4.f, 12.f, 26.f - (b % 2) * 4.f, c);
+        }
+    }
+    box(70.f, 262.f, 660.f, 46.f, sf::Color(108, 74, 46));           // the counter
+    box(70.f, 262.f, 660.f, 6.f, sf::Color(150, 106, 66));
+    if (profile.bartender != 0) {
+        drawBartenderFigure(window, 400.f, 268.f, 2.4f, profile.bartender == 2, time);
+        box(70.f, 276.f, 660.f, 32.f, sf::Color(96, 66, 42));
+    }
+    drawTitle(T("The Bar"), 18.f, 32, sf::Color(235, 190, 90));
+    if (profile.bartender == 0) {
+        drawCard(window, {120.f, 200.f, 560.f, 160.f}, false, true, sf::Color(150, 110, 60));
+        drawText(window, T("Who tends this bar?"), 400.f, 222.f, 20, sf::Color(240, 220, 170), true);
+        drawButton(window, BAR_MAN_BTN, T("A barman"), focused(W_BAR_MAN));
+        drawButton(window, BAR_WOMAN_BTN, T("A barmaid"), focused(W_BAR_WOMAN));
+        drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+        return;
+    }
+    const std::vector<int> seated = barSeated(profile);
+    for (std::size_t i = 0; i < seated.size(); ++i) {
+        const int c = seated[i];
+        const sf::FloatRect r = barSeatRect(static_cast<int>(i));
+        const bool hot = focused(W_BAR_SEAT + static_cast<int>(i));
+        box(r.left + 20.f, r.top + 84.f, 80.f, 8.f, sf::Color(100, 70, 44));   // a stool
+        box(r.left + 56.f, r.top + 92.f, 8.f, 34.f, sf::Color(80, 56, 36));
+        RS rs;
+        rs.transform.translate(r.left + 60.f, r.top + 74.f).scale(2.f, 2.f);
+        drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time + c);
+        drawText(window, MERC_LORE[c].name, r.left + 60.f, r.top + 128.f, 14, hot ? sf::Color(255, 235, 160) : CLASSES[c].color, true);
+        if (hot) {
+            sf::RectangleShape o({r.width, r.height + 18.f});
+            o.setPosition(r.left, r.top);
+            o.setFillColor(sf::Color::Transparent);
+            o.setOutlineColor(sf::Color(255, 220, 130));
+            o.setOutlineThickness(2.f);
+            window.draw(o);
+        }
+    }
+    if (focused(W_BAR_KEEP)) {
+        sf::RectangleShape o({BAR_KEEP_RECT.width, BAR_KEEP_RECT.height});
+        o.setPosition(BAR_KEEP_RECT.left, BAR_KEEP_RECT.top);
+        o.setFillColor(sf::Color::Transparent);
+        o.setOutlineColor(sf::Color(255, 220, 130));
+        o.setOutlineThickness(2.f);
+        window.draw(o);
+    }
+    drawTextFit(window, seated.empty() ? T("Click the bartender. Mercenaries you hire at a campfire will sit here.")
+                                       : T("Click the bartender, or sit with a mercenary."),
+                400.f, 66.f, 13, 700.f, sf::Color(220, 205, 175), true);
+    drawButton(window, {320.f, 470.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+}
+
+void Game::drawBarKeep() {
+    drawTitle(profile.bartender == 1 ? "Garrick" : "Marla", 18.f, 32, sf::Color(235, 190, 90));
+    drawCard(window, {28.f, 70.f, 440.f, 140.f}, false, true, sf::Color(150, 110, 60));
+    drawWrappedFit(window, barSay.empty() ? T("What can I get you?") : barSay, 44.f, 84.f, 15, 408.f, 114.f, sf::Color(240, 228, 200));
+    drawBartenderFigure(window, 250.f, 480.f, 3.5f, profile.bartender == 2, time);
+    const std::string labels[5] = {T("Hear a rumor"),
+                                   profile.drink ? T("Drink ready") : F("Buy a drink ({0} gold)", BAR_DRINK_GOLD),
+                                   T("Chat"), F("Stash ({0}/{1})", stashCount(), stashSlots()), T("Change bartender")};
+    for (int i = 0; i < 5; ++i)
+        drawButton(window, barKeepBtn(i), labels[i], focused(W_BAR_RUMOR + i), !(i == 1 && profile.drink), "", 14);
+    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+}
+
 void Game::drawTavern() {
+    if (barPlace == 0) { drawBarRoom(); return; }
+    if (barPlace == 1) { drawBarKeep(); return; }
     drawTitle(T("The Bar"), 18.f, 32, sf::Color(235, 190, 90));
     drawButton(window, BAR_MODE_BTN, barStash ? T("Mercenaries") : F("Stash ({0}/{1})", stashCount(), stashSlots()), focused(W_BAR_MODE), true, "", 14);
     if (barStash) {

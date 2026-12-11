@@ -322,8 +322,15 @@ void Game::startFromMenu(int cls) {
     }
     saveProfile();
     newRun(static_cast<ClassType>(cls));
-    if (mode != 2) takeStashPick();   // not in the Daily challenge
-    else stashPick = -1;
+    if (mode != 2) {   // not in the Daily challenge
+        takeStashPick();
+        if (profile.drink) {   // the drink bought at the bar: a spare potion, paid from the starting purse
+            hero.gold = std::max(0, hero.gold - BAR_DRINK_GOLD);
+            ++hero.cons[C_POTION];
+            profile.drink = false;
+            saveProfile();
+        }
+    } else stashPick = -1;
 }
 
 void Game::returnToMenu() {

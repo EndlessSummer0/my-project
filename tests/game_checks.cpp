@@ -2967,8 +2967,34 @@ void checkMercenaries(Game& game) {
     game.profile.mercRequest = 5;
     game.loadProfile();
     assert(game.profile.mercRequest == 0);
+    // The bartender, the drink and the seats in the bar.
+    game.profile.bartender = 2;
+    game.profile.drink = true;
+    game.profile.barVisits = 7;
+    game.saveProfile();
+    game.profile.bartender = 0; game.profile.drink = false; game.profile.barVisits = 0;
+    game.loadProfile();
+    assert(game.profile.bartender == 2 && game.profile.drink && game.profile.barVisits == 7);
+    game.profile.mercMet = 0b111111;
+    for (int i = 0; i < CLASS_COUNT; ++i) game.profile.mercPoints[i] = i == 4 ? 9 : 0;
+    const std::vector<int> seated = barSeated(game.profile);
+    assert(seated.size() == static_cast<std::size_t>(BAR_SEATS) && seated[0] == 4);   // the best friend sits first, four seats only
+    game.mode = 0;
+    game.difficulty = 1;
+    game.state = State::Menu;
+    game.startFromMenu(static_cast<int>(ClassType::Swordsman));
+    const int potionsWithDrink = game.hero.cons[C_POTION], goldWithDrink = game.hero.gold;
+    assert(!game.profile.drink);   // used up by the run
+    game.profile.drink = true;
+    game.mode = 2;                 // the Daily keeps it for later
+    game.state = State::Menu;
+    game.startFromMenu(static_cast<int>(ClassType::Swordsman));
+    assert(game.profile.drink && game.hero.cons[C_POTION] == potionsWithDrink - 1 && game.hero.gold == goldWithDrink + BAR_DRINK_GOLD);
+    game.profile.drink = false;
+    game.mode = 0;
     game.resetMercs();
     game.profile.mercMet = 0;
+    game.profile.bartender = 0;
 }
 
 void checkAwakenedEncounters(Game& g) {

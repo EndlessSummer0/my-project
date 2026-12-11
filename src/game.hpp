@@ -204,6 +204,9 @@ struct Profile {
     bool barUnlocked = false;                   // opened by the first run won with a mercenary
     std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
     unsigned mercRequest = 0;                   // bit per hero: a message left with the bartender, offered at your next campfire
+    int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
+    bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
+    int barVisits = 0;                          // times the bar was opened (picks the rumour)
     // Starting stat upgrades bought with blessing points, per class and attribute
     // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
     std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
@@ -766,6 +769,9 @@ struct Game {
     int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
     float mercFlash[MERC_MAX] = {};
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
+    int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
+    int barChat = 0;               // chats had this visit (rotates the bartender's lines)
+    std::string barSay;            // what the bartender just said
     bool barStash = false;         // bar screen shows the stash instead of the mercenaries
     int stashSel = 0;              // stash slot selected in the bar
     int stashThrowArm = -1;        // slot that is asked to be thrown away (press twice)
@@ -793,6 +799,8 @@ struct Game {
     void drawMercsOnStage();
     void drawTavern();
     void barWidgets();
+    void drawBarRoom();
+    void drawBarKeep();
     bool barActivate(int id);
     std::string mercTalkText(int cls, int idx) const;
     std::array<int, 6> partyOrder{};

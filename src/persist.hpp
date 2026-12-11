@@ -253,6 +253,9 @@ void Game::loadProfile() {
         profile.mercMet = static_cast<unsigned>(getInt(kv, "mercMet", 0)) & ((1u << CLASS_COUNT) - 1);
         profile.barUnlocked = getInt(kv, "bar", 0) != 0;
         profile.mercRequest = static_cast<unsigned>(getInt(kv, "mercReq", 0)) & ((1u << CLASS_COUNT) - 1);
+        profile.bartender = std::clamp(getInt(kv, "bartender", 0), 0, 2);
+        profile.drink = getInt(kv, "drink", 0) != 0;
+        profile.barVisits = std::clamp(getInt(kv, "barVisits", 0), 0, 1000000);
         {
             const std::vector<int> st = getInts(kv, "stash");
             std::size_t at = 0;
@@ -300,7 +303,7 @@ void Game::saveProfile() const {
     for (int v : profile.mercPoints) out << ' ' << v;
     out << "\nmercTalks";
     for (int v : profile.mercTalks) out << ' ' << v;
-    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nstash";
+    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nbartender " << profile.bartender << "\ndrink " << (profile.drink ? 1 : 0) << "\nbarVisits " << profile.barVisits << "\nstash";
     for (const Item& it : profile.stash) out << ' ' << itemToStr(it);
     out << '\n';
     for (const char* key : {"upgrades", "awakeUpgrades"}) {
