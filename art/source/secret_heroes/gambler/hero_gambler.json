@@ -1,0 +1,33 @@
+{
+  "canvas": [
+    256,
+    256
+  ],
+  "pivot": {
+    "x": 128,
+    "y": 231
+  },
+  "facing": "right",
+  "combat": [
+    "hero_gambler_idle.png",
+    "hero_gambler_attack.png",
+    "hero_gambler_skill.png",
+    "hero_gambler_hurt.png",
+    "hero_gambler_focus.png",
+    "hero_gambler_guard.png",
+    "hero_gambler_defeated.png"
+  ],
+  "walk": [
+    "walk_gambler_0.png",
+    "walk_gambler_1.png",
+    "walk_gambler_2.png",
+    "walk_gambler_3.png",
+    "walk_gambler_4.png",
+    "walk_gambler_5.png"
+  ],
+  "locked": "hero_gambler_locked.png",
+  "fx": {
+    "attack": "fx_gambler_coin.png",
+    "skill": "fx_gambler_cards.png"
+  }
+}

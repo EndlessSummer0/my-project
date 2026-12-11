@@ -244,6 +244,7 @@ void Game::loadProfile() {
         for (int i = 0; i < CLASS_COUNT; ++i)
             profile.skin[i] = i < static_cast<int>(sk.size()) ? std::clamp(sk[i], 0, SKIN_COUNT - 1) : 0;
     }
+    profile.monSkin = static_cast<unsigned>(getInt(kv, "monSkins", 0)) & Art::skinArtMask();
     {
         const std::vector<int> mp = getInts(kv, "mercPoints"), mt = getInts(kv, "mercTalks");
         for (int i = 0; i < CLASS_COUNT; ++i) {
@@ -299,6 +300,7 @@ void Game::saveProfile() const {
     out << "skins";
     for (int v : profile.skin) out << ' ' << v;
     out << '\n';
+    out << "monSkins " << profile.monSkin << '\n';
     out << "mercPoints";
     for (int v : profile.mercPoints) out << ' ' << v;
     out << "\nmercTalks";

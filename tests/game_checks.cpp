@@ -2784,9 +2784,9 @@ void checkSkins(Game& game) {
     assert(!game.skinUnlocked(3, 1));                    // no win with the Mage yet
     game.profile.classWins = 1u << 3;
     assert(game.skinUnlocked(3, 1));
-    assert(!game.skinUnlocked(0, 1) && !Art::skinArtReady(0));   // the Swordsman's costume is not embedded yet
+    assert(!game.skinUnlocked(0, 1) && Art::skinArtReady(0));    // no win with the Swordsman yet
     game.profile.classWins = (1u << CLASS_COUNT) - 1;
-    assert(!game.skinUnlocked(0, 1));
+    assert(game.skinUnlocked(0, 1));                              // the Swordsman's costume is embedded now
     game.profile.skin[3] = 1;
     game.profile.skin[7] = 1;
     game.saveProfile();

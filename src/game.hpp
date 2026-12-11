@@ -198,6 +198,7 @@ struct Profile {
     int blessing = 0, blessingEarned = 0;       // blessing points to spend, and earned in total
     unsigned awakened = 0;                      // bit per class: its awakened hero was bought
     std::array<int, CLASS_COUNT> skin{};        // chosen costume per hero (0 Classic, 1 Gran Salon)
+    unsigned monSkin = 0;                       // monster and boss skins switched on (bit per EnemyKind)
     // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
     std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
     unsigned mercMet = 0;
@@ -426,6 +427,9 @@ struct Game {
     int dailyOverride = 0;                       // tests set this instead of reading the clock
     int today() const;
     bool classPlayable(int cls) const;
+    int monsterSkinNeed(EnemyKind k) const;                  // kills of that monster needed to open its skin (provisional rule)
+    bool monsterSkinUnlocked(EnemyKind k) const { return profile.bestiary[static_cast<int>(k)] >= monsterSkinNeed(k); }
+    unsigned monsterSkinMask() const;                        // skins to show now: switched on, unlocked and painted
     bool skinUnlocked(int cls, int skin) const;    // Gran Salon opens after a win with that hero (provisional rule)
     int activeSkinClass() const;                   // the class whose costume is loaded right now (-1: none)
     bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
@@ -660,8 +664,9 @@ struct Game {
     int adventureMode = 0;
     // Heroes Mode menus (heroes_menu.hpp): hub -> mode -> difficulty -> hero, plus
     // Hero Awakening and Upgrade Heroes.
-    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE, HS_BAR };
+    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE, HS_BAR, HS_SKINS, HS_SECRET };
     int heroStep = HS_HUB, menuClass = 0, awakenClass = 0, upgradeClass = 0;
+    int skinsTab = 0, skinsSel = 0, secretSel = 0;   // Skins screen: 0 heroes / 1 monsters, the selected card; Secret Heroes: the selected card
     bool playAwakened = false, upgradeAwake = false;
     int medalPage = 0;
     bool difficultyOpen(int d, int c) const;

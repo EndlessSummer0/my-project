@@ -291,9 +291,10 @@ constexpr int W_BAR_KEEP = 3140, W_BAR_SEAT = 3141, W_BAR_RUMOR = 3145, W_BAR_DR
 constexpr int BAR_SEATS = 4;
 // The painted bar (1536x1024) is fitted to the 800-wide screen: game x = px * BAR_S, game y = BAR_Y0 + py * BAR_S.
 constexpr float BAR_S = 800.f / 1536.f, BAR_Y0 = (520.f - 1024.f * BAR_S) / 2.f;
-constexpr float BAR_SEAT_PX[BAR_SEATS] = {300.f, 640.f, 980.f, 1290.f}, BAR_FEET_PY = 830.f;   // where each mercenary's feet go
+// Bar V3 layout (bar_layout.json): feet points of the four seats and the sprite scale in the 1536x1024 picture.
+constexpr float BAR_SEAT_PX[BAR_SEATS] = {226.f, 585.f, 950.f, 1308.f}, BAR_SEAT_PY[BAR_SEATS] = {838.f, 818.f, 818.f, 838.f}, BAR_SIT_SCALE = 1.8f;
 const sf::FloatRect BAR_KEEP_RECT(650.f, 132.f, 100.f, 104.f);                              // the bartender, behind the counter
-sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 60.f, BAR_Y0 + BAR_FEET_PY * BAR_S - 112.f, 120.f, 124.f}; }
+sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 62.f, BAR_Y0 + BAR_SEAT_PY[i] * BAR_S - 150.f, 124.f, 160.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
 
@@ -533,8 +534,8 @@ void Game::drawBarRoom() {
         if (sit) {   // painted pose with its own stool: feet on the floor line of the picture
             sf::Sprite sp(sit->tex);
             sp.setOrigin(sit->anchor);
-            sp.setScale(BAR_S * 1.1f, BAR_S * 1.1f);
-            sp.setPosition(BAR_SEAT_PX[i] * BAR_S, BAR_Y0 + BAR_FEET_PY * BAR_S);
+            sp.setScale(BAR_S * BAR_SIT_SCALE, BAR_S * BAR_SIT_SCALE);
+            sp.setPosition(BAR_SEAT_PX[i] * BAR_S, BAR_Y0 + BAR_SEAT_PY[i] * BAR_S);
             if (hot) sp.setColor(sf::Color(255, 245, 210));
             window.draw(sp);
         } else {

@@ -11,7 +11,7 @@ from add_items import ART, update_manifest
 
 SOURCE = ART / "source" / "skins" / "gran_salon"
 POSES = ("idle", "attack", "skill", "hurt", "focus", "guard", "defeated")
-SKIP = {"swordsman"}                        # special pose needs a clearer silhouette first
+SKIP = set()                                # heroes kept as sources only (none now)
 PIVOT = {"lancer": (154, 253), "necromancer": (154, 253), "runesmith": (154, 253)}
 DEFAULT_PIVOT = (128, 231)
 

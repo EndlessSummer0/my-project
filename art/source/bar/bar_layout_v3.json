@@ -1,0 +1,80 @@
+{
+  "version": 3,
+  "background": "bar_bg.png",
+  "design_size_px": [
+    1536,
+    1024
+  ],
+  "draw_order": "background \u2192 optional contact shadows \u2192 mercenary sprites \u2192 UI",
+  "sprite_pattern": "merc_sit_{hero}.png",
+  "sprite_canvas_px": [
+    384,
+    384
+  ],
+  "sprite_pivot_px": [
+    192,
+    336
+  ],
+  "sprite_scale_in_design_space": 1.8,
+  "sprite_display_size_px": 691.2,
+  "anchors": [
+    {
+      "slot": 1,
+      "floor_px": [
+        226,
+        838
+      ],
+      "floor_uv": [
+        0.14713541666666666,
+        0.818359375
+      ]
+    },
+    {
+      "slot": 2,
+      "floor_px": [
+        585,
+        818
+      ],
+      "floor_uv": [
+        0.380859375,
+        0.798828125
+      ]
+    },
+    {
+      "slot": 3,
+      "floor_px": [
+        950,
+        818
+      ],
+      "floor_uv": [
+        0.6184895833333334,
+        0.798828125
+      ]
+    },
+    {
+      "slot": 4,
+      "floor_px": [
+        1308,
+        838
+      ],
+      "floor_uv": [
+        0.8515625,
+        0.818359375
+      ]
+    }
+  ],
+  "preview_crop_16_9_px": [
+    0,
+    80,
+    1536,
+    864
+  ],
+  "ui_safe_bottom_hint_source_px": 870,
+  "notes": [
+    "Replace both the previous background and placement map; this backplate does not fix old placement on its own.",
+    "Seated sprites include stool and mug rest. Do not add duplicate props.",
+    "Use the same camera scale and offset for the design canvas and every sprite.",
+    "Optional contact shadow per slot: two centered soft ellipses near (x+5, y-5), approximate radii 127\u00d718 and 97\u00d710 source pixels, alpha 0.15 and 0.21.",
+    "Keep the seated sprite unchanged and anchor its feet, rather than its transparent canvas center."
+  ]
+}

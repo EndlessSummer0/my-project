@@ -1,0 +1,32 @@
+{
+  "canvas": [
+    256,
+    256
+  ],
+  "pivot": {
+    "x": 128,
+    "y": 231
+  },
+  "facing": "right",
+  "combat": [
+    "hero_fallen_idle.png",
+    "hero_fallen_attack.png",
+    "hero_fallen_skill.png",
+    "hero_fallen_hurt.png",
+    "hero_fallen_focus.png",
+    "hero_fallen_guard.png",
+    "hero_fallen_defeated.png"
+  ],
+  "walk": [
+    "walk_fallen_0.png",
+    "walk_fallen_1.png",
+    "walk_fallen_2.png",
+    "walk_fallen_3.png",
+    "walk_fallen_4.png",
+    "walk_fallen_5.png"
+  ],
+  "fx": {
+    "skill": "fx_fallen_slash.png"
+  },
+  "locked": "hero_fallen_locked.png"
+}

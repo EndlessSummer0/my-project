@@ -72,6 +72,26 @@ Heroes Mode menu
   battle speed, screen shake, full screen / window.
   Continue: go on with your saved run (it is saved when you go back to the menu or quit).
 
+Mercenaries and the Bar (Heroes Mode, Normal and above)
+  At some campfires one of the other heroes rests by the fire and offers to join you for gold
+    (up to 2 mercenaries per run). They fight beside you, take part of the hits, level up with you,
+    and stand up again when you rest. Win a run with a mercenary to open The Bar on the main menu.
+  The Bar is one room: the mercenaries you know sit at their seats, and a bartender (a man or a
+    woman, you choose the first time) tells rumours, sells a drink for gold and chats. Click a
+    mercenary to talk: every affinity level opens a new talk, and small bonuses for your runs.
+  Leave the bartender a message to hire a mercenary and they will wait at a campfire in your next run.
+  Stash: send an item from your bag to the bar (1 place, a 2nd at affinity 3, a 3rd at affinity 5)
+    and pick it on the hero screen to start the next run with it.
+Skins and Secret Heroes (hero screen)
+  Skins: the Grand Hall costume for all 12 heroes (win a run with that hero to unlock it), and a new
+    look for 16 monsters and bosses (defeat 25 of a monster, or 3 of a boss, to unlock it). Turn
+    each one on or off on the Skins screen. They only change the pictures. Awakened monsters
+    keep their awakened picture.
+  Secret Heroes: a gallery of seven heroes that are coming in later updates (not playable yet).
+Demon King: eight defenders can awaken (the Slime King, Bone Lord, Swamp Matriarch, Lich, Ogre Chief,
+  Forge Titan, Pit Lord and the Vampire Lord, which the Bat becomes). A Hard campaign can also be
+  played with Infinite Escalation: invaders grow stronger with every invasion you win.
+
 Controls
   Anywhere:  mouse or arrows + Enter, Esc = back / pause, F11 = full screen, M = mute
   Explore:   WASD / ZQSD / arrows or click to move, H = potion, C = character sheet

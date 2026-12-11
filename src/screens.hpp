@@ -279,12 +279,27 @@ bool Game::skinUnlocked(int cls, int skin) const {
     return (profile.classWins >> cls & 1u) != 0;
 }
 
+// Monster and boss skins: provisional unlock rule, one place to change it. Common monsters open after 25 kills,
+// the Dragon, the Queen and every mini-boss or boss after 3.
+int Game::monsterSkinNeed(EnemyKind k) const {
+    return k == EnemyKind::Dragon || k == EnemyKind::Queen || miniBoss(k) ? 3 : 25;
+}
+
+unsigned Game::monsterSkinMask() const {
+    unsigned mask = 0;
+    for (int i = 0; i < ENEMY_KINDS; ++i)
+        if ((profile.monSkin >> i & 1u) && Art::monsterSkinArt(static_cast<EnemyKind>(i)) && monsterSkinUnlocked(static_cast<EnemyKind>(i)))
+            mask |= 1u << i;
+    return mask;
+}
+
 // The hero whose costume should be loaded: the selected hero on the hero screen, the playing hero in a run.
 // Awakened heroes keep their awakened art; Records, Medals and the Demon King mode show the classic look.
 int Game::activeSkinClass() const {
     int cls = -1;
     if (state == State::Menu) {
         if (!frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO) cls = menuClass;
+        else if (!frontMenu && heroStep == HS_SKINS && skinsTab == 0) cls = skinsSel;
     } else if (state != State::Records && state != State::Medals && !kingActive && !hero.awakened) {
         cls = static_cast<int>(hero.cls);
     }
@@ -2941,6 +2956,7 @@ void Game::draw() {
     g_heroAwakened = state != State::Menu && state != State::Records && state != State::Medals && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
     g_art.loadSkin(activeSkinClass());
+    g_art.setMonsterSkins(monsterSkinMask());
     const State scene = state == State::Paused ? pausedFrom : state;
     unsigned awakenedMask = 0;
     const auto collectAwakened = [&](const Mob& mob) {

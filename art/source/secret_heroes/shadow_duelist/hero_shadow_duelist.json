@@ -1,0 +1,32 @@
+{
+  "canvas": [
+    256,
+    256
+  ],
+  "pivot": {
+    "x": 128,
+    "y": 231
+  },
+  "facing": "right",
+  "combat": [
+    "hero_shadow_duelist_idle.png",
+    "hero_shadow_duelist_attack.png",
+    "hero_shadow_duelist_skill.png",
+    "hero_shadow_duelist_hurt.png",
+    "hero_shadow_duelist_focus.png",
+    "hero_shadow_duelist_guard.png",
+    "hero_shadow_duelist_defeated.png"
+  ],
+  "walk": [
+    "walk_shadow_duelist_0.png",
+    "walk_shadow_duelist_1.png",
+    "walk_shadow_duelist_2.png",
+    "walk_shadow_duelist_3.png",
+    "walk_shadow_duelist_4.png",
+    "walk_shadow_duelist_5.png"
+  ],
+  "fx": {
+    "skill": "fx_shadow_duelist_parry.png"
+  },
+  "locked": "hero_shadow_duelist_locked.png"
+}
