@@ -463,6 +463,7 @@ struct Game {
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
     void updateAmbience(float dt);
+    void secretCue(int i);
     void cueLater(Sfx s, float delay, float volume = 80.f) { if (s != Sfx::Count) pendingCues.push_back({delay, s, volume}); }
     void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; heroSkillIndex = -1; }
     void clearEffects();

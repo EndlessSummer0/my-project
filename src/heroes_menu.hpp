@@ -41,6 +41,20 @@ constexpr SecretHero SECRET_HEROES[SECRET_COUNT] = {
     {"fallen", "Fallen Hero", "Win a Demon King campaign on Hard."},
 };
 
+// A short sound that suggests each secret hero when its card is picked in the gallery (own audio RNG, never `rng`).
+void Game::secretCue(int i) {
+    switch (i) {
+        case 0: cueLater(Sfx::SwordSwing, 0.05f, 70.f); cueLater(Sfx::SwordHit, 0.16f, 65.f); break;      // Dual Swordsman: two quick cuts
+        case 1: cueLater(Sfx::Roar, 0.05f, 45.f); cueLater(Sfx::TotemKnock, 0.22f, 55.f); break;           // Monster Tamer: a call and a knock
+        case 2: cueLater(Sfx::DaggerSwish, 0.05f, 70.f); cueLater(Sfx::Smoke, 0.14f, 55.f); break;         // Shadow Duelist: blade and smoke
+        case 3: cueLater(Sfx::Bubble, 0.05f, 70.f); cueLater(Sfx::Bubble, 0.2f, 55.f); break;              // Alchemist: bubbling flasks
+        case 4: cueLater(Sfx::HolyChime, 0.05f, 60.f); cueLater(Sfx::HolyChime, 0.3f, 45.f); break;        // Bard: two chimes
+        case 5: cueLater(Sfx::Coin, 0.05f, 70.f); cueLater(Sfx::Pickup, 0.18f, 55.f); break;               // Gambler: a coin and a pick-up
+        case 6: cueLater(Sfx::DarkHit, 0.05f, 65.f); cueLater(Sfx::BoneWhisper, 0.2f, 45.f); break;        // Fallen Hero: a dark blow
+        default: break;
+    }
+}
+
 // The monsters and bosses that have a painted skin, in card order.
 std::vector<EnemyKind> skinMonsterList() {
     std::vector<EnemyKind> out;
@@ -306,7 +320,7 @@ bool Game::heroesActivate(int id) {
             }
             return false;
         case HS_SECRET:
-            if (id >= W_SEC_CARD && id < W_SEC_CARD + SECRET_COUNT) { secretSel = id - W_SEC_CARD; audio.play(Sfx::Click); return true; }
+            if (id >= W_SEC_CARD && id < W_SEC_CARD + SECRET_COUNT) { secretSel = id - W_SEC_CARD; audio.play(Sfx::Click); secretCue(secretSel); return true; }
             return false;
         case HS_AWAKEN:
             if (id >= W_HH_AW_HERO && id < W_HH_AW_HERO + CLASS_COUNT) {
