@@ -37,6 +37,12 @@ std::size_t textureBytes(int* count = nullptr) {
     addAll(g_art.fireMotion.frames); addAll(g_art.smithMotion.frames);
     addAll(g_art.icon); addAll(g_art.node); addAll(g_art.fx);
     addAll(g_art.bg, false);
+    add(g_art.portrait);
+    add(g_art.badgeEscalation);
+    addAll(g_art.skinPose);
+    addAll(g_art.skinWalk);
+    addAll(g_art.monSkinIdle);
+    for (const auto& [name, entry] : g_art.lazy) add(entry.art, name.rfind("bg_",0) != 0);
     if (count) *count = n;
     return bytes;
 }
@@ -263,6 +269,20 @@ int main() {
             invade(command ? "king_invasion_command" : "king_invasion_watch", command);
         }
 
+        game.returnToMenu();
+        game.kingActive = false;
+        game.activate(W_HOME_HEROES);
+        game.heroStep = Game::HS_BAR;
+        game.profile.barUnlocked = true;
+        game.profile.bartender = 2;
+        game.profile.mercMet = 0xf;
+        game.barPlace = 0;
+        game.frontMenu = false;
+        sample("tavern_four_guests");
+        game.profile.bestiary.fill(1);
+        game.barPlace = 3;
+        sample("tavern_trophies");
+
         if (std::getenv("DQ_RENDER_SOAK"))
             for (int cycle = 0; cycle < 24; ++cycle) {
                 game.returnToMenu();
@@ -321,4 +341,5 @@ int main() {
         dragon.death = 0.3f;
         if (!snap("magma-defeated")) return 1;
     }
+    return 0;
 }
