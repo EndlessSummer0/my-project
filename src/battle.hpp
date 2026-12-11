@@ -1616,8 +1616,10 @@ void Game::foePictureFx(int fi) {
             const sf::Vector2f d = hero - mouth;
             f.size = std::hypot(d.x, d.y) * 1.05f;
             f.rot = std::atan2(d.y, d.x) * 180.f / PI;
-            f.dur = 0.55f;
-            f.delay = 0.f;
+            // Same window as the painted attack pose (screen_battle.hpp shows it from 12% to 90% of the action):
+            // the flame starts when the mouth opens and is gone when the pose ends.
+            f.delay = 0.12f * e.actionDuration;
+            f.dur = 0.78f * e.actionDuration;
             f.mirror = slot != MAGMA_POSES;   // the Magma breath is painted with its tip at the mouth; the Fire breath the other way round
             break;
         }

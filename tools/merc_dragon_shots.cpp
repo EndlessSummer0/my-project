@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     g.battleAction(1); run(0.75f); snap("m_attack"); run(0.1f); snap("m_attack2"); run(2.f);
     printf("dragon hp %d -> %d, log lines:\n", hp0, g.foes()[0].hp);
     for (auto& l : g.log) printf("  %s\n", l.c_str());
-    g.foes()[0].intent = Intent::Heavy; g.enemyAct(0, false); run(0.25f); snap("m_fire");
+    g.foes()[0].intent = Intent::Heavy; g.enemyAct(0, false); { const float D = g.foes()[0].actionDuration; run(0.06f * 0 + 0.06f); snap("m_fire_a"); run(0.12f * D); snap("m_fire"); run(0.7f * D); snap("m_fire_end"); run(0.2f); snap("m_fire_gone"); }
     g.foes()[0].phase2 = true; run(1.f); g.foes()[0].intent = Intent::Heavy; g.enemyAct(0, false); run(0.25f); snap("m_magma");
     return 0;
 }
