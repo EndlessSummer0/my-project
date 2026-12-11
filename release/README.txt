@@ -1,7 +1,7 @@
 Delve or Defend - Windows build
 (formerly "Dungeon of the Demon Queen")
 
-Interface update (source commit 4c9374b)
+Cursed V4 build (game code commit acea3aa)
   Start Campaign is easier to find. Difficulty and locked choices explain their requirements.
   Combat terms have tooltips, and first-time tips highlight the relevant controls.
 
@@ -70,7 +70,14 @@ Heroes Mode menu
   Daily challenge: choose Daily as the mode. Everyone gets the same dungeon and hero that day, so you can compare scores with friends.
   New Story runs have five rooms between boss gates. Mini-bosses wait on depths 6 and 18,
   the Red Dragon on 12 and the Demon Queen on 24. Older saves keep their route.
-  Heroes start with four unspent attribute points and earn four per level.
+  New Hard Story runs start with 2 unspent attribute points on Curse 5-10; Curse 0-4 and other
+  modes start with 4. After the Dragon, enemies grow stronger with depth and curse tier (up to
+  +17% HP/+13% attack for ordinary enemies and +20%/+11% for bosses at Curse 10). Existing
+  saves keep their current points and rules. Standard runs earn 4
+  points per level. An optional Veteran Trial for awakened heroes is available from Curse 3.
+  Veteran runs strengthen enemies as you descend; at Curse 8-10, levels 10+ grant 3 points
+  per level. In new Veteran Story runs, an awakened Slime King raises a one-action ward at
+  half health, and an awakened Lich warns before weakening your next action on its first Phase.
   "?" rooms hold a short story with a choice. At a campfire you can rest, train or use the Blacksmith to upgrade an item.
   Options: language (English, Espanol, Portugues, Francais), music and sound volume,
   battle speed, screen shake, full screen / window.

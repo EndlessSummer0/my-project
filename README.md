@@ -68,6 +68,11 @@ Saves are kept in `%APPDATA%\DungeonOfTheDemonQueen` (the old folder name, so ol
 - **Gear** in four rarities, relics, potions, ethers and bombs.
 - **Hero Awakening:** curse wins earn blessing points to awaken heroes (stronger stats, awakened
   skills and perks, golden glow) and to buy permanent upgrades.
+- **Curse balance and Veteran Trial:** new Hard Story runs start with 2 unspent attribute points
+  on Curse 5-10; lower curses and other modes keep 4. Veteran Trial is optional for awakened heroes
+  from Curse 3. Enemies gain strength after the Dragon, rising with depth and curse tier. Its
+  awakened Slime King raises a temporary 20% HP ward at half health, and the
+  awakened Lich telegraphs a one-action weakening hex on its first Phase. Existing saves keep their rules.
 - **Records:** 60 achievements, high scores, a bestiary with tactics, and build guides for
   every hero (normal and awakened).
 
