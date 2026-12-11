@@ -2988,6 +2988,44 @@ void checkMercenaries(Game& game) {
     assert(game.profile.barFund == 255 * BAR_FUND_PCT / 100 && game.profile.barLevel == 3);
     game.profile.barFund = 0; game.profile.barLevel = 1;
     game.mode = 0; game.difficulty = 1;
+    // Tavern levels, the back room: dummy (+1 affinity once per visit, up to affinity 4), armorer (gear levels), dice (own generator).
+    game.profile.barLevel = 1; game.profile.barFund = 0;
+    assert(!game.barUpgradeTavern() && game.profile.barLevel == 1);
+    game.profile.barFund = BAR_LEVEL_COST[1];
+    assert(game.barUpgradeTavern() && game.profile.barLevel == 2 && game.profile.barFund == 0);
+    game.profile.barFund = BAR_LEVEL_COST[2] + BAR_LEVEL_COST[3];
+    assert(game.barUpgradeTavern() && game.barUpgradeTavern() && game.profile.barLevel == 4 && game.profile.barFund == 0);
+    game.profile.barFund = 99999;
+    assert(!game.barUpgradeTavern() && game.profile.barLevel == 4);
+    game.profile.mercMet = 1u << 2; game.barMerc = 2; game.profile.mercPoints[2] = 8; game.barTrained = false;
+    assert(game.barTrain() && game.profile.mercPoints[2] == 9 && game.barTrained && !game.barTrain());
+    game.barTrained = false;
+    assert(!game.barTrain() && game.profile.mercPoints[2] == 9);   // affinity 4 is the training limit
+    game.barMerc = 5;
+    assert(!game.barTrain());                                      // not met yet
+    game.barMerc = 2; game.profile.mercGear.fill(0); game.profile.barFund = GEAR_COST[0] - 1;
+    assert(!game.barArmor() && game.profile.mercGear[2] == 0);
+    Merc gm; gm.cls = 2;
+    const int hp0 = game.mercStats(gm).maxHp;
+    game.profile.barFund = GEAR_COST[0] + GEAR_COST[1] + GEAR_COST[2];
+    assert(game.barArmor() && game.barArmor() && game.barArmor() && game.profile.mercGear[2] == GEAR_MAX && game.profile.barFund == 0);
+    assert(game.mercStats(gm).maxHp > hp0 * 12 / 10 && !game.barArmor());
+    game.saveProfile(); game.profile.mercGear.fill(0); game.loadProfile();
+    assert(game.profile.mercGear[2] == GEAR_MAX);
+    game.profile.mercGear.fill(0);
+    game.profile.barFund = 1000; game.profile.blessing = 1; game.diceLeft = 3; game.diceBlessUsed = false;
+    assert(game.barDice(0, 8, 5) == 1 && game.profile.barFund == 1000 + DICE_STAKE[0]);
+    assert(game.barDice(1, 4, 9) == -1 && game.profile.barFund == 1000 + DICE_STAKE[0] - DICE_STAKE[1]);
+    assert(game.barDice(2, 7, 7) == 0 && game.profile.barFund == 1000 + DICE_STAKE[0] - DICE_STAKE[1]);
+    assert(game.barDice(0, 12, 2) == 2 && game.diceLeft == 0);     // no games left
+    game.diceLeft = 2;
+    assert(game.barDice(3, 10, 3) == 1 && game.profile.blessing == 2 && game.diceBlessUsed);
+    assert(game.barDice(3, 10, 3) == 2 && game.profile.blessing == 2);   // one blessing bet per visit
+    game.profile.barFund = 10;
+    assert(game.barDice(0, 10, 3) == 2 && game.profile.barFund == 10);   // cannot cover the stake
+    game.diceLeft = 3; game.diceBlessUsed = false;
+    for (int i = 0; i < 40; ++i) { game.profile.barFund = 1000; game.diceLeft = 1; game.barRollDice(0); assert(game.diceMine[0] >= 1 && game.diceMine[0] <= 6 && game.diceTheirs[1] >= 1 && game.diceTheirs[1] <= 6); }
+    game.profile.barFund = 0; game.profile.barLevel = 1; game.profile.mercPoints.fill(0); game.profile.mercMet = 0; game.profile.blessing = 0;
     // The bartender, the drink and the seats in the bar.
     game.profile.bartender = 2;
     game.profile.drink = true;

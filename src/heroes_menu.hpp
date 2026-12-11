@@ -167,7 +167,8 @@ void Game::heroesBack() {
         case HS_HERO: heroStep = daily() ? HS_MODE : HS_DIFF; break;
         case HS_AWAKEN: heroStep = HS_HUB; break;
         case HS_BAR:
-            if (barPlace != 0) { barPlace = 0; barStash = false; barSay.clear(); }
+            if (barPlace == 5) barPlace = 4;
+            else if (barPlace != 0) { barPlace = 0; barStash = false; barSay.clear(); }
             else { heroStep = HS_HUB; g_art.freeLazy(); }
             break;
         case HS_UPGRADE: heroStep = HS_AWAKEN; break;
@@ -223,7 +224,7 @@ bool Game::heroesActivate(int id) {
         case HS_BAR: return barActivate(id);
         case HS_HUB:
             if (id == W_HH_CAMPAIGN) { heroStep = HS_MODE; focusId = -1; audio.play(Sfx::Click); return true; }
-            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; barPlace = 0; barChat = 0; barSay.clear();
+            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; barPlace = 0; barChat = 0; barSay.clear(); barTrained = false; diceLeft = 3; diceBlessUsed = false; diceOutcome = 2;
                 profile.barVisits = std::min(profile.barVisits + 1, 1000000);
                 barBellMsg.clear();
                 if (profile.barBell) {   // the door bell: someone you asked for came with you last run

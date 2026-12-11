@@ -256,6 +256,10 @@ void Game::loadProfile() {
         profile.mercRequest = static_cast<unsigned>(getInt(kv, "mercReq", 0)) & ((1u << CLASS_COUNT) - 1);
         profile.barBell = static_cast<unsigned>(getInt(kv, "barBell", 0)) & ((1u << CLASS_COUNT) - 1);
         profile.bartender = std::clamp(getInt(kv, "bartender", 0), 0, 2);
+        {
+            const std::vector<int> mg = getInts(kv, "mercGear");
+            for (int i = 0; i < CLASS_COUNT; ++i) profile.mercGear[i] = i < static_cast<int>(mg.size()) ? std::clamp(mg[i], 0, 3) : 0;
+        }
         profile.barFund = std::clamp(getInt(kv, "barFund", 0), 0, 9999999);
         profile.barLevel = std::clamp(getInt(kv, "barLevel", 1), 1, BAR_LEVELS);
         profile.drink = getInt(kv, "drink", 0) != 0;
@@ -308,7 +312,7 @@ void Game::saveProfile() const {
     for (int v : profile.mercPoints) out << ' ' << v;
     out << "\nmercTalks";
     for (int v : profile.mercTalks) out << ' ' << v;
-    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nbarBell " << profile.barBell << "\nbarFund " << profile.barFund << "\nbarLevel " << profile.barLevel << "\nbartender " << profile.bartender << "\ndrink " << (profile.drink ? 1 : 0) << "\nbarVisits " << profile.barVisits << "\nstash";
+    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nbarBell " << profile.barBell << "\nmercGear"; for (int g : profile.mercGear) out << " " << g; out << "\nbarFund " << profile.barFund << "\nbarLevel " << profile.barLevel << "\nbartender " << profile.bartender << "\ndrink " << (profile.drink ? 1 : 0) << "\nbarVisits " << profile.barVisits << "\nstash";
     for (const Item& it : profile.stash) out << ' ' << itemToStr(it);
     out << '\n';
     for (const char* key : {"upgrades", "awakeUpgrades"}) {

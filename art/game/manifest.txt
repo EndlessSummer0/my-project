@@ -1264,3 +1264,7 @@ bartender_man_laugh 128.0 232.0 1.00000 0.0
 bartender_man_offer_mug 128.0 232.0 1.00000 0.0
 bartender_woman_laugh 128.0 232.0 1.00000 0.0
 bartender_woman_offer_mug 128.0 232.0 1.00000 0.0
+bar_prop_dice 128.0 232.0 1.00000 0.0
+bar_prop_dummy 128.0 248.0 1.00000 0.0
+bar_prop_rack 128.0 232.0 1.00000 0.0
+bar_prop_spar_rack 128.0 247.0 1.00000 0.0

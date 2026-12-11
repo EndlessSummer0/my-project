@@ -201,6 +201,7 @@ struct Profile {
     unsigned monSkin = 0;                       // monster and boss skins switched on (bit per EnemyKind)
     // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
     std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
+    std::array<int, CLASS_COUNT> mercGear{};    // armorer level 0..3 per hero (+10% HP and attack each)
     unsigned mercMet = 0;
     bool barUnlocked = false;                   // opened by the first run won with a mercenary
     std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
@@ -814,6 +815,17 @@ struct Game {
     void barWidgets();
     void drawBarRoom();
     void drawBarKeep();
+    void drawBackRoom();
+    void drawBarActivity();
+    bool barTrain();                       // the training dummy: +1 affinity, once per visit
+    bool barArmor();                       // the armorer: one more gear level for barMerc
+    bool barUpgradeTavern();               // spend fund gold on the next tavern level
+    int barDice(int bet, int mine, int theirs);   // settle a game (bet 0-2 = 50/100/200 fund gold, 3 = 1 blessing point); returns -1 lose, 0 tie, 1 win
+    int barRollDice(int bet);              // roll two dice each and settle
+    int barAct = 0;                        // activity screen: 0 dummy, 1 dice, 2 armorer
+    bool barTrained = false;               // trained this visit
+    int diceLeft = 3; bool diceBlessUsed = false;   // games left this visit, the one blessing bet used
+    int diceMine[2] = {1, 1}, diceTheirs[2] = {1, 1}, diceOutcome = 2;   // last roll (2 = none yet)
     void drawTrophies();
     void drawBarIcon(int idx, float x, float y, float size);
     void drawBarAmbience();
