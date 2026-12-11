@@ -1450,6 +1450,8 @@ std::string Game::intentText(const Enemy& e, sf::Color& col, bool shortForm) con
         }
         case Intent::Phase:
             col = sf::Color(150, 210, 255);
+            if (storyLichHexReady(e))
+                return shortForm ? T("PHASE + HEX") : T("Phase out (weapons -60%) and weaken your next action");
             return shortForm ? T("PHASE") : T("Phase out (weapons -60%)");
         case Intent::Flurry:
             return shortForm ? F("3x{0}", n(0.5f, false)) : F("Flurry 3x ~{0}", n(0.5f, false));
@@ -1794,6 +1796,13 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             break;
         }
         case Intent::Phase:
+            if (storyLichHexReady(e)) {
+                awakeMark(fi, false);
+                // End-of-round status tick consumes one count before the next hero action.
+                hero.weakTurns = std::max(hero.weakTurns, 2);
+                addLog(T("The awakened Lich weakens your next action."));
+                floatText(overHero, T("WEAKENED"), sf::Color(200, 130, 255), 16);
+            }
             e.phaseTurns = e.kind == EnemyKind::Lich ? 2 : 3;   // the Lich phases every other turn, so it must also fade back
             addLog(F("{0} fades out of this world! (weapons -60%)", name));
             floatText(overEnemy, T("PHASED"), sf::Color(150, 210, 255), 18);
@@ -2065,6 +2074,9 @@ void Game::guardianRound() {
 
 // End of a full round: damage over time, timers, resource regeneration, new intents.
 void Game::endRound() {
+    if (storyAwakenedTrialActive())
+        for (auto& foe : foes())
+            if (foe.storyWard > 0 && turnCount >= foe.storyWardUntil) foe.storyWard = 0;
     kingEndRoundAwakening();
     for (int i = 0; i < foeCount(); ++i) {
         Enemy& e = foes()[i];
@@ -2288,10 +2300,11 @@ bool Game::gainXp(int amount) {
         hero.xp -= hero.xpNext;
         ++hero.level;
         hero.xpNext = 20 + 15 * (hero.level - 1);
-        hero.statPoints += POINTS_PER_LEVEL;
+        const int points = levelAttributePoints(hero.level);
+        hero.statPoints += points;
         recalcStats();
         hero.hp = std::min(hero.maxHp, hero.hp + hero.maxHp * 3 / 10);
-        addLog(F("LEVEL UP! Lv {0}  (+{1} attribute points)", hero.level, POINTS_PER_LEVEL));
+        addLog(F("LEVEL UP! Lv {0}  (+{1} attribute points)", hero.level, points));
         floatText(hero.pos + sf::Vector2f(0, -45), T("LEVEL UP!"), sf::Color(255, 215, 80), 24, 0.3f, true);
         burst(hero.pos, 50, sf::Color(255, 220, 100), 40.f, 180.f, 1.5f, 3.5f, 1.2f, -40.f, true);
         playLater(Sfx::LevelUp, 0.3f);

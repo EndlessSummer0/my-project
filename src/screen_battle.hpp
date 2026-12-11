@@ -295,6 +295,8 @@ void Game::drawFoePlate(const Enemy& e) {
     if (e.lastStand) drawStatusIcon(ix, iy, T("LAST STAND"), 0, sf::Color(235, 125, 115));
     if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? T("MAGMA FORM") : T("ENRAGED"), 0, sf::Color(255, 80, 70));
     if (queenProtected(e)) drawStatusIcon(ix, iy, T("DMG TAKEN -50%"), 0, sf::Color(215, 170, 255));
+    if (storyAwakenedTrialActive() && e.storyWard > 0)
+        drawStatusIcon(ix, iy, F("WARD +{0}", e.storyWard), 0, sf::Color(150, 225, 195));
     if (royalFury(e)) drawStatusIcon(ix, iy, T("FURY +30%"), 0, sf::Color(255, 95, 85));
     else if (e.royalPowerTurns > 0) drawStatusIcon(ix, iy, T("DAMAGE +20%"), e.royalPowerTurns, sf::Color(255, 180, 105));
     if (e.shieldTurns > 0) drawStatusIcon(ix, iy, "+DEF", e.shieldTurns, sf::Color(230, 225, 200));

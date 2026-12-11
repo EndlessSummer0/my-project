@@ -263,7 +263,9 @@ void Game::drawAwakeBuilds() {
 
 void Game::drawBuildTips() {
     drawTitle(T("HERO BUILDS"), 22.f, 28, sf::Color(235, 190, 90));
-    drawTextFit(window, F("{0} attribute points per level. Skill upgrades at levels 3, 6 and 9.", POINTS_PER_LEVEL), WIN_W / 2.f, 58.f, 13, 680.f,
+    drawTextFit(window, F("{0} attribute points per level. Skill upgrades at levels 3, 6 and 9.", POINTS_PER_LEVEL), WIN_W / 2.f, 52.f, 13, 680.f,
+                sf::Color(200, 190, 170), true);
+    drawTextFit(window, T("Veteran Trial (Curse 8+): 3 attribute points per level from level 10."), WIN_W / 2.f, 65.f, 10, 680.f,
                 sf::Color(200, 190, 170), true);
     for (int k = 0; k < REC_PER_PAGE; ++k) {
         const int i = (recPage - 1 - BESTIARY_PAGES) * REC_PER_PAGE + k;
