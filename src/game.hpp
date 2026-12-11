@@ -75,6 +75,8 @@ struct Enemy {
     bool summoned = false;     // the Queen has called the Demon King
     int storyWard = 0;         // Veteran Trial Slime King's temporary absorb pool
     int storyWardUntil = 0;    // expires after the next hero action and its enemy phase
+    int aim = -2;              // who its next attack goes for: -2 not chosen yet, -1 the hero, 0.. a mercenary
+    int lastAim = -2;          // who it hit last (it likes to change)
     int royalPowerTurns = 0;   // shared damage bonus for three completed rounds after his arrival
     bool royalPowerFresh = false; // summoned after the Queen's phase began; skip this round's timer tick
     unsigned awakeBits = 0;    // Heroes Mode awakened abilities: 1 = first-hit/half-HP trick used, 2 = Bone Lord risen
@@ -810,6 +812,9 @@ struct Game {
     Merc mercs[MERC_MAX];
     int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
     float mercFlash[MERC_MAX] = {};
+    bool mercGuard[MERC_MAX] = {};     // braced against the coming blow (this round only)
+    bool potionPick = false;           // item menu: choosing who drinks the potion
+    int potionTarget = -1;             // -1 the hero, 0.. a mercenary (set while the potion is used)
     float mercWait[MERC_MAX] = {}, mercLunge[MERC_MAX] = {};   // attack animation: wait, then a lunge (or a shot)
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
     int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
@@ -837,6 +842,14 @@ struct Game {
     bool hireMerc();
     MercStats mercStats(const Merc& m) const;
     int mercPickAlive();
+    bool mercValid(int idx) const { return idx >= 0 && idx < MERC_MAX && mercs[idx].cls >= 0 && !mercs[idx].down && mercs[idx].hp > 0; }
+    int pickFoeAim(int fi) const;
+    void aimFoes();
+    std::string aimLabel(const Enemy& e) const;
+    bool mercHurt() const;
+    int mostHurtMerc() const;
+    int mercPotionHeal(int idx) const;
+    bool potionTargetOk(int t) const;
     void mercsAct();
     bool damageMerc(int idx, int dmg, bool magic);
     void mercsRest();

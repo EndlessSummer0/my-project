@@ -936,6 +936,8 @@ const TrEntry TR_TABLE[] = {
     {"You raise your guard and catch your breath (+{0} {1}).", {"Te pones en guardia y recuperas el aliento (+{0} {1}).", "Você se defende e recupera o fôlego (+{0} {1}).", "Vous levez votre garde et reprenez votre souffle (+{0} {1})."}},
     {"You raise your guard.", {"Te pones en guardia.", "Você se põe em guarda.", "Vous levez votre garde."}},
     {"GUARD", {"GUARDIA", "GUARDA", "GARDE"}},
+    {"{0} braces for the blow.", {"{0} se cubre del golpe.", "{0} se protege do golpe.", "{0} se protège du coup."}},
+    {"Who drinks the potion?", {"¿Quién bebe la poción?", "Quem bebe a poção?", "Qui boit la potion ?"}},
     {"You have no items left!", {"¡No te quedan objetos!", "Você não tem mais itens!", "Vous n'avez plus d'objets !"}},
     {"There is no escape from {0}!", {"¡No hay escapatoria de {0}!", "Não há como fugir de {0}!", "Impossible d'échapper à {0} !"}},
     {"You escaped!", {"¡Escapaste!", "Você escapou!", "Vous vous êtes échappé !"}},

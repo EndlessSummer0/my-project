@@ -7,8 +7,9 @@
 
 constexpr int BAR_DRINK_GOLD = 10;     // a drink at the bar: taken from the next run's starting gold, gives one potion
 constexpr int MERC_MAX = 2;            // hired at the same time
+const sf::Vector2f MERC_STAGE_POS[MERC_MAX] = {{62.f, 234.f}, {132.f, 266.f}};   // where they stand in battle
 constexpr int MERC_OFFER_PCT = 40;     // chance that a campfire has a mercenary resting by it
-constexpr int MERC_REDIRECT_PCT = 30;  // chance that an enemy attack hits a mercenary instead of you
+// (an enemy now picks its target with pickFoeAim; there is no random chance any more)
 constexpr int MERC_LEVELS = 10;        // affinity levels (bonuses); every even level opens a talk
 constexpr int MERC_TALKS = 5;          // talks per hero
 constexpr int MERC_WIN_POINTS = 2;     // affinity for a won run with the mercenary

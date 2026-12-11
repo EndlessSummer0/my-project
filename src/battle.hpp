@@ -119,6 +119,8 @@ void Game::startBattle(int mobIdx) {
     endTimer = -1.f;
     result = BattleResult::None;
     itemMenu = false;
+    potionPick = false;
+    for (bool& g : mercGuard) g = false;
     focusId = -1;
     battleXp = battleGold = 0;
     foes().reserve(3);   // monsters that join mid-fight never move the others (references stay valid)
@@ -163,6 +165,7 @@ void Game::startBattle(int mobIdx) {
         e.intent = Intent::Attack;
         if (!st.boss) chooseIntent(i);
     }
+    aimFoes();
     if (kingActive) contextTip(TipCommand, "Command: choose a target and an attack. Watch: let the game direct your defenders.");
     else if (std::any_of(foes().begin(), foes().end(), [](const Enemy& e) { return e.alive && e.intent == Intent::Heavy; }))
         contextTip(TipHeavy, "Watch enemy intentions. Defend before a heavy hit.");
@@ -831,6 +834,17 @@ int Game::bombPower(bool primary) const {
 void Game::useConsumable(int c) {
     switch (c) {
         case C_POTION: {
+            if (potionTarget >= 0 && mercValid(potionTarget)) {   // a mercenary drinks it
+                Merc& m = mercs[potionTarget];
+                const int before = m.hp;
+                m.hp = std::min(mercStats(m).maxHp, m.hp + mercPotionHeal(potionTarget));
+                const sf::Vector2f at = MERC_STAGE_POS[potionTarget] + sf::Vector2f(0.f, -70.f);
+                addLog(F("{0} drinks a potion (+{1} HP).", MERC_LORE[m.cls].name, m.hp - before));
+                floatText(at, "+" + std::to_string(m.hp - before), sf::Color(110, 255, 120), 22);
+                burst(at + sf::Vector2f(0.f, 70.f), 30, sf::Color(120, 255, 140), 20.f, 80.f, 2.f, 4.f, 1.f, -90.f, true);
+                audio.play(Sfx::Heal);
+                break;
+            }
             const int before = hero.hp;
             const bool invader = kingActive && king.phase == KingPhase::Invasion;
             const int percent = king.defense28() ? 12 : KING_POTION_HEAL;
@@ -899,10 +913,26 @@ void Game::battleAction(int choice) {
     float extraDelay = 0.f;
 
     if (itemMenu) {
-        if (battleItemsLocked()) { itemMenu = false; return; }
-        if (choice >= 1 && choice <= CONS_COUNT) {
+        if (battleItemsLocked()) { itemMenu = false; potionPick = false; return; }
+        if (potionPick) {   // who drinks: 1 you, 2 and 3 the mercenaries, anything else goes back
+            if (choice >= 1 && choice <= 3) {
+                const int t = choice - 2;
+                if (!potionTargetOk(t)) { audio.play(Sfx::Error); return; }
+                potionPick = false;
+                itemMenu = false;
+                potionTarget = t;
+                useConsumable(C_POTION);
+                potionTarget = -1;
+                acted = true;
+            } else {
+                potionPick = false;
+                audio.play(Sfx::Click);
+                return;
+            }
+        } else if (choice >= 1 && choice <= CONS_COUNT) {
             const int c = choice - 1;
             if (hero.cons[c] <= 0) { audio.play(Sfx::Error); return; }
+            if (c == C_POTION && !kingActive && mercHurt()) { potionPick = true; audio.play(Sfx::Click); return; }
             if (c == C_POTION && hero.hp >= hero.maxHp) { addLog(T("You are already at full health.")); audio.play(Sfx::Error); return; }
             if (c == C_ETHER && hero.mp >= hero.maxMp) { audio.play(Sfx::Error); return; }
             itemMenu = false;
@@ -1071,9 +1101,11 @@ void Game::applyHeroDamage(int dmg) {
 
 // Returns false if the attack missed or was dodged.
 bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
-    if (fromFoe >= 0 && !kingActive && mercsAlive() > 0 && chance(MERC_REDIRECT_PCT)) {   // a mercenary takes the blow
-        const int idx = mercPickAlive();
-        if (idx >= 0) return damageMerc(idx, dmg, magic);
+    if (fromFoe >= 0 && !kingActive && mercsAlive() > 0) {   // the foe goes for the target it chose (no random numbers)
+        Enemy& att = foes()[fromFoe];
+        if (att.aim == -2 || (att.aim >= 0 && !mercValid(att.aim))) att.aim = pickFoeAim(fromFoe);
+        att.lastAim = att.aim;
+        if (att.aim >= 0) return damageMerc(att.aim, dmg, magic);
     }
     const sf::Vector2f p = heroEffectOrigin() + sf::Vector2f(0.f, -60.f);
     if (hero.smokeTurns > 0 && fromFoe >= 0 && chance(70)) {
@@ -2074,6 +2106,7 @@ void Game::guardianRound() {
 
 // End of a full round: damage over time, timers, resource regeneration, new intents.
 void Game::endRound() {
+    for (bool& g : mercGuard) g = false;   // the blow has landed: they stand up again
     if (storyAwakenedTrialActive())
         for (auto& foe : foes())
             if (foe.storyWard > 0 && turnCount >= foe.storyWardUntil) foe.storyWard = 0;
@@ -2109,6 +2142,7 @@ void Game::endRound() {
     }
     for (int i = 0; i < foeCount(); ++i)
         if (foes()[i].alive) chooseIntent(i);
+    aimFoes();
     if (!kingActive && !(profile.seenTips & TipHeavy) && std::any_of(foes().begin(), foes().end(),
             [](const Enemy& e) { return e.alive && e.intent == Intent::Heavy; }))
         contextTip(TipHeavy, "Watch enemy intentions. Defend before a heavy hit.");

@@ -216,6 +216,7 @@ void Game::drawBattleStage() {
                     sf::Color ic;
                     const std::string it = intentText(e, ic, true);
                     drawText(window, it, b.x, y + 7.f, 12, ic, true);
+                    if (const std::string aim = aimLabel(e); !aim.empty()) drawText(window, aim, b.x, y + 20.f, 11, sf::Color(255, 230, 160), true);
                 }
             }
             if (kingInParty()) {
@@ -309,7 +310,8 @@ void Game::drawFoePlate(const Enemy& e) {
     if (e.frozen) drawStatusIcon(ix, iy, T("FROZEN"), 0, sf::Color(150, 230, 255));
     if (result == BattleResult::None && e.alive) {
         sf::Color ic;
-        const std::string it = intentText(e, ic, false);
+        std::string it = intentText(e, ic, false);
+        if (const std::string aim = aimLabel(e); !aim.empty()) it += "  " + aim;
         const bool danger = e.intent == Intent::Heavy && !e.stunned && !e.frozen;
         const float p = 0.5f + 0.5f * std::sin(time * 10.f);
         drawText(window, T("Next:"), plate.left + 12.f, plate.top + 87.f, 13, sf::Color(170, 160, 150));
@@ -380,6 +382,7 @@ void Game::drawBattleButtons(float y0) {
     if (focused(W_ITEM + C_POTION)) tip = F("Potion: heal {0} HP.", potionHeal());
     if (focused(W_ITEM + C_ETHER)) tip = F("Ether: restore 30 {0}.", T(resName()));
     if (focused(W_ITEM + C_BOMB)) tip = F("Bomb: {0} fire to the target, {1} to other foes.", bombPower(true), bombPower(false));
+    if (itemMenu && potionPick) tip = T("Who drinks the potion?");
     if (skillFocus && !skillsLocked() && !itemMenu) {
         const auto* term = drawGlossary(window, tip, {20.f, y0 + 83.f, 375.f, 28.f}, 12, mouse(), keyboardNav);
         if (term) {
@@ -390,6 +393,19 @@ void Game::drawBattleButtons(float y0) {
         drawWrappedFit(window, tip, 20.f, y0 + 83.f, UI_HELP_SIZE, 375.f, 38.f, UI_HELP_COLOR);
     }
 
+    if (itemMenu && potionPick) {   // who drinks the potion
+        for (int i = 0; i < 3; ++i) {
+            const int t = i - 1;
+            std::string name = i == 0 ? std::string(T("You")) : "", sub2;
+            if (i == 0) sub2 = std::to_string(hero.hp) + "/" + std::to_string(hero.maxHp);
+            else if (mercValid(t)) { name = MERC_LORE[mercs[t].cls].name; sub2 = std::to_string(mercs[t].hp) + "/" + std::to_string(mercStats(mercs[t]).maxHp); }
+            else if (mercs[t].cls >= 0) { name = MERC_LORE[mercs[t].cls].name; sub2 = T("DOWN"); }
+            drawButton(window, BATTLE_RECTS[i], name.empty() ? std::string("-") : std::to_string(i + 1) + " " + name,
+                       canAct && focused(W_ITEM + i), canAct && potionTargetOk(t), sub2, 14);
+        }
+        drawButton(window, BATTLE_RECTS[3], std::string("4 ") + T("Back"), focused(W_ITEM_BACK), true, "", 14);
+        return;
+    }
     if (itemMenu) {
         const std::string sub[CONS_COUNT] = {"x" + std::to_string(hero.cons[C_POTION]), "x" + std::to_string(hero.cons[C_ETHER]),
                                              "x" + std::to_string(hero.cons[C_BOMB])};

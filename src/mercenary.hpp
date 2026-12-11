@@ -5,7 +5,6 @@
 // is actually in the party, so normal runs play exactly as before.
 #pragma once
 
-const sf::Vector2f MERC_STAGE_POS[MERC_MAX] = {{62.f, 234.f}, {132.f, 266.f}};
 
 bool Game::mercEnabled() const {
     return !kingActive && (mode == 0 || mode == 1) && difficulty >= 1;   // Normal, Hard (all curses), Escalation
@@ -69,7 +68,8 @@ Game::MercStats Game::mercStats(const Merc& m) const {
 
 bool Game::hireMerc() {
     const int c = mercOffer();
-    if (c < 0) return false;
+    if (c < 0 || c == static_cast<int>(hero.cls)) return false;   // never the hero you are playing
+    for (const Merc& m : mercs) if (m.cls == c) return false;
     if (hero.gold < mercPrice()) {
         addLog(T("You cannot afford a mercenary."));
         audio.play(Sfx::Error);
@@ -100,12 +100,110 @@ int Game::mercPickAlive() {
     return n ? pool[n == 1 ? 0 : randInt(0, n - 1)] : -1;
 }
 
+// ---------- Who an enemy goes for ----------
+// No random numbers: the same fight always makes the same choice. The hero is the main target; a hurt
+// mercenary, one it can finish, or a soft target for a sneaky monster is worth more. A foe likes to change
+// from the one it hit last, so the blows spread. Without mercenaries this is never called.
+static bool skirmisherKind(EnemyKind k) {
+    switch (k) {
+        case EnemyKind::Bat: case EnemyKind::Wraith: case EnemyKind::Shaman: case EnemyKind::Skeleton:
+        case EnemyKind::Lizard: case EnemyKind::Lich: case EnemyKind::GoblinElder: case EnemyKind::VampireLord:
+            return true;
+        default: return false;
+    }
+}
+
+static bool softClass(int cls) {
+    const ClassType c = static_cast<ClassType>(cls);
+    return c == ClassType::Archer || c == ClassType::Mage || c == ClassType::Necromancer ||
+           c == ClassType::Spellblade || c == ClassType::Rogue || c == ClassType::Runesmith;
+}
+
+int Game::pickFoeAim(int fi) const {
+    if (kingActive || mercsAlive() == 0) return -1;
+    const Enemy& e = foes()[fi];
+    const bool heavy = e.intent == Intent::Heavy;
+    const int est = enemyRawDamage(e, heavy ? heavyMult(e) : 1.f, heavy ? heavyMagic(e) : statsOf(e).magicBasic);
+    const bool skirmisher = skirmisherKind(e.kind);
+    int best = -1;
+    int bestScore = 40 + (skirmisher ? 0 : 12);   // the hero
+    if (hero.hp * 100 <= hero.maxHp * 35) bestScore += 25;
+    if (hero.hp <= est) bestScore += 45;
+    if (hero.barrier > 0) bestScore -= 10;
+    if (e.lastAim == -1) bestScore -= 9;
+    for (int i = 0; i < MERC_MAX; ++i) {
+        if (!mercValid(i)) continue;
+        const Merc& m = mercs[i];
+        const int maxHp = std::max(1, mercStats(m).maxHp);
+        int score = 34 + (100 - m.hp * 100 / maxHp) * 30 / 100;
+        if (m.hp <= est) score += 45;
+        if (skirmisher && softClass(m.cls)) score += 18;
+        if (e.lastAim == i) score -= 9;
+        if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+}
+
+void Game::aimFoes() {
+    if (kingActive) return;
+    for (int i = 0; i < foeCount(); ++i)
+        if (foes()[i].alive) foes()[i].aim = mercsAlive() > 0 ? pickFoeAim(i) : -1;
+}
+
+// "-> You" or "-> Roland" under a foe's next move, only when there is someone else to pick.
+std::string Game::aimLabel(const Enemy& e) const {
+    if (kingActive || mercsAlive() == 0 || e.stunned || e.frozen) return "";
+    if (e.aim == -1) return std::string("-> ") + T("You");
+    if (mercValid(e.aim)) return std::string("-> ") + MERC_LORE[mercs[e.aim].cls].name;
+    return "";
+}
+
+bool Game::mercHurt() const {
+    return mostHurtMerc() >= 0;
+}
+
+int Game::mostHurtMerc() const {
+    int best = -1, bestMissing = 0;
+    for (int i = 0; i < MERC_MAX; ++i) {
+        if (!mercValid(i)) continue;
+        const int missing = mercStats(mercs[i]).maxHp - mercs[i].hp;
+        if (missing > bestMissing) { bestMissing = missing; best = i; }
+    }
+    return best;
+}
+
+int Game::mercPotionHeal(int idx) const {
+    const int h = 25 + mercStats(mercs[idx]).maxHp / 5;
+    return cursed(CU_POTION_HEAL) ? h * 3 / 4 : h;
+}
+
+bool Game::potionTargetOk(int t) const {
+    if (t == -1) return hero.hp < hero.maxHp;
+    return mercValid(t) && mercs[t].hp < mercStats(mercs[t]).maxHp;
+}
+
 // After your action, each mercenary hits the enemy you are targeting. Every third round they use a skill.
 void Game::mercsAct() {
     if (kingActive || mercsAlive() == 0) return;
     for (int i = 0; i < MERC_MAX; ++i) {
         Merc& m = mercs[i];
         if (m.cls < 0 || m.down || m.hp <= 0 || allFoesDead()) continue;
+        // A foe is about to hit this mercenary hard (a warned blow, or half of what is left): brace instead of attacking.
+        bool threatened = false;
+        for (int j = 0; j < foeCount() && !threatened; ++j) {
+            const Enemy& f = foes()[j];
+            if (!f.alive || f.stunned || f.frozen || f.aim != i) continue;
+            const bool heavy = f.intent == Intent::Heavy;
+            const int est = enemyRawDamage(f, heavy ? heavyMult(f) : 1.f, heavy ? heavyMagic(f) : statsOf(f).magicBasic);
+            threatened = heavy || est * 2 >= m.hp;
+        }
+        if (threatened) {
+            mercGuard[i] = true;
+            floatText(MERC_STAGE_POS[i] + sf::Vector2f(0.f, -86.f), T("GUARD"), sf::Color(150, 200, 255), 16, 0.3f);
+            addLog(F("{0} braces for the blow.", MERC_LORE[m.cls].name));
+            cueLater(Sfx::BlockClank, 0.3f, 40.f);
+            continue;
+        }
         fixTarget();
         const int fi = targetIdx;
         if (fi < 0 || fi >= foeCount() || !foes()[fi].alive) continue;
@@ -146,6 +244,11 @@ bool Game::damageMerc(int idx, int dmg, bool magic) {
     const MercStats st = mercStats(m);
     const double ratio = (100.0 + (magic ? heroMr() : heroDef())) / (100.0 + (magic ? st.mr : st.def));
     dmg = std::max(1, static_cast<int>(dmg * ratio));
+    if (mercGuard[idx]) {   // same as your own Defend
+        dmg = std::max(1, dmg * 4 / 10);
+        floatText(MERC_STAGE_POS[idx] + sf::Vector2f(0.f, -90.f), T("BLOCKED"), sf::Color(150, 200, 255), 14);
+        audio.cue(Sfx::BlockClank, 45.f, 0.02f);
+    }
     dmg = std::min(dmg, m.hp);
     m.hp -= dmg;
     mercFlash[idx] = 0.25f;
@@ -246,6 +349,8 @@ void Game::drawMercsOnStage() {
         drawHeroSprite(window, rs, static_cast<ClassType>(m.cls), 0.f, false, time + i * 0.7f);
         g_flash = 0.f;
         g_alpha = 1.f;
+        if (mercGuard[i] && !m.down)   // a shield ring in front of a mercenary who is bracing
+            window.draw(circ(30.f, sf::Color(120, 170, 255, 40), p + sf::Vector2f(26.f, 6.f), sf::Color(160, 205, 255, 210), 2.f, {0.55f, 1.f}));
         const float w = 64.f, frac = std::clamp(static_cast<float>(m.hp) / std::max(1, st.maxHp), 0.f, 1.f);
         window.draw(rect({w, 6.f}, sf::Color(20, 18, 24, 200), {p.x, p.y + 63.f}));
         window.draw(rect({w * frac, 6.f}, frac > 0.5f ? sf::Color(90, 200, 110) : frac > 0.25f ? sf::Color(230, 190, 70) : sf::Color(220, 80, 70), {p.x - w / 2.f + w * frac / 2.f, p.y + 63.f}));
