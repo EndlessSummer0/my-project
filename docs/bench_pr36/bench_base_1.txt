@@ -1,0 +1,24 @@
+Setting vertical sync not supported
+startup_ms,360
+window,1412x918,vsync off,uncapped
+renderer,llvmpipe (LLVM 20.1.2, 256 bits)
+scene,rss_kib,hwm_kib,p50_ms,p95_ms,p99_ms,walk_textures,walk_rgba_bytes,textures,texture_mib
+menu,165848,165848,7.781,8.757,9.017,0,0,88,12.0226
+selection,167368,167368,6.232,7.822,8.459,0,0,88,12.0226
+exploration,179224,179224,9.014,10.703,11.783,6,861296,126,17.6477
+layers_exploration,background,3.4361,world_sprites,0.399217,lights,2.73703,particles_text,0.00905,hud,2.12228,total,8.7039
+room_transition,180188,180188,21.162,28.182,28.182,,,126,17.6477
+rest_room,183264,183264,9.09,11.122,17.163,6,861296,150,20.1999
+layers_rest_room,background,3.52163,world_sprites,0.224333,lights,2.79345,particles_text,0.00761667,hud,2.32728,total,8.87457
+rest_cards,191932,191932,15.072,18.578,20.351,6,861296,174,25.1223
+blacksmith,192956,192956,12.071,13.816,15.783,6,861296,174,25.1223
+battle_load_ms,start,17.259,background_painting,20.735,first_frame,21.805,second_frame,13.789
+battle,199920,207576,13.177,14.484,15.787,6,861296,142,25.5113
+layers_battle,stage,10.2658,hud,2.89468
+battle_effects,199932,207576,14.436,17.479,18.417,,,142,25.5113
+command,212604,212604,12.124,14.633,15.558,6,861296,132,24.0324
+watch,212604,212604,12.372,15.007,16.117,6,861296,132,24.0324
+king_invasion_watch,240032,240032,12.207,17.844,27.637,,,99,20.5298
+king_invasion_watch_frames,671,groups,3
+king_invasion_command,233888,239436,12.135,15.771,30.163,,,99,20.5298
+king_invasion_command_frames,714,groups,3
