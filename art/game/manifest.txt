@@ -1258,3 +1258,4 @@ secret_shadow_duelist_idle 88.0 175.0 0.20000 17
 secret_shadow_duelist_locked 88.0 175.0 0.20000 17
 secret_tamer_idle 76.0 204.0 0.20000 17
 secret_tamer_locked 76.0 204.0 0.20000 17
+bar_icons 0.0 0.0 1.00000 0.0

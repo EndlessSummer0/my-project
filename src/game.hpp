@@ -205,6 +205,7 @@ struct Profile {
     bool barUnlocked = false;                   // opened by the first run won with a mercenary
     std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
     unsigned mercRequest = 0;                   // bit per hero: a message left with the bartender, offered at your next campfire
+    unsigned barBell = 0;                       // bit per hero: came to your campfire because you asked; the bar's door bell rings once for them
     int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
     bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
     int barVisits = 0;                          // times the bar was opened (picks the rumour)
@@ -779,6 +780,8 @@ struct Game {
     int barPoseKind = 0;           // bartender pose: 0 idle, 1 wave, 2 pour (polish comes by itself)
     float barPoseUntil = 0.f;      // when the wave or pour ends
     std::string barSay;            // what the bartender just said
+    std::string barBellMsg;        // the door-bell note shown on the bar room (not saved)
+    float barBellUntil = 0.f;
     bool barStash = false;         // bar screen shows the stash instead of the mercenaries
     int stashSel = 0;              // stash slot selected in the bar
     int stashThrowArm = -1;        // slot that is asked to be thrown away (press twice)
@@ -808,6 +811,9 @@ struct Game {
     void barWidgets();
     void drawBarRoom();
     void drawBarKeep();
+    void drawTrophies();
+    void drawBarIcon(int idx, float x, float y, float size);
+    void drawBarAmbience();
     bool barActivate(int id);
     std::string mercTalkText(int cls, int idx) const;
     std::array<int, 6> partyOrder{};

@@ -82,6 +82,7 @@ bool Game::hireMerc() {
         m.hp = mercStats(m).maxHp;
         mercHiredDepth = depth;
         profile.mercMet |= 1u << c;
+        if (profile.mercRequest >> c & 1u) profile.barBell |= 1u << c;   // came because you asked: the bar's bell rings for them
         profile.mercRequest &= ~(1u << c);
         audio.play(Sfx::Coin);
         addLog(F("{0} joins you.", MERC_LORE[c].name));
@@ -287,13 +288,15 @@ const sf::FloatRect BAR_MODE_BTN(560.f, 466.f, 212.f, 34.f), BAR_ASK_BTN(520.f, 
 sf::FloatRect barSlot(int i) { return {520.f, 100.f + 70.f * i, 240.f, 62.f}; }
 
 constexpr int W_BAR_KEEP = 3140, W_BAR_SEAT = 3141, W_BAR_RUMOR = 3145, W_BAR_DRINK = 3146, W_BAR_CHAT = 3147,
-              W_BAR_STASHB = 3148, W_BAR_CHANGE = 3149, W_BAR_MAN = 3150, W_BAR_WOMAN = 3151;
+              W_BAR_STASHB = 3148, W_BAR_CHANGE = 3149, W_BAR_MAN = 3150, W_BAR_WOMAN = 3151, W_BAR_TROPHY = 3152;
 constexpr int BAR_SEATS = 4;
 // The painted bar (1536x1024) is fitted to the 800-wide screen: game x = px * BAR_S, game y = BAR_Y0 + py * BAR_S.
 constexpr float BAR_S = 800.f / 1536.f, BAR_Y0 = (520.f - 1024.f * BAR_S) / 2.f;
 // Bar V3 layout (bar_layout.json): feet points of the four seats and the sprite scale in the 1536x1024 picture.
 constexpr float BAR_SEAT_PX[BAR_SEATS] = {226.f, 585.f, 950.f, 1308.f}, BAR_SEAT_PY[BAR_SEATS] = {838.f, 818.f, 818.f, 838.f}, BAR_SIT_SCALE = 1.8f;
-const sf::FloatRect BAR_KEEP_RECT(650.f, 132.f, 100.f, 104.f);                              // the bartender, behind the counter
+const sf::FloatRect BAR_KEEP_RECT(650.f, 132.f, 100.f, 104.f);
+const sf::FloatRect BAR_TROPHY_RECT(362.f, 92.f, 122.f, 120.f);                              // the banner on the back wall: your trophies
+constexpr int BAR_ICON_COUNT = 7;   // bar_icons strip: hearts 1-5, chest, mug (32 px each)                              // the bartender, behind the counter
 sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 62.f, BAR_Y0 + BAR_SEAT_PY[i] * BAR_S - 150.f, 124.f, 160.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
@@ -325,12 +328,14 @@ void Game::barWidgets() {
             addWidget(BAR_WOMAN_BTN, W_BAR_WOMAN);
         } else {
             addWidget(BAR_KEEP_RECT, W_BAR_KEEP);
+            addWidget(BAR_TROPHY_RECT, W_BAR_TROPHY);
             const std::vector<int> seated = barSeated(profile);
             for (std::size_t i = 0; i < seated.size(); ++i) addWidget(barSeatRect(static_cast<int>(i)), W_BAR_SEAT + static_cast<int>(i));
         }
         addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
         return;
     }
+    if (barPlace == 3) { addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK); return; }
     if (barPlace == 1) {
         for (int i = 0; i < 5; ++i) addWidget(barKeepBtn(i), W_BAR_RUMOR + i);
         addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
@@ -360,6 +365,7 @@ bool Game::barActivate(int id) {
         return true;
     }
     if (id == W_BAR_KEEP) { barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_TROPHY) { barPlace = 3; focusId = -1; audio.play(Sfx::Click); return true; }
     if (id >= W_BAR_SEAT && id < W_BAR_SEAT + BAR_SEATS) {
         const std::vector<int> seated = barSeated(profile);
         const std::size_t at = static_cast<std::size_t>(id - W_BAR_SEAT);
@@ -479,6 +485,7 @@ void Game::drawBarRoom() {
         bg.setScale(BAR_S, BAR_S);
         bg.setPosition(0.f, BAR_Y0);
         window.draw(bg);
+        drawBarAmbience();
         if (profile.bartender != 0) {   // the bartender stands behind the counter: draw him, then the counter again over his legs
             const char* who = profile.bartender == 1 ? "man" : "woman";
             const char* pose = (time < barPoseUntil && barPoseKind == 1) ? "wave" : (time < barPoseUntil && barPoseKind == 2) ? "pour"
@@ -545,7 +552,7 @@ void Game::drawBarRoom() {
             rs.transform.translate(r.left + 60.f, r.top + 74.f).scale(2.f, 2.f);
             drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time + c);
         }
-        drawText(window, MERC_LORE[c].name, r.left + 60.f, r.top + (sit ? 120.f : 128.f), 14, hot ? sf::Color(255, 235, 160) : CLASSES[c].color, true);
+        drawText(window, MERC_LORE[c].name, r.left + 60.f, sit ? BAR_Y0 + BAR_SEAT_PY[i] * BAR_S + 3.f : r.top + 128.f, 14, hot ? sf::Color(255, 235, 160) : CLASSES[c].color, true);
         if (hot) {
             sf::RectangleShape o({r.width, r.height + 18.f});
             o.setPosition(r.left, r.top);
@@ -563,11 +570,90 @@ void Game::drawBarRoom() {
         o.setOutlineThickness(2.f);
         window.draw(o);
     }
+    if (focused(W_BAR_TROPHY)) {
+        sf::RectangleShape o({BAR_TROPHY_RECT.width, BAR_TROPHY_RECT.height});
+        o.setPosition(BAR_TROPHY_RECT.left, BAR_TROPHY_RECT.top);
+        o.setFillColor(sf::Color::Transparent);
+        o.setOutlineColor(sf::Color(255, 220, 130));
+        o.setOutlineThickness(2.f);
+        window.draw(o);
+        drawText(window, T("Trophies"), BAR_TROPHY_RECT.left + BAR_TROPHY_RECT.width / 2.f, BAR_TROPHY_RECT.top + BAR_TROPHY_RECT.height + 4.f, 13, sf::Color(255, 235, 160), true);
+    }
+    if (time < barBellUntil && !barBellMsg.empty()) {   // the door bell rang: a hero you asked for came with you
+        box(0.f, 92.f, 800.f, 26.f, sf::Color(40, 24, 10, 215));
+        drawTextFit(window, F("The door bell rang: {0} came because you asked.", barBellMsg), 400.f, 97.f, 14, 740.f, sf::Color(255, 225, 140), true);
+    }
     box(0.f, 62.f, 800.f, 24.f, sf::Color(10, 8, 12, 150));
-    drawTextFit(window, seated.empty() ? T("Click the bartender. Mercenaries you hire at a campfire will sit here.")
-                                       : T("Click the bartender, or sit with a mercenary."),
+    drawTextFit(window, seated.empty() ? T("Click the bartender or the banner. Mercenaries you hire at a campfire will sit here.")
+                                       : T("Click the bartender, the banner, or sit with a mercenary."),
                 400.f, 66.f, 13, 700.f, sf::Color(220, 205, 175), true);
     drawButton(window, {320.f, 470.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+}
+
+// One icon from the bar_icons strip (hearts 1-5, chest, mug).
+void Game::drawBarIcon(int idx, float x, float y, float size) {
+    const ArtPic* p = g_art.lazyPic("bar_icons");
+    if (!p || idx < 0 || idx >= BAR_ICON_COUNT) return;
+    sf::Sprite sp(p->tex, sf::IntRect(idx * 32, 0, 32, 32));
+    sp.setPosition(x, y);
+    sp.setScale(size / 32.f, size / 32.f);
+    window.draw(sp);
+}
+
+// Light of the bar: the lamps glow, and the room darkens with the local time (cosmetic only: no game rule reads it).
+void Game::drawBarAmbience() {
+    int hour = 12;
+    if (const char* h = std::getenv("DQ_BAR_HOUR")) hour = std::clamp(std::atoi(h), 0, 23);
+    else { const std::time_t now = std::time(nullptr); if (const std::tm* lt = std::localtime(&now)) hour = lt->tm_hour; }
+    const int phase = (hour >= 21 || hour < 6) ? 2 : (hour >= 18 || hour < 8) ? 1 : 0;   // 0 day, 1 dusk or dawn, 2 night
+    if (phase > 0) {
+        sf::RectangleShape sh({800.f, 520.f});
+        sh.setFillColor(phase == 2 ? sf::Color(12, 18, 58, 125) : sf::Color(70, 30, 10, 38));
+        window.draw(sh);
+    }
+    const float lamps[2][2] = {{245.f, BAR_Y0 + 240.f * BAR_S}, {630.f, BAR_Y0 + 230.f * BAR_S}};
+    for (int l = 0; l < 2; ++l) {
+        const float flick = 0.88f + 0.12f * std::sin(time * (3.1f + l * 0.7f) + l * 2.f);
+        for (int ring = 0; ring < 5; ++ring) {
+            const float rad = (46.f - ring * 8.f) * flick;
+            sf::CircleShape c(rad);
+            c.setOrigin(rad, rad);
+            c.setPosition(lamps[l][0], lamps[l][1]);
+            c.setFillColor(sf::Color(255, 180, 70, static_cast<sf::Uint8>((phase == 2 ? 15 : phase == 1 ? 10 : 6) * (1 + ring * 0.35f))));
+            window.draw(c, sf::BlendAdd);
+        }
+    }
+}
+
+// The banner on the back wall: every boss and mini-boss, with how often you have beaten it.
+void Game::drawTrophies() {
+    std::vector<int> kinds;
+    for (int i = 0; i < ENEMY_KINDS; ++i) if (ENEMIES[i].boss || miniBoss(static_cast<EnemyKind>(i))) kinds.push_back(i);
+    int won = 0;
+    for (int i : kinds) if (profile.bestiary[i] > 0) ++won;
+    drawTitle(T("Trophies"), 18.f, 32, sf::Color(235, 190, 90));
+    drawText(window, F("Bosses defeated: {0} / {1}", won, static_cast<int>(kinds.size())), 400.f, 60.f, 14, sf::Color(220, 205, 175), true);
+    const int n = static_cast<int>(kinds.size());
+    const int cols = std::min(7, std::max(1, n)), rows = (n + cols - 1) / cols;
+    const float cw = 744.f / cols, ch = std::min(160.f, 360.f / rows);
+    for (int k = 0; k < n; ++k) {
+        const int i = kinds[static_cast<std::size_t>(k)];
+        const EnemyStats& st = ENEMIES[i];
+        const int kills = profile.bestiary[i];
+        const sf::FloatRect r(28.f + (k % cols) * cw + 3.f, 88.f + (k / cols) * (ch + 6.f), cw - 6.f, ch);
+        drawCard(window, r, false, kills > 0, kills > 0 ? st.deathColor : sf::Color(80, 70, 60));
+        if (kills == 0) {
+            drawText(window, "?", r.left + r.width / 2.f, r.top + r.height * 0.25f, 34, sf::Color(110, 100, 90), true);
+            drawText(window, "???", r.left + r.width / 2.f, r.top + r.height - 22.f, 13, sf::Color(140, 130, 120), true);
+            continue;
+        }
+        RS rs;
+        rs.transform.translate(r.left + r.width / 2.f, r.top + r.height * 0.62f).scale(1.0f, 1.0f);
+        drawEnemySprite(window, rs, static_cast<EnemyKind>(i), time + i * 0.7f);
+        drawTextFit(window, T(st.name), r.left + r.width / 2.f, r.top + 4.f, 12, r.width - 8.f, st.deathColor, true);
+        drawText(window, F("Defeated: {0}", kills), r.left + r.width / 2.f, r.top + r.height - 18.f, 11, sf::Color(230, 220, 200), true);
+    }
+    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
 }
 
 void Game::drawBarKeep() {
@@ -584,12 +670,15 @@ void Game::drawBarKeep() {
                                    T("Chat"), F("Stash ({0}/{1})", stashCount(), stashSlots()), T("Change bartender")};
     for (int i = 0; i < 5; ++i)
         drawButton(window, barKeepBtn(i), labels[i], focused(W_BAR_RUMOR + i), !(i == 1 && profile.drink), "", 14);
+    drawBarIcon(6, barKeepBtn(1).left + 8.f, barKeepBtn(1).top + 3.f, 30.f);   // mug
+    drawBarIcon(5, barKeepBtn(3).left + 8.f, barKeepBtn(3).top + 3.f, 30.f);   // chest
     drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
 }
 
 void Game::drawTavern() {
     if (barPlace == 0) { drawBarRoom(); return; }
     if (barPlace == 1) { drawBarKeep(); return; }
+    if (barPlace == 3) { drawTrophies(); return; }
     drawTitle(T("The Bar"), 18.f, 32, sf::Color(235, 190, 90));
     drawButton(window, BAR_MODE_BTN, barStash ? T("Mercenaries") : F("Stash ({0}/{1})", stashCount(), stashSlots()), focused(W_BAR_MODE), true, "", 14);
     if (barStash) {
@@ -623,8 +712,9 @@ void Game::drawTavern() {
             drawHeroSprite(window, rs, static_cast<ClassType>(i), 0.f, false, time + i);
             drawText(window, MERC_LORE[i].name, r.left + 52.f, r.top + 4.f, 15, CLASSES[i].color);
             drawText(window, T(CLASSES[i].name), r.left + 52.f, r.top + 26.f, 11, sf::Color(200, 195, 185));
-            drawTextRight(window, std::string("* ") + std::to_string(mercLevel(profile.mercPoints[i])) + "/" + std::to_string(MERC_LEVELS),
-                          r.left + r.width - 8.f, r.top + 14.f, 13, sf::Color(255, 215, 110));
+            const int ml = mercLevel(profile.mercPoints[i]);
+            drawTextRight(window, std::to_string(ml) + "/" + std::to_string(MERC_LEVELS), r.left + r.width - 8.f, r.top + 14.f, 13, sf::Color(255, 215, 110));
+            if (ml >= 1) drawBarIcon(ml - 1, r.left + r.width - 50.f, r.top + 9.f, 22.f);
         } else {
             drawText(window, "???", r.left + 16.f, r.top + 12.f, 16, sf::Color(130, 125, 120));
             drawText(window, T("Not met yet"), r.left + 70.f, r.top + 16.f, 12, sf::Color(130, 125, 120));
@@ -641,6 +731,7 @@ void Game::drawTavern() {
         drawText(window, T(CLASSES[barMerc].name), HERO_PANEL.left + 100.f, HERO_PANEL.top + 48.f, 13, sf::Color(205, 200, 190));
         const int next = lvl < MERC_LEVELS ? MERC_LEVEL_POINTS[lvl] : pts;
         drawText(window, F("Affinity {0} / {1}", lvl, MERC_LEVELS), HERO_PANEL.left + 100.f, HERO_PANEL.top + 72.f, 13, sf::Color(255, 215, 110));
+        if (lvl >= 1) drawBarIcon(lvl - 1, HERO_PANEL.left + 214.f, HERO_PANEL.top + 66.f, 24.f);
         drawText(window, F("Points {0} / {1}", pts, next), HERO_PANEL.left + 100.f, HERO_PANEL.top + 92.f, 12, sf::Color(200, 190, 160));
         const bool asked = profile.mercRequest >> barMerc & 1u;
         drawButton(window, BAR_ASK_BTN, asked ? T("Message left (cancel)") : T("Ask the bartender to call them"), focused(W_BAR_ASK) || asked, true, "", 12);

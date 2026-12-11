@@ -2012,4 +2012,9 @@ const TrEntry TR_TABLE[] = {
     {"Finish a run without using any skill.", {"Termina una partida sin usar ninguna habilidad.", "Termine uma partida sem usar nenhuma habilidade.", "Terminez une partie sans utiliser de compétence."}},
     {"Open 5 chests in one run.", {"Abre 5 cofres en una partida.", "Abra 5 baús em uma partida.", "Ouvrez 5 coffres en une partie."}},
     {"Win a Demon King campaign on Hard.", {"Gana una campaña del Rey Demonio en Difícil.", "Vença uma campanha do Rei Demônio no Difícil.", "Gagnez une campagne du Roi Démon en Difficile."}},
+    {"Trophies", {"Trofeos", "Troféus", "Trophées"}},
+    {"Bosses defeated: {0} / {1}", {"Jefes derrotados: {0} / {1}", "Chefes derrotados: {0} / {1}", "Boss vaincus : {0} / {1}"}},
+    {"The door bell rang: {0} came because you asked.", {"Sonó la campana de la puerta: {0} vino porque lo pediste.", "O sino da porta tocou: {0} veio porque você pediu.", "La cloche de la porte a sonné : {0} est venu car vous l'avez demandé."}},
+    {"Click the bartender or the banner. Mercenaries you hire at a campfire will sit here.", {"Pulsa al cantinero o el estandarte. Los mercenarios que contrates en una fogata se sentarán aquí.", "Clique no taberneiro ou no estandarte. Os mercenários contratados numa fogueira se sentarão aqui.", "Cliquez sur le barman ou la bannière. Les mercenaires engagés à un feu de camp s'assiéront ici."}},
+    {"Click the bartender, the banner, or sit with a mercenary.", {"Pulsa al cantinero, el estandarte, o siéntate con un mercenario.", "Clique no taberneiro, no estandarte ou sente-se com um mercenário.", "Cliquez sur le barman, la bannière, ou asseyez-vous avec un mercenaire."}},
 };

@@ -210,7 +210,16 @@ bool Game::heroesActivate(int id) {
         case HS_HUB:
             if (id == W_HH_CAMPAIGN) { heroStep = HS_MODE; focusId = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; barPlace = 0; barChat = 0; barSay.clear();
-                profile.barVisits = std::min(profile.barVisits + 1, 1000000); saveProfile(); audio.play(Sfx::Click); return true; }
+                profile.barVisits = std::min(profile.barVisits + 1, 1000000);
+                barBellMsg.clear();
+                if (profile.barBell) {   // the door bell: someone you asked for came with you last run
+                    for (int c = 0; c < CLASS_COUNT; ++c)
+                        if (profile.barBell >> c & 1u) barBellMsg += (barBellMsg.empty() ? "" : ", ") + std::string(MERC_LORE[c].name);
+                    barBellUntil = time + 9.f;
+                    profile.barBell = 0;
+                    audio.cue(Sfx::HolyChime, 55.f);
+                }
+                saveProfile(); audio.play(Sfx::Click); return true; }
             if (id == W_HH_AWAKEN) { heroStep = HS_AWAKEN; focusId = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HOME_BACK) { frontMenu = true; focusId = -1; return true; }
             return false;

@@ -2963,10 +2963,12 @@ void checkMercenaries(Game& game) {
     game.profile.mercRequest = 1u << static_cast<int>(ClassType::Samurai);
     game.hero.gold = 999;
     assert(game.hireMerc() && game.profile.mercRequest == 0);   // hiring clears the message
+    assert(game.profile.barBell == 1u << static_cast<int>(ClassType::Samurai));   // the bar's door bell will ring for them
     game.saveProfile();
     game.profile.mercRequest = 5;
+    game.profile.barBell = 0;
     game.loadProfile();
-    assert(game.profile.mercRequest == 0);
+    assert(game.profile.mercRequest == 0 && game.profile.barBell == 1u << static_cast<int>(ClassType::Samurai));
     // The bartender, the drink and the seats in the bar.
     game.profile.bartender = 2;
     game.profile.drink = true;
