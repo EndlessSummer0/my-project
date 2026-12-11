@@ -299,6 +299,7 @@ void Game::applyRelicStats(int id, int dir) {
 
 void Game::newRun(ClassType c) {
     legacyHeroRoute = false;
+    lastHitKind = -1;
     curseDepthBalance = storyCurseSetup();
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
@@ -753,6 +754,11 @@ void Game::finishRun(bool won) {
     if (won && mode == 0 && difficulty == ESCALATION_DIFFICULTY) unlock(ACH_ESCALATION);
     if (!runActive) return;
     runActive = false;
+    profile.lastRunCls = static_cast<int>(hero.cls);
+    profile.lastRunDepth = depth;
+    profile.lastRunWon = won;
+    profile.lastRunKiller = won ? -1 : lastHitKind;
+    profile.lastRunSaid = false;
     if (won && !daily()) mercsWin();
     fundNotice.clear();
     if (!daily() && (mode == 0 || mode == 1) && difficulty >= 1 && hero.gold > 0) {   // part of what is left goes to the tavern, the rest is lost to the road
@@ -868,7 +874,19 @@ bool Game::overlapsMob(sf::Vector2f p) const {
 
 void Game::usePotionExploring() {
     if (hero.cons[C_POTION] <= 0) { addLog(T("You have no potions left!")); audio.play(Sfx::Error); return; }
-    if (hero.hp >= hero.maxHp) { addLog(T("You are already at full health.")); audio.play(Sfx::Error); return; }
+    const int hurt = hero.hp >= hero.maxHp && !kingActive ? mostHurtMerc() : -1;   // you are fine: the potion goes to a hurt mercenary
+    if (hero.hp >= hero.maxHp && hurt < 0) { addLog(T("You are already at full health.")); audio.play(Sfx::Error); return; }
+    if (hurt >= 0) {
+        Merc& m = mercs[hurt];
+        --hero.cons[C_POTION];
+        ++hero.stats.potions;
+        const int was = m.hp;
+        m.hp = std::min(mercStats(m).maxHp, m.hp + mercPotionHeal(hurt));
+        addLog(F("{0} drinks a potion (+{1} HP).", MERC_LORE[m.cls].name, m.hp - was));
+        floatText(hero.pos + sf::Vector2f(0, -25), "+" + std::to_string(m.hp - was), sf::Color(110, 255, 120));
+        audio.play(Sfx::Heal);
+        return;
+    }
     --hero.cons[C_POTION];
     ++hero.stats.potions;
     const int before = hero.hp;

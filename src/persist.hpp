@@ -265,6 +265,16 @@ void Game::loadProfile() {
         profile.drink = getInt(kv, "drink", 0) != 0;
         profile.barVisits = std::clamp(getInt(kv, "barVisits", 0), 0, 1000000);
         {
+            const std::vector<int> lr = getInts(kv, "lastRun");   // class, depth, won, killer, said
+            if (lr.size() >= 5 && lr[0] >= 0 && lr[0] < CLASS_COUNT) {
+                profile.lastRunCls = lr[0];
+                profile.lastRunDepth = std::clamp(lr[1], 0, 9999);
+                profile.lastRunWon = lr[2] != 0;
+                profile.lastRunKiller = lr[3] >= 0 && lr[3] < ENEMY_KINDS ? lr[3] : -1;
+                profile.lastRunSaid = lr[4] != 0;
+            }
+        }
+        {
             const std::vector<int> st = getInts(kv, "stash");
             std::size_t at = 0;
             for (Item& slot : profile.stash) slot = at < st.size() ? itemFromInts(st, at) : Item{};
@@ -312,7 +322,7 @@ void Game::saveProfile() const {
     for (int v : profile.mercPoints) out << ' ' << v;
     out << "\nmercTalks";
     for (int v : profile.mercTalks) out << ' ' << v;
-    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nbarBell " << profile.barBell << "\nmercGear"; for (int g : profile.mercGear) out << " " << g; out << "\nbarFund " << profile.barFund << "\nbarLevel " << profile.barLevel << "\nbartender " << profile.bartender << "\ndrink " << (profile.drink ? 1 : 0) << "\nbarVisits " << profile.barVisits << "\nstash";
+    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nbarBell " << profile.barBell << "\nmercGear"; for (int g : profile.mercGear) out << " " << g; out << "\nbarFund " << profile.barFund << "\nbarLevel " << profile.barLevel << "\nbartender " << profile.bartender << "\ndrink " << (profile.drink ? 1 : 0) << "\nbarVisits " << profile.barVisits << "\nlastRun " << profile.lastRunCls << ' ' << profile.lastRunDepth << ' ' << (profile.lastRunWon ? 1 : 0) << ' ' << profile.lastRunKiller << ' ' << (profile.lastRunSaid ? 1 : 0) << "\nstash";
     for (const Item& it : profile.stash) out << ' ' << itemToStr(it);
     out << '\n';
     for (const char* key : {"upgrades", "awakeUpgrades"}) {

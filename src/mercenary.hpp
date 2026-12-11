@@ -5,7 +5,6 @@
 // is actually in the party, so normal runs play exactly as before.
 #pragma once
 
-const sf::Vector2f MERC_STAGE_POS[MERC_MAX] = {{62.f, 234.f}, {132.f, 266.f}};
 
 bool Game::mercEnabled() const {
     return !kingActive && (mode == 0 || mode == 1) && difficulty >= 1;   // Normal, Hard (all curses), Escalation
@@ -69,7 +68,8 @@ Game::MercStats Game::mercStats(const Merc& m) const {
 
 bool Game::hireMerc() {
     const int c = mercOffer();
-    if (c < 0) return false;
+    if (c < 0 || c == static_cast<int>(hero.cls)) return false;   // never the hero you are playing
+    for (const Merc& m : mercs) if (m.cls == c) return false;
     if (hero.gold < mercPrice()) {
         addLog(T("You cannot afford a mercenary."));
         audio.play(Sfx::Error);
@@ -100,12 +100,110 @@ int Game::mercPickAlive() {
     return n ? pool[n == 1 ? 0 : randInt(0, n - 1)] : -1;
 }
 
+// ---------- Who an enemy goes for ----------
+// No random numbers: the same fight always makes the same choice. The hero is the main target; a hurt
+// mercenary, one it can finish, or a soft target for a sneaky monster is worth more. A foe likes to change
+// from the one it hit last, so the blows spread. Without mercenaries this is never called.
+static bool skirmisherKind(EnemyKind k) {
+    switch (k) {
+        case EnemyKind::Bat: case EnemyKind::Wraith: case EnemyKind::Shaman: case EnemyKind::Skeleton:
+        case EnemyKind::Lizard: case EnemyKind::Lich: case EnemyKind::GoblinElder: case EnemyKind::VampireLord:
+            return true;
+        default: return false;
+    }
+}
+
+static bool softClass(int cls) {
+    const ClassType c = static_cast<ClassType>(cls);
+    return c == ClassType::Archer || c == ClassType::Mage || c == ClassType::Necromancer ||
+           c == ClassType::Spellblade || c == ClassType::Rogue || c == ClassType::Runesmith;
+}
+
+int Game::pickFoeAim(int fi) const {
+    if (kingActive || mercsAlive() == 0) return -1;
+    const Enemy& e = foes()[fi];
+    const bool heavy = e.intent == Intent::Heavy;
+    const int est = enemyRawDamage(e, heavy ? heavyMult(e) : 1.f, heavy ? heavyMagic(e) : statsOf(e).magicBasic);
+    const bool skirmisher = skirmisherKind(e.kind);
+    int best = -1;
+    int bestScore = 40 + (skirmisher ? 0 : 12);   // the hero
+    if (hero.hp * 100 <= hero.maxHp * 35) bestScore += 25;
+    if (hero.hp <= est) bestScore += 45;
+    if (hero.barrier > 0) bestScore -= 10;
+    if (e.lastAim == -1) bestScore -= 9;
+    for (int i = 0; i < MERC_MAX; ++i) {
+        if (!mercValid(i)) continue;
+        const Merc& m = mercs[i];
+        const int maxHp = std::max(1, mercStats(m).maxHp);
+        int score = 34 + (100 - m.hp * 100 / maxHp) * 30 / 100;
+        if (m.hp <= est) score += 45;
+        if (skirmisher && softClass(m.cls)) score += 18;
+        if (e.lastAim == i) score -= 9;
+        if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+}
+
+void Game::aimFoes() {
+    if (kingActive) return;
+    for (int i = 0; i < foeCount(); ++i)
+        if (foes()[i].alive) foes()[i].aim = mercsAlive() > 0 ? pickFoeAim(i) : -1;
+}
+
+// "-> You" or "-> Roland" under a foe's next move, only when there is someone else to pick.
+std::string Game::aimLabel(const Enemy& e) const {
+    if (kingActive || mercsAlive() == 0 || e.stunned || e.frozen) return "";
+    if (e.aim == -1) return std::string("-> ") + T("You");
+    if (mercValid(e.aim)) return std::string("-> ") + MERC_LORE[mercs[e.aim].cls].name;
+    return "";
+}
+
+bool Game::mercHurt() const {
+    return mostHurtMerc() >= 0;
+}
+
+int Game::mostHurtMerc() const {
+    int best = -1, bestMissing = 0;
+    for (int i = 0; i < MERC_MAX; ++i) {
+        if (!mercValid(i)) continue;
+        const int missing = mercStats(mercs[i]).maxHp - mercs[i].hp;
+        if (missing > bestMissing) { bestMissing = missing; best = i; }
+    }
+    return best;
+}
+
+int Game::mercPotionHeal(int idx) const {
+    const int h = 25 + mercStats(mercs[idx]).maxHp / 5;
+    return cursed(CU_POTION_HEAL) ? h * 3 / 4 : h;
+}
+
+bool Game::potionTargetOk(int t) const {
+    if (t == -1) return hero.hp < hero.maxHp;
+    return mercValid(t) && mercs[t].hp < mercStats(mercs[t]).maxHp;
+}
+
 // After your action, each mercenary hits the enemy you are targeting. Every third round they use a skill.
 void Game::mercsAct() {
     if (kingActive || mercsAlive() == 0) return;
     for (int i = 0; i < MERC_MAX; ++i) {
         Merc& m = mercs[i];
         if (m.cls < 0 || m.down || m.hp <= 0 || allFoesDead()) continue;
+        // A foe is about to hit this mercenary hard (a warned blow, or half of what is left): brace instead of attacking.
+        bool threatened = false;
+        for (int j = 0; j < foeCount() && !threatened; ++j) {
+            const Enemy& f = foes()[j];
+            if (!f.alive || f.stunned || f.frozen || f.aim != i) continue;
+            const bool heavy = f.intent == Intent::Heavy;
+            const int est = enemyRawDamage(f, heavy ? heavyMult(f) : 1.f, heavy ? heavyMagic(f) : statsOf(f).magicBasic);
+            threatened = heavy || est * 2 >= m.hp;
+        }
+        if (threatened) {
+            mercGuard[i] = true;
+            floatText(MERC_STAGE_POS[i] + sf::Vector2f(0.f, -86.f), T("GUARD"), sf::Color(150, 200, 255), 16, 0.3f);
+            addLog(F("{0} braces for the blow.", MERC_LORE[m.cls].name));
+            cueLater(Sfx::BlockClank, 0.3f, 40.f);
+            continue;
+        }
         fixTarget();
         const int fi = targetIdx;
         if (fi < 0 || fi >= foeCount() || !foes()[fi].alive) continue;
@@ -146,6 +244,11 @@ bool Game::damageMerc(int idx, int dmg, bool magic) {
     const MercStats st = mercStats(m);
     const double ratio = (100.0 + (magic ? heroMr() : heroDef())) / (100.0 + (magic ? st.mr : st.def));
     dmg = std::max(1, static_cast<int>(dmg * ratio));
+    if (mercGuard[idx]) {   // same as your own Defend
+        dmg = std::max(1, dmg * 4 / 10);
+        floatText(MERC_STAGE_POS[idx] + sf::Vector2f(0.f, -90.f), T("BLOCKED"), sf::Color(150, 200, 255), 14);
+        audio.cue(Sfx::BlockClank, 45.f, 0.02f);
+    }
     dmg = std::min(dmg, m.hp);
     m.hp -= dmg;
     mercFlash[idx] = 0.25f;
@@ -246,6 +349,8 @@ void Game::drawMercsOnStage() {
         drawHeroSprite(window, rs, static_cast<ClassType>(m.cls), 0.f, false, time + i * 0.7f);
         g_flash = 0.f;
         g_alpha = 1.f;
+        if (mercGuard[i] && !m.down)   // a shield ring in front of a mercenary who is bracing
+            window.draw(circ(30.f, sf::Color(120, 170, 255, 40), p + sf::Vector2f(26.f, 6.f), sf::Color(160, 205, 255, 210), 2.f, {0.55f, 1.f}));
         const float w = 64.f, frac = std::clamp(static_cast<float>(m.hp) / std::max(1, st.maxHp), 0.f, 1.f);
         window.draw(rect({w, 6.f}, sf::Color(20, 18, 24, 200), {p.x, p.y + 63.f}));
         window.draw(rect({w * frac, 6.f}, frac > 0.5f ? sf::Color(90, 200, 110) : frac > 0.25f ? sf::Color(230, 190, 70) : sf::Color(220, 80, 70), {p.x - w / 2.f + w * frac / 2.f, p.y + 63.f}));
@@ -296,7 +401,7 @@ void Game::takeStashPick() {
 
 // ---------- The bar ----------
 const sf::FloatRect BAR_TALK_AREA(28.f, 386.f, 744.f, 74.f);
-sf::FloatRect barTalkBtn(int i) { return {520.f, 214.f + 30.f * i, 240.f, 26.f}; }
+sf::FloatRect barTalkBtn(int i) { return {520.f, 212.f + 26.f * i, 240.f, 24.f}; }
 constexpr int W_BAR_MERC = 3100, W_BAR_TALK = 3115, W_BAR_MODE = 3121, W_BAR_ASK = 3122, W_BAR_SLOT = 3123, W_BAR_THROW = 3126;
 const sf::FloatRect BAR_MODE_BTN(560.f, 466.f, 212.f, 34.f), BAR_ASK_BTN(520.f, 178.f, 240.f, 26.f), BAR_THROW_BTN(520.f, 340.f, 240.f, 28.f);
 sf::FloatRect barSlot(int i) { return {520.f, 100.f + 70.f * i, 240.f, 62.f}; }
@@ -314,6 +419,8 @@ constexpr int BAR_ICON_COUNT = 7;   // bar_icons strip: hearts 1-5, chest, mug (
 sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 62.f, BAR_Y0 + BAR_SEAT_PY[i] * BAR_S - 150.f, 124.f, 160.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
+constexpr int W_BAR_GIFT = 3158;
+const sf::FloatRect BAR_GIFT_BTN(520.f, 348.f, 240.f, 24.f);
 constexpr int W_BAR_DOOR = 3153, W_BAR_UPGRADE = 3154, W_BAR_DUMMY = 3155, W_BAR_DICE = 3156, W_BAR_RACK = 3157, W_BAR_GO = 3127, W_BAR_BET = 3128;
 constexpr int DICE_STAKE[3] = {50, 100, 200};
 constexpr int TRAIN_MAX_POINTS = 9;   // training alone gets a hero as far as affinity 4
@@ -387,10 +494,42 @@ void Game::barWidgets() {
     } else {
         for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
         for (int i = 0; i < MERC_TALKS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
-        if (profile.mercMet >> barMerc & 1u) addWidget(BAR_ASK_BTN, W_BAR_ASK);
+        if (profile.mercMet >> barMerc & 1u) { addWidget(BAR_ASK_BTN, W_BAR_ASK); addWidget(BAR_GIFT_BTN, W_BAR_GIFT); }
     }
     addWidget(BAR_MODE_BTN, W_BAR_MODE);
     addWidget(HH_BACK_BOTTOM, W_HH_BACK);
+}
+
+// What the bartender says about the last run (only after one has finished).
+std::string Game::lastRunComment() const {
+    if (profile.lastRunCls < 0) return "";
+    const std::string hero = T(CLASSES[profile.lastRunCls].name);
+    if (profile.lastRunWon) return F("You made it all the way as the {0}! The whole bar has heard.", hero);
+    if (profile.lastRunKiller >= 0) {
+        const std::string foe = T(ENEMIES[profile.lastRunKiller].name);
+        if (profile.lastRunDepth >= 12) return F("They say the {2} got you on depth {1}. That deep, it happens to the best {0}.", hero, profile.lastRunDepth, foe);
+        if (profile.lastRunDepth >= 4) return F("I heard the {2} brought you down on depth {1}. Rest, then show it who is boss.", hero, profile.lastRunDepth, foe);
+        return F("Beaten by the {2} so early, depth {1}? Sit, have a drink. The {0} will do better next time.", hero, profile.lastRunDepth, foe);
+    }
+    return F("Back from depth {1} as the {0}? Sit down, you look like you need it.", hero, profile.lastRunDepth);
+}
+
+// A small gift for the mercenary on screen, paid from the tavern fund: a few affinity points, once per hero per visit.
+bool Game::barGift() {
+    const int c = barMerc;
+    if (c < 0 || c >= CLASS_COUNT || !(profile.mercMet >> c & 1u)) return false;
+    const std::string name = MERC_LORE[c].name;
+    if (barGifted >> c & 1u) { barSay = F("{0} already got a gift this visit.", name); audio.play(Sfx::Error); return true; }
+    if (profile.mercPoints[c] >= BAR_GIFT_MAX_POINTS) { barSay = F("{0} has everything they need. Talk to them instead.", name); audio.play(Sfx::Error); return true; }
+    if (profile.barFund < BAR_GIFT_COST) { barSay = F("The tavern fund has less than {0} gold.", BAR_GIFT_COST); audio.play(Sfx::Error); return true; }
+    profile.barFund -= BAR_GIFT_COST;
+    profile.mercPoints[c] = std::min(BAR_GIFT_MAX_POINTS, profile.mercPoints[c] + BAR_GIFT_POINTS);
+    barGifted |= 1u << c;
+    const char* reply[3] = {"{0}: \"For me? Thank you. I will not forget this.\"", "{0}: \"You remembered. That means more than the gift.\"", "{0}: \"Ha! You know me too well.\""};
+    barSay = F(reply[(c + profile.barVisits) % 3], name);
+    audio.play(Sfx::Coin);
+    saveProfile();
+    return true;
 }
 
 bool Game::barActivate(int id) {
@@ -404,7 +543,16 @@ bool Game::barActivate(int id) {
         saveProfile();
         return true;
     }
-    if (id == W_BAR_KEEP) { barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_KEEP) {
+        barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click);
+        if (!profile.lastRunSaid && profile.lastRunCls >= 0) {   // the first time after a run, the bartender talks about it
+            barSay = lastRunComment();
+            profile.lastRunSaid = true;
+            saveProfile();
+        }
+        return true;
+    }
+    if (id == W_BAR_GIFT) return barGift();
     if (id == W_BAR_TROPHY) { barPlace = 3; focusId = -1; audio.play(Sfx::Click); return true; }
     if (id == W_BAR_DOOR) { barPlace = 4; focusId = -1; audio.play(Sfx::Door); return true; }
     if (id == W_BAR_UPGRADE) { barUpgradeTavern(); return true; }
@@ -1028,6 +1176,8 @@ void Game::drawTavern() {
         drawText(window, F("Points {0} / {1}", pts, next), HERO_PANEL.left + 100.f, HERO_PANEL.top + 92.f, 12, sf::Color(200, 190, 160));
         const bool asked = profile.mercRequest >> barMerc & 1u;
         drawButton(window, BAR_ASK_BTN, asked ? T("Message left (cancel)") : T("Ask the bartender to call them"), focused(W_BAR_ASK) || asked, true, "", 12);
+        const bool canGift = !(barGifted >> barMerc & 1u) && profile.mercPoints[barMerc] < BAR_GIFT_MAX_POINTS && profile.barFund >= BAR_GIFT_COST;
+        drawButton(window, BAR_GIFT_BTN, F("Give {0} ({1} gold from the fund)", T(BAR_GIFTS[barMerc % 4]), BAR_GIFT_COST), focused(W_BAR_GIFT), canGift, "", 12);
     } else {
         drawWrapped(window, T("Hire this hero at a campfire to meet them."), HERO_PANEL.left + 14.f, HERO_PANEL.top + 40.f, 14, 236.f, 18.f, sf::Color(190, 185, 175), 3);
     }

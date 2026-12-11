@@ -493,7 +493,9 @@ void Game::activate(int id) {
             break;
         case W_OPEN:      openTreasure(); break;
         case W_TREASURE_LEAVE: state = State::Exploring; audio.play(Sfx::Click); break;
-        case W_ITEM_BACK: itemMenu = false; focusId = -1; audio.play(Sfx::Click); break;
+        case W_ITEM_BACK:
+            if (potionPick) potionPick = false; else itemMenu = false;
+            focusId = -1; audio.play(Sfx::Click); break;
         case W_END:       returnToMenu(); break;
         default: break;
     }

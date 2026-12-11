@@ -7,8 +7,9 @@
 
 constexpr int BAR_DRINK_GOLD = 10;     // a drink at the bar: taken from the next run's starting gold, gives one potion
 constexpr int MERC_MAX = 2;            // hired at the same time
+const sf::Vector2f MERC_STAGE_POS[MERC_MAX] = {{62.f, 234.f}, {132.f, 266.f}};   // where they stand in battle
 constexpr int MERC_OFFER_PCT = 40;     // chance that a campfire has a mercenary resting by it
-constexpr int MERC_REDIRECT_PCT = 30;  // chance that an enemy attack hits a mercenary instead of you
+// (an enemy now picks its target with pickFoeAim; there is no random chance any more)
 constexpr int MERC_LEVELS = 10;        // affinity levels (bonuses); every even level opens a talk
 constexpr int MERC_TALKS = 5;          // talks per hero
 constexpr int MERC_WIN_POINTS = 2;     // affinity for a won run with the mercenary
@@ -17,6 +18,10 @@ constexpr int MERC_TALK_POINTS = 1;    // affinity for reading a new talk the fi
 constexpr int MERC_LEVEL_POINTS[MERC_LEVELS] = {2, 4, 6, 9, 12, 16, 20, 25, 31, 38};
 // Affinity level that opens talk 1..5.
 constexpr int MERC_TALK_LEVEL[MERC_TALKS] = {2, 4, 6, 8, 10};
+constexpr int BAR_GIFT_COST = 40;      // fund gold for a gift to a mercenary at the bar
+constexpr int BAR_GIFT_POINTS = 2;     // affinity points a gift gives (once per hero per visit)
+constexpr int BAR_GIFT_MAX_POINTS = 20;   // gifts alone get a hero to affinity 6 (MERC_LEVEL_POINTS[5])
+const char* const BAR_GIFTS[4] = {"a whetstone", "a worn book", "a lucky charm", "a bottle of good wine"};   // by hero number mod 4
 constexpr int BAR_FUND_PCT = 20;       // share of the gold left at the end of a run that goes to the tavern fund
 constexpr int BAR_LEVELS = 4;          // tavern levels
 constexpr int BAR_LEVEL_COST[BAR_LEVELS] = {0, 300, 700, 1200};   // fund gold to reach level 1..4

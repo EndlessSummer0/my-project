@@ -2,6 +2,13 @@ from pathlib import Path
 from shutil import copytree,copyfile
 import hashlib, os, re, sys
 import numpy as np
+def read_art_header(path):
+    """art_data.hpp may include art_data_N.hpp parts (GitHub file size limit): inline them."""
+    text = path.read_text(encoding='ascii')
+    def part(m):
+        body = (path.parent / m.group(1)).read_text(encoding='ascii')
+        return body.split("#pragma once\n\n", 1)[-1]
+    return re.sub(r'#include "(art_data_\d+\.hpp)"\n', part, text)
 if len(sys.argv) not in (3,4): raise SystemExit('stage.py SOURCE BUILD [ART_DATA_OVERRIDE]')
 source=Path(sys.argv[1]).resolve()
 d=Path(sys.argv[2]).resolve()
@@ -9,7 +16,7 @@ if d == source or d in source.parents or (d.exists() and any(d.iterdir())):
     raise SystemExit('use a new empty build directory; existing files are not overwritten')
 d.mkdir(parents=True,exist_ok=True)
 header=Path(sys.argv[3]).resolve() if len(sys.argv)==4 else source/'art_data.hpp'
-s=header.read_text(encoding='ascii')
+s=read_art_header(header)
 offset=0
 assets=[]
 with (d/'game-assets.bin').open('wb') as raw:

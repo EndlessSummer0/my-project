@@ -230,7 +230,7 @@ bool Game::heroesActivate(int id) {
         case HS_BAR: return barActivate(id);
         case HS_HUB:
             if (id == W_HH_CAMPAIGN) { heroStep = HS_MODE; focusId = -1; audio.play(Sfx::Click); return true; }
-            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; barPlace = 0; barChat = 0; barSay.clear(); barTrained = false; diceLeft = 3; diceBlessUsed = false; diceOutcome = 2;
+            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; barPlace = 0; barChat = 0; barSay.clear(); barTrained = false; barGifted = 0; diceLeft = 3; diceBlessUsed = false; diceOutcome = 2;
                 profile.barVisits = std::min(profile.barVisits + 1, 1000000);
                 barBellMsg.clear();
                 if (profile.barBell) {   // the door bell: someone you asked for came with you last run

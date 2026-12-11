@@ -75,6 +75,8 @@ struct Enemy {
     bool summoned = false;     // the Queen has called the Demon King
     int storyWard = 0;         // Veteran Trial Slime King's temporary absorb pool
     int storyWardUntil = 0;    // expires after the next hero action and its enemy phase
+    int aim = -2;              // who its next attack goes for: -2 not chosen yet, -1 the hero, 0.. a mercenary
+    int lastAim = -2;          // who it hit last (it likes to change)
     int royalPowerTurns = 0;   // shared damage bonus for three completed rounds after his arrival
     bool royalPowerFresh = false; // summoned after the Queen's phase began; skip this round's timer tick
     unsigned awakeBits = 0;    // Heroes Mode awakened abilities: 1 = first-hit/half-HP trick used, 2 = Bone Lord risen
@@ -217,6 +219,8 @@ struct Profile {
     int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
     bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
     int barVisits = 0;                          // times the bar was opened (picks the rumour)
+    int lastRunCls = -1, lastRunDepth = 0, lastRunKiller = -1;   // the last finished run: the bartender talks about it
+    bool lastRunWon = false, lastRunSaid = true;
     // Starting stat upgrades bought with blessing points, per class and attribute
     // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
     std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
@@ -810,6 +814,9 @@ struct Game {
     Merc mercs[MERC_MAX];
     int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
     float mercFlash[MERC_MAX] = {};
+    bool mercGuard[MERC_MAX] = {};     // braced against the coming blow (this round only)
+    bool potionPick = false;           // item menu: choosing who drinks the potion
+    int potionTarget = -1;             // -1 the hero, 0.. a mercenary (set while the potion is used)
     float mercWait[MERC_MAX] = {}, mercLunge[MERC_MAX] = {};   // attack animation: wait, then a lunge (or a shot)
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
     int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
@@ -837,6 +844,14 @@ struct Game {
     bool hireMerc();
     MercStats mercStats(const Merc& m) const;
     int mercPickAlive();
+    bool mercValid(int idx) const { return idx >= 0 && idx < MERC_MAX && mercs[idx].cls >= 0 && !mercs[idx].down && mercs[idx].hp > 0; }
+    int pickFoeAim(int fi) const;
+    void aimFoes();
+    std::string aimLabel(const Enemy& e) const;
+    bool mercHurt() const;
+    int mostHurtMerc() const;
+    int mercPotionHeal(int idx) const;
+    bool potionTargetOk(int t) const;
     void mercsAct();
     bool damageMerc(int idx, int dmg, bool magic);
     void mercsRest();
@@ -857,6 +872,10 @@ struct Game {
     int barRollDice(int bet);              // roll two dice each and settle
     int barAct = 0;                        // activity screen: 0 dummy, 1 dice, 2 armorer
     bool barTrained = false;               // trained this visit
+    unsigned barGifted = 0;                // heroes given a gift this visit (bit per hero)
+    int lastHitKind = -1;                  // the kind of foe that last hurt the hero (the bar remembers who beat you)
+    std::string lastRunComment() const;
+    bool barGift();
     int diceLeft = 3; bool diceBlessUsed = false;   // games left this visit, the one blessing bet used
     int diceMine[2] = {1, 1}, diceTheirs[2] = {1, 1}, diceOutcome = 2;   // last roll (2 = none yet)
     void drawTrophies();

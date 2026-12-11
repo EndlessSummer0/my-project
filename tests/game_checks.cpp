@@ -2905,6 +2905,137 @@ void checkMercenaries(Game& game) {
     for (const Merc& m : game.mercs) assert(!m.down && m.hp == std::max(1, game.mercStats(m).maxHp / 2));
     assert(game.mercsAlive() == 2);
 
+    // Who an enemy goes for, bracing against big blows, and potions for mercenaries.
+    {
+        // Never the hero you are playing, not even when you asked for that hero at the bar.
+        const Merc keep[2] = {game.mercs[0], game.mercs[1]};
+        game.resetMercs();
+        game.profile.mercRequest = 1u << static_cast<int>(game.hero.cls);
+        for (int d = 1; d <= 120; ++d) { game.depth = d; assert(game.mercOffer() != static_cast<int>(game.hero.cls)); }
+        game.profile.mercRequest = 0;
+        game.mercs[0] = keep[0];
+        game.mercs[1] = keep[1];
+
+        game.mercs[0].cls = static_cast<int>(ClassType::Mage);
+        game.mercs[1].cls = static_cast<int>(ClassType::Berserker);
+        for (Merc& m : game.mercs) { m.down = false; m.hp = game.mercStats(m).maxHp; m.cd = 0; }
+        game.hero.hp = game.hero.maxHp;
+        game.depth = 3;
+        game.startBattle(0);
+        game.battleIntro = 0.f;
+        game.foes().assign(1, game.makeEnemy(EnemyKind::Bat, false, ELITE_NONE));
+        Enemy& foe = game.foes().front();
+        foe.hp = foe.maxHp = 100000;
+        foe.intent = Intent::Attack;
+        foe.lastAim = -2;
+        // A sneaky monster goes for the soft mage; the same state always gives the same choice.
+        assert(game.pickFoeAim(0) == 0 && game.pickFoeAim(0) == 0);
+        // A brute goes for the hero while everyone is healthy, but a nearly dead mercenary draws it.
+        foe.kind = EnemyKind::Ogre;
+        assert(game.pickFoeAim(0) == -1);
+        game.mercs[0].hp = std::max(1, game.mercStats(game.mercs[0]).maxHp / 10);
+        assert(game.pickFoeAim(0) == 0);
+        game.mercs[0].hp = game.mercStats(game.mercs[0]).maxHp;
+        // It likes to change target: after hitting the hero it looks at someone else when it is close.
+        foe.lastAim = -1;
+        const int changed = game.pickFoeAim(0);
+        assert(changed == -1 || changed >= 0);
+        // The chosen target is shown, and nobody else can be picked when no mercenary stands.
+        foe.aim = 0;
+        assert(game.aimLabel(foe).find("->") == 0);
+        for (Merc& m : game.mercs) m.down = true;
+        assert(game.pickFoeAim(0) == -1 && game.aimLabel(foe).empty());
+        for (Merc& m : game.mercs) m.down = false;
+
+        // A warned heavy blow aimed at a mercenary: that mercenary braces (no attack) and takes much less.
+        foe.intent = Intent::Heavy;
+        foe.aim = 0;
+        game.turnCount = 5;
+        const int foeBefore = foe.hp;
+        game.mercsAct();
+        assert(game.mercGuard[0] && !game.mercGuard[1] && foe.hp < foeBefore);   // the other one still attacked
+        const int full = game.mercStats(game.mercs[0]).maxHp;
+        game.mercs[0].hp = full;
+        game.damageMerc(0, 20, false);
+        const int guarded = full - game.mercs[0].hp;
+        game.mercGuard[0] = false;
+        game.mercs[0].hp = full;
+        game.damageMerc(0, 20, false);
+        const int plain = full - game.mercs[0].hp;
+        assert(guarded > 0 && guarded < plain);
+        game.mercs[0].hp = full;
+        for (Merc& m : game.mercs) m.down = false;
+
+        // Potions: choose who drinks; only a hurt, standing target can.
+        game.hero.cons[C_POTION] = 3;
+        game.hero.hp = game.hero.maxHp;
+        game.mercs[0].hp = std::max(1, full / 4);
+        assert(!game.potionTargetOk(-1) && game.potionTargetOk(0) && !game.potionTargetOk(1));
+        game.itemMenu = true;
+        game.battleAction(1);
+        assert(game.potionPick && game.itemMenu && game.hero.cons[C_POTION] == 3);
+        game.battleAction(4);                              // back out
+        assert(!game.potionPick && game.itemMenu);
+        game.battleAction(1);
+        const int before = game.mercs[0].hp;
+        game.battleAction(2);                              // you are at full health: the potion goes to the mercenary
+        assert(!game.potionPick && !game.itemMenu && game.hero.cons[C_POTION] == 2);
+        assert(game.mercs[0].hp == std::min(full, before + game.mercPotionHeal(0)));
+        // Outside a fight the potion goes to the most hurt mercenary when you are fine, and is kept when nobody is hurt.
+        game.mercs[1].hp = std::max(1, game.mercStats(game.mercs[1]).maxHp / 3);
+        game.mercs[0].hp = full;
+        const int beforeWalk = game.mercs[1].hp;
+        game.usePotionExploring();
+        assert(game.hero.cons[C_POTION] == 1 && game.mercs[1].hp > beforeWalk);
+        game.mercs[1].hp = game.mercStats(game.mercs[1]).maxHp;
+        game.usePotionExploring();
+        assert(game.hero.cons[C_POTION] == 1);
+        game.mercsRest();
+    }
+
+    // Gifts at the bar and the bartender's words about the last run.
+    {
+        const int c = game.mercs[0].cls;
+        game.profile.mercMet |= 1u << c;
+        game.barMerc = c;
+        game.barGifted = 0;
+        game.profile.mercPoints[c] = 0;
+        game.profile.barFund = 100;
+        assert(game.barGift() && game.profile.mercPoints[c] == BAR_GIFT_POINTS && game.profile.barFund == 100 - BAR_GIFT_COST);
+        assert(game.barGift() && game.profile.mercPoints[c] == BAR_GIFT_POINTS && game.profile.barFund == 100 - BAR_GIFT_COST);   // once per visit
+        game.barGifted = 0;
+        game.profile.mercPoints[c] = BAR_GIFT_MAX_POINTS;
+        game.barGift();
+        assert(game.profile.mercPoints[c] == BAR_GIFT_MAX_POINTS && game.profile.barFund == 100 - BAR_GIFT_COST);               // the cap
+        game.profile.mercPoints[c] = 0;
+        game.profile.barFund = BAR_GIFT_COST - 1;
+        game.barGift();
+        assert(game.profile.mercPoints[c] == 0 && game.profile.barFund == BAR_GIFT_COST - 1);                                    // too poor
+        game.profile.mercPoints[c] = 0;
+
+        game.profile.lastRunCls = static_cast<int>(ClassType::Mage);
+        game.profile.lastRunDepth = 13;
+        game.profile.lastRunWon = false;
+        game.profile.lastRunKiller = static_cast<int>(EnemyKind::Dragon);
+        game.profile.lastRunSaid = false;
+        for (int lang = 0; lang < LANG_COUNT; ++lang) {
+            g_lang = lang;
+            const std::string said = game.lastRunComment();
+            assert(said.size() > 20 && said.find("{") == std::string::npos && said.find("13") != std::string::npos);
+        }
+        g_lang = LANG_EN;
+        assert(game.lastRunComment().find("Dragon") != std::string::npos);
+        game.saveProfile();
+        game.profile.lastRunCls = -1;
+        game.profile.lastRunSaid = true;
+        game.loadProfile();
+        assert(game.profile.lastRunCls == static_cast<int>(ClassType::Mage) && game.profile.lastRunDepth == 13 && !game.profile.lastRunWon &&
+               game.profile.lastRunKiller == static_cast<int>(EnemyKind::Dragon) && !game.profile.lastRunSaid);
+        game.profile.lastRunWon = true;
+        assert(game.lastRunComment().find("all the way") != std::string::npos);
+        game.profile.lastRunSaid = true;
+    }
+
     // The run is saved with the mercenaries.
     game.state = State::Exploring;
     game.runActive = true;
