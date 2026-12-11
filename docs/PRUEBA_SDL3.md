@@ -42,3 +42,22 @@ destello (0 a 75 %) y 3 pasadas. SDL_ttf 3.2 (FreeType del sistema, sin HarfBuzz
 * Texto: aqui SDL3 fue casi el doble de lento. No he separado cuanto es el texto y cuanto el doble dibujo de los sprites con
   destello, ni si el cuello es SDL_ttf al regenerar los 15 textos que cambian. Hay que aislarlo antes de decidir.
 * Otros efectos con shader en el juego (hay 4 usos de `sf::Shader`) habria que revisarlos uno a uno; no se probaron.
+
+## Parte 3: aislar texto y destello (corrige la lectura de la parte 2)
+
+Mismos programas con interruptores (`NO_TEXT`, `NO_FLASH`, `DYN`, `NO_SIL`, `PLAIN_BLEND`). p50 en ms, renderizado por software:
+
+| Caso | SFML | SDL3 |
+|---|---|---|
+| Solo texto, 15 cambian por fotograma | 3.45 | 2.90 |
+| Solo texto, todos estaticos | 3.19 | 2.75 |
+| Solo texto, los 60 cambian | 3.66 | 3.62 |
+| Solo 101 sprites, 80 con destello | 6.6 - 7.6 | 16.2 - 16.8 |
+| Solo 101 sprites, SDL3 sin la copia blanca | - | 7.5 |
+| Copia blanca con mezcla normal / propia | - | 16.2 / 15.9 |
+
+* El texto NO era el problema: SDL_ttf va igual o algo mas rapido que `sf::Text`, incluso cambiando las 60 cadenas.
+* Los sprites normales cuestan lo mismo (7.5 contra 7.6). La diferencia esta solo en el destello: cada sprite con destello se dibuja
+  dos veces (imagen + copia blanca), asi que cuesta el doble. El tipo de mezcla no cambia nada.
+* En el juego el destello se aplica a pocos sprites a la vez (golpes), no a 80, asi que el efecto real seria pequeno; no se midio en el juego.
+* La lectura de la parte 2 ("el texto es casi el doble de lento") era incorrecta: era el doble dibujo de los sprites con destello.
