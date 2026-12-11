@@ -11,6 +11,8 @@
 void Game::drawToasts(float) {
     if (toasts.empty()) return;
     const Toast& t = toasts.front();
+    const State scene = state == State::Paused ? pausedFrom : state;
+    if (t.context && (scene == State::Character || scene == State::Shop || scene == State::Rest)) return;
     const float in = std::min(1.f, t.t * 4.f), out = std::min(1.f, (3.6f - t.t) * 4.f);
     const float k = std::min(in, out);
     // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.

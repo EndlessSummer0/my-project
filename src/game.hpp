@@ -160,6 +160,7 @@ struct Toast {
     std::string title, text;
     sf::Color col;
     float t;
+    bool context = false;
 };
 
 struct Settings {
@@ -446,8 +447,8 @@ struct Game {
         while (log.size() > 5) log.pop_front();
     }
     void contextTip(ContextTip tip, const char* message);
-    void toast(const std::string& title, const std::string& text, sf::Color col) {
-        toasts.push_back(Toast{title, text, col, 0.f});
+    void toast(const std::string& title, const std::string& text, sf::Color col, bool context = false) {
+        toasts.push_back(Toast{title, text, col, 0.f, context});
     }
     bool roomClear() const {
         return std::none_of(mobs.begin(), mobs.end(), [](const Mob& m) { return m.alive(); });

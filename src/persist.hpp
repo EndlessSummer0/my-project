@@ -173,7 +173,7 @@ void Game::saveSettings() const {
 void Game::contextTip(ContextTip tip, const char* message) {
     if (!settings.contextTips || (profile.seenTips & tip)) return;
     profile.seenTips |= tip;
-    toast(T("Tip"), T(message), sf::Color(225, 198, 136));
+    toast(T("Tip"), T(message), sf::Color(225, 198, 136), true);
     saveProfile();
 }
 

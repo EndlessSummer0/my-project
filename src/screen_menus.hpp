@@ -306,13 +306,13 @@ void Game::drawRecords() {
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
     for (int i = 0; i < ACH_DAILY; ++i) {
         const bool got = profile.ach >> i & 1u;
-        const float x = 50.f + (i % 2) * 175.f, y = 88.f + (i / 2) * 58.f;
-        const sf::FloatRect r(x, y, 168.f, 52.f);
+        const float x = 50.f + (i % 2) * 175.f, y = 88.f + (i / 2) * 53.f;
+        const sf::FloatRect r(x, y, 168.f, 48.f);
         drawCard(window, r, false, true, got ? sf::Color(220, 180, 80) : sf::Color(80, 70, 60));
         drawTextFit(window, T(ACHIEVEMENTS[i].name), x + 8.f, y + 4.f, 13, 152.f,
                     got ? sf::Color(255, 215, 100) : sf::Color(130, 125, 120));
-        drawWrapped(window, T(ACHIEVEMENTS[i].desc), x + 8.f, y + 22.f, 10, 152.f, 12.f,
-                    got ? sf::Color(210, 200, 185) : sf::Color(110, 105, 100), 2);
+        drawWrappedFit(window, T(ACHIEVEMENTS[i].desc), x + 8.f, y + 20.f, 11, 152.f, 26.f,
+                       got ? sf::Color(210, 200, 185) : sf::Color(170, 161, 151));
     }
     // high scores
     drawText(window, T("High scores"), 420.f, 64.f, 16, sf::Color(230, 190, 90));

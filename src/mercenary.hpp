@@ -1029,15 +1029,15 @@ void Game::drawTavern() {
                    focused(W_BAR_TALK + i) || barTalk == i, open, "", 13);
     }
     if (met && barTalk >= 0) {
-        drawWrapped(window, MERC_LORE[barMerc].name + std::string(": \"") + mercTalkText(barMerc, barTalk) + "\"",
-                    BAR_TALK_AREA.left, BAR_TALK_AREA.top, 14, BAR_TALK_AREA.width, 18.f, sf::Color(235, 225, 205), 4);
+        drawWrappedFit(window, MERC_LORE[barMerc].name + std::string(": \"") + mercTalkText(barMerc, barTalk) + "\"",
+                       BAR_TALK_AREA.left, BAR_TALK_AREA.top, 14, BAR_TALK_AREA.width, BAR_TALK_AREA.height, sf::Color(235, 225, 205));
     } else {
         const char* lines[MERC_LEVELS] = {"Affinity 1: +3% HP", "Affinity 2: +3% attack", "Affinity 3: skill ready 1 round sooner",
                                           "Affinity 4: +5% HP and attack", "Affinity 5: +5% HP and attack", "Affinity 6: +3% HP",
                                           "Affinity 7: +3% attack", "Affinity 8: +5% HP", "Affinity 9: +5% attack", "Affinity 10: +5% HP and attack"};
         for (int i = 0; i < MERC_LEVELS; ++i)
-            drawText(window, T(lines[i]), BAR_TALK_AREA.left + 6.f + (i / 5) * 360.f, BAR_TALK_AREA.top + 14.f * (i % 5), 12,
-                     lvl >= i + 1 ? sf::Color(255, 220, 130) : sf::Color(150, 145, 140));
+            drawTextFit(window, T(lines[i]), BAR_TALK_AREA.left + 6.f + (i / 5) * 366.f, BAR_TALK_AREA.top + 14.f * (i % 5), 13, 350.f,
+                        lvl >= i + 1 ? sf::Color(255, 220, 130) : sf::Color(190, 181, 171));
     }
     drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
 }
