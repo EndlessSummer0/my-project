@@ -1908,7 +1908,7 @@ void Game::demonKingArrives() {
     chooseBossIntent(slot);
     const sf::Vector2f at = foeBase(slot);
     healEnemy(qi, foes()[qi].maxHp - foes()[qi].hp, 0.4f);
-    addLog(T("The Demon King fully heals the Queen and halves the damage she takes while he lives!"));
+    addLog(T("The King fully heals and shields the Queen!"));
     floatText(at + sf::Vector2f(0.f, -40.f * foeScale(slot)), T("DEMON KING"), sf::Color(200, 110, 255), 24, 0.f, true);
     burst(at, 60, sf::Color(190, 80, 255), 60.f, 300.f, 2.f, 5.f, 1.f, -40.f, true);
     fx(FxKind::Ring, at, sf::Color(200, 90, 255), 0.7f, 0.f, 2.5f);

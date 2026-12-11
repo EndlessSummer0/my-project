@@ -1546,7 +1546,7 @@ const TrEntry TR_TABLE[] = {
     {"The Dragon's scales split open: MAGMA FORM! It heals and grows stronger.", {"Las escamas del Dragón se abren: ¡FORMA DE MAGMA! Se cura y se hace más fuerte.", "As escamas do Dragão se abrem: FORMA DE MAGMA! Ele se cura e fica mais forte.", "Les écailles du Dragon se fendent : FORME DE MAGMA ! Il se soigne et devient plus fort."}},
     {"MAGMA FORM", {"FORMA DE MAGMA", "FORMA DE MAGMA", "FORME DE MAGMA"}},
     {"Magma form!", {"¡Forma de magma!", "Forma de magma!", "Forme de magma !"}},
-    {"The Demon King fully heals the Queen and halves the damage she takes while he lives!", {"¡El Rey Demonio cura por completo a la Reina y reduce a la mitad el daño que ella recibe mientras él esté vivo!", "O Rei Demônio cura a Rainha por completo e reduz à metade o dano que ela recebe enquanto ele estiver vivo!", "Le Roi Démon soigne entièrement la Reine et réduit de moitié les dégâts qu’elle subit tant qu’il est en vie !"}},
+    {"The King fully heals and shields the Queen!", {"¡El Rey cura por completo y protege a la Reina!", "O Rei cura por completo e protege a Rainha!", "Le Roi soigne entièrement et protège la Reine !"}},
     {"DMG TAKEN -50%", {"DAÑO RECIBIDO -50%", "DANO RECEBIDO -50%", "DÉGÂTS SUBIS -50%"}},
     {"DEMON KING", {"REY DEMONIO", "REI DEMÔNIO", "ROI DÉMON"}},
     {"Win Story on Easy to unlock.", {"Gana la Historia en Fácil para desbloquearla.", "Vença a História no Fácil para desbloquear.", "Gagnez l'Histoire en Facile pour la débloquer."}},
