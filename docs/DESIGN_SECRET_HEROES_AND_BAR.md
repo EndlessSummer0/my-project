@@ -67,3 +67,11 @@ a little snappier). An awakened hero in a run keeps the awakened art. Not shown 
 - buy with blessing points;
 - achievements (e.g. one costume per class-boss achievement).
 The rule lives in one function, `Game::skinUnlocked`.
+
+## Decisions (fourth round: the bar, answered by the user)
+- The bar is **one room**: a fixed painted background, the mercenaries you know sit in seats; click one to talk.
+- The **bartender** can be a man or a woman. The player chooses the first time the bar opens (a short screen), and can change it later with a button in the bar.
+- The bartender does all three: tells a **rumour** (one short hint per visit), **sells a drink** for gold (a small potion that goes with you to the next run), and **chats** (comments on recent wins).
+- **Stash:** during a run an item can be sent to the bar's stash. 1 slot at the start, a 2nd at affinity 3 and a 3rd at affinity 5 (any mercenary). The bartender does not hand the item over: at the start of a new run the player **picks one stashed item** on the hero screen and it goes into the backpack.
+- **Hiring from the bar:** you leave the bartender a message that you want a mercenary. That mercenary is then offered at a campfire in your **next run**. A mercenary not requested can also still be offered by chance, as now.
+- Art needed: bar background (4 seats), bar furniture, bartender man and woman (4 poses and a portrait each), mercenary seated pose x12. See `art/ART_PROMPTS_9.md`.

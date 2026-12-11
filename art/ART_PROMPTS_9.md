@@ -42,6 +42,10 @@ quiet warm orange glow. Leave the floor in front of the counter and tables EMPTY
 placed on top later. Pixel-art style, dark outlines, soft top-left lighting. No text, no characters.
 ```
 
+Seats in the picture: leave **4 clear seat spots** (two tables with a stool each, two bar stools) at
+about 25%, 45%, 65% and 85% across, with the floor/stool top at about 72% down the picture. Mercenaries
+sit there, one per spot, so the picture needs no people in it.
+
 ### 2b. Bar furniture, separate pieces (save as `bar_props.png`)
 
 ```
@@ -72,7 +76,21 @@ a bar towel in one hand. Same 4 views, same size, same style.
 
 Also ask for a small **bartender portrait** (bust, 512 x 512) for each, for the bar talk window.
 
-## 3. Mercenaries resting at the campfire (12 heroes)
+## 3. Mercenaries: campfire rest pose and bar seated pose (12 heroes)
+
+Two pictures per hero. **Seated at the bar** is new: the same hero sitting on a stool or chair, a mug
+nearby, relaxed, facing right, same size as the campfire one. Do the campfire ones first, then the seated ones.
+
+```
+Use the attached pixel-art hero as the reference. Draw the SAME hero SEATED on a stool in a tavern, a mug
+on the table or counter beside them, relaxed and friendly, facing slightly right, weapon leaning
+nearby. Keep exactly the same face, hair, colours and costume. Same size and outline style as the
+reference. Draw the stool with them. Transparent background, no text, no ground shadow. Hero:
+```
+
+Save as `merc_sit_<hero>.png`.
+
+## 3b. Campfire rest pose (12 heroes)
 
 At some campfires a hero rests beside the fire and offers to join. One picture per hero: sitting or
 leaning, relaxed, weapon set down beside them, facing right toward the fire. Same size and colours
