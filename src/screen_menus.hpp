@@ -124,8 +124,8 @@ void Game::drawOptions() {
         }
     }
     drawButton(window, OPT_BACK, T("Back"), focused(W_OPT_BACK));
-    drawText(window, T("Left / right or click to change. Settings are saved automatically."), WIN_W / 2.f, 385.f, 11,
-             sf::Color(160, 155, 150), true);
+    drawTextFit(window, T("Left / right or click to change. Settings are saved automatically."), WIN_W / 2.f, 385.f,
+                UI_HELP_SIZE, 470.f, UI_HELP_COLOR, true);
     drawTextFit(window, F("Save folder: {0}", saveFolder()), WIN_W / 2.f, 400.f, 10, 480.f, sf::Color(130, 125, 120), true);
     if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 464.f, 12, sf::Color(255, 150, 120), true);
 }
@@ -390,7 +390,7 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
         const int cur = compare && compare->valid() ? compare->stat[k] : 0;
         if (!it.stat[k] && !cur) continue;
         if (const auto* term = drawGlossary(window, T(STAT_NAMES[k]), {x + 10.f, ly, 130.f, 15.f}, 12, mouse(),
-                                             keyboardNav || mouse().x < x || mouse().x > x + w))
+                                             true))
             glossary = term;
         drawText(window, std::to_string(it.stat[k]), x + 150.f, ly, 12, sf::Color::White);
         const int d = it.stat[k] - cur;
@@ -402,8 +402,9 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
     }
     drawText(window, F("Value: {0} gold", itemValue(it)), x + 10.f, y + h - 20.f, 11, sf::Color(255, 215, 80));
     if (glossary) {
-        drawPanel(window, {x, y - 25.f, w, 22.f});
-        drawTextFit(window, glossaryExplanation(*glossary), x + 8.f, y - 22.f, 11, w - 16.f, UI_HELP_COLOR);
+        const float hintY = y >= 35.f ? y - 25.f : y + h + 3.f;
+        drawPanel(window, {x, hintY, w, 22.f});
+        drawTextFit(window, glossaryExplanation(*glossary), x + 8.f, hintY + 3.f, 11, w - 16.f, UI_HELP_COLOR);
     }
 }
 

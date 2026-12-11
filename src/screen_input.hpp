@@ -11,7 +11,7 @@ sf::FloatRect optionArrow(int i, int direction) {
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
 }
 const sf::FloatRect UI_BACK(24.f, 466.f, 180.f, 34.f);
-const sf::FloatRect OPT_BACK = UI_BACK;
+const sf::FloatRect OPT_BACK(170.f, UI_BACK.top - 18.f, UI_BACK.width, UI_BACK.height);
 const sf::FloatRect REC_BACK(40.f, UI_BACK.top, UI_BACK.width, UI_BACK.height);
 const sf::FloatRect REC_PAGE(560.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
@@ -635,8 +635,13 @@ void Game::handleEvent(const sf::Event& ev) {
             if (std::abs(m.x - lastMouse.x) + std::abs(m.y - lastMouse.y) > 2) {
                 lastMouse = m;
                 keyboardNav = false;
-                const Widget* w = widgetAt(window.mapPixelToCoords(m, gameView));
-                focusId = w ? w->id : -1;
+                const auto point = window.mapPixelToCoords(m, gameView);
+                const Widget* w = widgetAt(point);
+                // The skill description is part of the same hover area, but never activates a move.
+                const bool overSkillHelp = !kingActive && state == State::Battle && !itemMenu &&
+                    (focusId == W_ACT + 1 || focusId == W_ACT + 2) &&
+                    sf::FloatRect(14.f, STAGE_H + 80.f, 384.f, 34.f).contains(point);
+                if (!overSkillHelp || w) focusId = w ? w->id : -1;
             }
             break;
         }
