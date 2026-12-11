@@ -50,3 +50,20 @@ The search found nothing specific about Slay the Spire, Hades or Darkest Dungeon
 4. Icons for locks, hearts, coins.
 5. Painted front-menu background (needs art).
 6. Phone layout (touch sizes) once the SDL3 decision is made.
+
+## Beginner-friendly interface (second search, focused on new players)
+
+What the sources say, and what it means for this game:
+
+| Idea | Source | For Delve or Defend |
+|---|---|---|
+| Teach in context, step by step; non-essential things come after the player knows the game | [Apple WWDC 2017, session 811](https://developer.apple.com/videos/play/wwdc2017/811) | Show a tip the first time a screen or mechanic appears (`settings.contextTips`, `profile.seenTips` already exist). Hide Records, Skins, Secret Heroes behind a "later" feel until the first win. |
+| The main action is the most dominant element of the main menu | [Apple WWDC 2017, session 811](https://developer.apple.com/videos/play/wwdc2017/811) | "Start Campaign" bigger and brighter than Options / Exit. |
+| Contextual tutorials are triggered by normal play (new zone, new weapon) instead of a long fixed tutorial | [Roblox onboarding techniques](https://create.roblox.com/docs/en-us/production/game-design/onboarding-techniques) | First battle, first shop, first campfire, first perk each get one short tip, once. |
+| Introduce mechanics a bit at a time; use breadcrumbs against information overload | [Unity first-time-user tips](https://unity.com/how-to/10-first-time-user-experience-tips-games) | Show only 3 classes' worth of choices first? No: keep all cards, but lock-hint text says how to unlock. |
+| Tooltips: short, one point each; skippable; mix with interactive practice | [Wayline, UX game tutorials](https://www.wayline.io/blog/ux-game-tutorials-player-retention), [Wayline, roguelike flows](https://www.wayline.io/blog/rogues-doom-ux-flows-save-tutorials) | Hover/long-press on any underlined word (Stun, Weak, Burn, Stamina...) shows a one-line meaning. |
+| Text-only tutorials do not work; interact instead of telling | [GDevelop](https://gdevelop.io/blog/improve-game-tutorials), [UX Planet](https://uxplanet.org/mobile-onboarding-interact-don-t-tell-f0c35da2b2b4) | Tips must point at the real button (highlight ring), not a wall of text. |
+| Slay the Spire: underlined keywords with hover tooltips; enemies show their next action | [Mobalytics keyword guide](https://mobalytics.gg/slay-the-spire-2/guides/keywords) | We already show enemy intents; add the keyword tooltips. |
+| A dedicated difficulty screen before the first run, named to make the game fun for new players | [Game Developer, rebranding difficulty modes](https://gamedeveloper.com/design/rebranding-difficulty-modes) | The Heroes difficulty step should mark Normal as "Recommended for new players" and say in one line what Hard / Curse change. |
+
+Gaps (the search found nothing on these, so they are my own judgement, not sourced): turn-based RPG specific advice, how to mark a recommended difficulty, GDC accessibility talks, Into the Breach and Darkest Dungeon pop-ups.
