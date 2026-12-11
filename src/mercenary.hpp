@@ -754,8 +754,15 @@ void Game::drawBarKeep() {
     const std::string labels[5] = {T("Hear a rumor"),
                                    profile.drink ? T("Drink ready") : F("Buy a drink ({0} gold)", BAR_DRINK_GOLD),
                                    T("Chat"), F("Stash ({0}/{1})", stashCount(), stashSlots()), T("Change bartender")};
-    for (int i = 0; i < 5; ++i)
-        drawButton(window, barKeepBtn(i), labels[i], focused(W_BAR_RUMOR + i), !(i == 1 && profile.drink), "", 14);
+    for (int i = 0; i < 5; ++i) {
+        const auto r = barKeepBtn(i);
+        const bool withIcon = i == 1 || i == 3;
+        const bool enabled = !(i == 1 && profile.drink);
+        drawButton(window, r, withIcon ? "" : labels[i], focused(W_BAR_RUMOR + i), enabled, "", 14);
+        if (withIcon)
+            drawTextFit(window, labels[i], r.left + (r.width + 35.f) / 2.f, r.top + r.height / 2.f - 10.f, 14,
+                        r.width - 43.f, enabled ? sf::Color::White : sf::Color(140, 135, 130), true);
+    }
     drawButton(window, barKeepBtn(5), profile.barLevel >= BAR_LEVELS ? F("Tavern level {0} (top)", profile.barLevel) : F("Upgrade tavern to level {0} ({1} gold)", profile.barLevel + 1, BAR_LEVEL_COST[profile.barLevel]),
                focused(W_BAR_UPGRADE), profile.barLevel < BAR_LEVELS && profile.barFund >= BAR_LEVEL_COST[std::min(profile.barLevel, BAR_LEVELS - 1)], "", 13);
     drawText(window, F("Tavern fund: {0} gold", groupDigits(profile.barFund)), 520.f, barKeepBtn(5).top + 42.f, 13, sf::Color(255, 220, 130));

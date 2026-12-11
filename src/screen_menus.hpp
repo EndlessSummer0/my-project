@@ -308,31 +308,31 @@ void Game::drawRecords() {
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
     for (int i = 0; i < ACH_DAILY; ++i) {
         const bool got = profile.ach >> i & 1u;
-        const float x = 50.f + (i % 2) * 175.f, y = 88.f + (i / 2) * 53.f;
-        const sf::FloatRect r(x, y, 168.f, 48.f);
+        const float x = 50.f + (i % 2) * 190.f, y = 88.f + (i / 2) * 53.f;
+        const sf::FloatRect r(x, y, 183.f, 50.f);
         drawCard(window, r, false, true, got ? sf::Color(220, 180, 80) : sf::Color(80, 70, 60));
-        drawTextFit(window, T(ACHIEVEMENTS[i].name), x + 8.f, y + 4.f, 13, 152.f,
+        drawTextFit(window, T(ACHIEVEMENTS[i].name), x + 8.f, y + 3.f, 13, r.width - 16.f,
                     got ? sf::Color(255, 215, 100) : sf::Color(130, 125, 120));
-        drawWrappedFit(window, T(ACHIEVEMENTS[i].desc), x + 8.f, y + 20.f, 11, 152.f, 26.f,
+        drawWrappedFit(window, T(ACHIEVEMENTS[i].desc), x + 8.f, y + 17.f, 11, r.width - 16.f, 33.f,
                        got ? sf::Color(210, 200, 185) : sf::Color(170, 161, 151));
     }
     // high scores
-    drawText(window, T("High scores"), 420.f, 64.f, 16, sf::Color(230, 190, 90));
+    drawText(window, T("High scores"), 442.f, 64.f, 16, sf::Color(230, 190, 90));
     if (profile.scores.empty())
-        drawText(window, T("No runs yet."), 420.f, 92.f, 13, sf::Color(150, 145, 140));
+        drawText(window, T("No runs yet."), 442.f, 92.f, 13, sf::Color(150, 145, 140));
     for (int i = 0; i < static_cast<int>(profile.scores.size()); ++i) {
         const ScoreEntry& s = profile.scores[i];
         const float y = 90.f + i * 40.f;
-        drawText(window, std::to_string(i + 1) + ".", 420.f, y, 15, sf::Color(200, 190, 170));
-        drawText(window, std::to_string(s.score), 446.f, y, 15, s.won ? sf::Color(255, 215, 90) : sf::Color::White);
+        drawText(window, std::to_string(i + 1) + ".", 442.f, y, 15, sf::Color(200, 190, 170));
+        drawText(window, std::to_string(s.score), 468.f, y, 15, s.won ? sf::Color(255, 215, 90) : sf::Color::White);
         const std::string line = std::string(T(CLASSES[s.cls].name)) + "  " + F("Lv {0}", s.level) + "  " +
                                  F("Depth {0}", s.depth) + "  " + diffLabel(s.diff, s.curse) + "  " + T(MODE_NAMES[s.mode]) +
                                  (s.won ? std::string("  ") + T("WON") : "");
-        drawTextFit(window, line, 446.f, y + 18.f, 11, 300.f, sf::Color(170, 165, 155));
+        drawTextFit(window, line, 468.f, y + 18.f, 11, 278.f, sf::Color(170, 165, 155));
     }
-    drawText(window, F("Elite monsters defeated: {0}", profile.eliteKills), 420.f, 420.f, 12, sf::Color(170, 165, 155));
+    drawText(window, F("Elite monsters defeated: {0}", profile.eliteKills), 442.f, 420.f, 12, sf::Color(170, 165, 155));
     if (profile.curseUnlocked > 0)
-        drawText(window, F("Highest curse unlocked: {0} / {1}", profile.curseUnlocked, MAX_CURSE), 420.f, 438.f, 12,
+        drawText(window, F("Highest curse unlocked: {0} / {1}", profile.curseUnlocked, MAX_CURSE), 442.f, 438.f, 12,
                  sf::Color(200, 140, 255));
     drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
 }
