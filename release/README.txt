@@ -1,6 +1,11 @@
 Delve or Defend - Windows build
 (formerly "Dungeon of the Demon Queen")
 
+Latest build (source commit 61a3d4f)
+  Demon Queen: at half health she calls the Demon King, who heals her fully; while both live each takes half damage.
+  Curse V4 veteran guardians, mercenaries drawn at hero scale, tavern levels with a fund, back room, dummy, dice and armorer.
+  Dragon fire is synced with its attack pose.
+
 Interface update (source commit 4c9374b)
   Start Campaign is easier to find. Difficulty and locked choices explain their requirements.
   Combat terms have tooltips, and first-time tips highlight the relevant controls.
