@@ -5,6 +5,7 @@
 
 #include "screen_input.hpp"
 #include "screen_stage.hpp"
+#include "ui_glossary.hpp"
 #include "screen_battle.hpp"
 #include "screen_menus.hpp"
 // Achievement pop-ups slide in at the top right.

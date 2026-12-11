@@ -385,10 +385,13 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
     drawText(window, F("{0} {1}", T(RARITY_NAMES[it.rarity]), T(SLOT_NAMES[it.slot])), x + 10.f, y + 28.f, 11,
              sf::Color(170, 165, 155));
     float ly = y + 46.f;
+    const GlossaryTerm* glossary = nullptr;
     for (int k = 0; k < STAT_COUNT; ++k) {
         const int cur = compare && compare->valid() ? compare->stat[k] : 0;
         if (!it.stat[k] && !cur) continue;
-        drawText(window, T(STAT_NAMES[k]), x + 10.f, ly, 12, sf::Color(210, 205, 195));
+        if (const auto* term = drawGlossary(window, T(STAT_NAMES[k]), {x + 10.f, ly, 130.f, 15.f}, 12, mouse(),
+                                             keyboardNav || mouse().x < x || mouse().x > x + w))
+            glossary = term;
         drawText(window, std::to_string(it.stat[k]), x + 150.f, ly, 12, sf::Color::White);
         const int d = it.stat[k] - cur;
         if (compare && d != 0)
@@ -398,6 +401,10 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
         if (ly > y + h - 22.f) break;
     }
     drawText(window, F("Value: {0} gold", itemValue(it)), x + 10.f, y + h - 20.f, 11, sf::Color(255, 215, 80));
+    if (glossary) {
+        drawPanel(window, {x, y - 25.f, w, 22.f});
+        drawTextFit(window, glossaryExplanation(*glossary), x + 8.f, y - 22.f, 11, w - 16.f, UI_HELP_COLOR);
+    }
 }
 
 void Game::drawCharacter() {
@@ -586,7 +593,10 @@ void Game::drawPerkChoice() {
         drawTextFit(window, std::to_string(c + 1) + ") " + name, r.left + r.width / 2.f, r.top + 110.f, 20, r.width - 20.f,
                     foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         g_heroSkillPose = false;
-        drawWrapped(window, desc, r.left + 18.f, r.top + 145.f, 14, r.width - 36.f, 18.f, sf::Color(215, 210, 200), 4);
+        const auto* term = drawGlossary(window, desc, {r.left + 18.f, r.top + 145.f, r.width - 36.f, 57.f},
+                                        14, mouse(), keyboardNav && foc);
+        if (term) drawTextFit(window, glossaryExplanation(*term), r.left + 18.f, r.top + 207.f, 11,
+                              r.width - 36.f, UI_HELP_COLOR);
     }
     if (!perkAwake && awakePerkPending(perkTier)) {   // tell awakened heroes a second pick follows
         sf::RectangleShape plate({720.f, 28.f});

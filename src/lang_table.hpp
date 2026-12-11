@@ -3,6 +3,20 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"The Runesmith builds runes and spends them on skills.", {"El Herrero Rúnico crea runas y las gasta en habilidades.", "O Ferreiro Rúnico cria runas e gasta em habilidades.", "Le Forgerune crée des runes et les dépense en compétences."}},
+    {"Rune", {"Runa", "Runa", "Rune"}},
+    {"A critical hit deals extra damage.", {"Un golpe crítico inflige daño adicional.", "Um acerto crítico causa dano extra.", "Un coup critique inflige des dégâts supplémentaires."}},
+    {"A shield absorbs damage before you lose HP.", {"Un escudo absorbe daño antes de que pierdas PV.", "Um escudo absorve dano antes de você perder PV.", "Un bouclier absorbe les dégâts avant la perte de PV."}},
+    {"Shield", {"Escudo", "Escudo", "Bouclier"}},
+    {"Spellcasters spend mana on skills.", {"Los lanzadores gastan maná en sus habilidades.", "Conjuradores gastam mana em habilidades.", "Les lanceurs de sorts dépensent du mana pour leurs compétences."}},
+    {"Physical heroes spend stamina on skills.", {"Los héroes físicos gastan aguante en sus habilidades.", "Heróis físicos gastam vigor em habilidades.", "Les héros physiques dépensent de l’endurance pour leurs compétences."}},
+    {"Poison deals damage over time.", {"El veneno inflige daño con el tiempo.", "O veneno causa dano ao longo do tempo.", "Le poison inflige des dégâts sur la durée."}},
+    {"Burn deals fire damage over time.", {"La quemadura inflige daño de fuego con el tiempo.", "A queimadura causa dano de fogo ao longo do tempo.", "La brûlure inflige des dégâts de feu sur la durée."}},
+    {"Burn", {"Quemadura", "Queimadura", "Brûlure"}},
+    {"A weakened unit deals less damage.", {"Una unidad debilitada inflige menos daño.", "Um alvo enfraquecido causa menos dano.", "Une cible affaiblie inflige moins de dégâts."}},
+    {"Weak", {"Debilidad", "Fraqueza", "Faiblesse"}},
+    {"The stunned unit misses its next action.", {"La unidad aturdida pierde su próxima acción.", "O alvo atordoado perde a próxima ação.", "La cible étourdie saute sa prochaine action."}},
+    {"Stun", {"Aturdimiento", "Atordoamento", "Étourdissement"}},
     {"Weaker enemies, extra potion and XP", {"Enemigos más débiles, una poción extra y más EXP", "Inimigos mais fracos, poção extra e mais XP", "Ennemis plus faibles, potion en plus et plus d’XP"}},
     {"Recommended for new players", {"Recomendado para principiantes", "Recomendado para iniciantes", "Conseillé pour débuter"}},
     {"Enemies grow stronger with each kill", {"Cada baja fortalece a los enemigos", "Cada inimigo derrotado fortalece os demais", "Les ennemis se renforcent à chaque élimination"}},
