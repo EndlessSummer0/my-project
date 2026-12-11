@@ -291,8 +291,8 @@ constexpr int W_BAR_KEEP = 3140, W_BAR_SEAT = 3141, W_BAR_RUMOR = 3145, W_BAR_DR
 constexpr int BAR_SEATS = 4;
 // The painted bar (1536x1024) is fitted to the 800-wide screen: game x = px * BAR_S, game y = BAR_Y0 + py * BAR_S.
 constexpr float BAR_S = 800.f / 1536.f, BAR_Y0 = (520.f - 1024.f * BAR_S) / 2.f;
-constexpr float BAR_SEAT_PX[BAR_SEATS] = {340.f, 722.f, 993.f, 1296.f}, BAR_FEET_PY = 775.f;   // where each mercenary's feet go
-const sf::FloatRect BAR_KEEP_RECT(585.f, 124.f, 140.f, 100.f);                              // the bartender, behind the counter
+constexpr float BAR_SEAT_PX[BAR_SEATS] = {300.f, 640.f, 980.f, 1290.f}, BAR_FEET_PY = 830.f;   // where each mercenary's feet go
+const sf::FloatRect BAR_KEEP_RECT(650.f, 132.f, 100.f, 104.f);                              // the bartender, behind the counter
 sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 60.f, BAR_Y0 + BAR_FEET_PY * BAR_S - 112.f, 120.f, 124.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
@@ -487,11 +487,11 @@ void Game::drawBarRoom() {
                 sf::Sprite sp(bp->tex);
                 sp.setOrigin(bp->anchor);
                 sp.setScale(BAR_S * 1.15f, BAR_S * 1.15f);
-                sp.setPosition(1270.f * BAR_S, BAR_Y0 + 480.f * BAR_S);
+                sp.setPosition(1350.f * BAR_S, BAR_Y0 + 545.f * BAR_S);
                 window.draw(sp);
-                sf::Sprite counter(bgp->tex, sf::IntRect(1030, 425, 506, 200));
+                sf::Sprite counter(bgp->tex, sf::IntRect(1170, 462, 366, 200));
                 counter.setScale(BAR_S, BAR_S);
-                counter.setPosition(1030.f * BAR_S, BAR_Y0 + 425.f * BAR_S);
+                counter.setPosition(1170.f * BAR_S, BAR_Y0 + 462.f * BAR_S);
                 window.draw(counter);
             }
         }

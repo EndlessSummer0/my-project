@@ -18,7 +18,7 @@ def save(name, im, ax, ay, upp):
     im.quantize(256, method=Image.FASTOCTREE, dither=Image.NONE).save(OUT + name + '.png', optimize=True)
     lines[name] = f'{name} {ax:.1f} {ay:.1f} {upp:.5f} 0.0'
 
-bg = Image.open(SRC + 'bar_bg_seat_overlay.png').convert('RGB')
+bg = Image.open(SRC + 'bar_bg.png').convert('RGB')   # the empty-floor bar (the first one, with tables, stays in the folder)
 assert bg.size == (1536, 1024)
 bg.save(OUT + 'bg_bar.jpg', quality=90)
 lines['bg_bar'] = 'bg_bar 768.0 512.0 1.00000 0.0'
