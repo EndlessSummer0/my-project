@@ -1,4 +1,4 @@
-# Art prompts, part 9: what is still missing
+# Art prompts, part 9: what is still missing (see STATUS below)
 
 Prompts for ChatGPT. Same rules as before: PNG, **transparent background**, **no text**, **no frames**,
 no ground shadow, pixel-art style with dark outlines, readable at small size.
@@ -15,6 +15,19 @@ Start line: You are drawing art for a pixel-art dark fantasy dungeon game. Alway
 no text, no frame, no ground shadow, dark outlines, same style as the pictures I attach. If anything is
 unclear, ask me a short question before drawing. Draw only what I ask, one sheet per message.
 ```
+
+## STATUS (updated): what is done and what is still to draw
+
+**Delivered already, skip these sections:** 1 (Swamp and Crypt rooms), 2a (the bar background: the empty-floor one is in use),
+2b (bar furniture and icons sheet), 2c (bartenders), 3 and 3b (seated and campfire poses), the Tamer's pet idles (inside 5),
+and 6 (the Swordsman special patch).
+
+**Still to draw, in this order of use:**
+1. **Section 8**: movement set of the Dual-wield Swordsman (redesigned swords) and the Tamer, then the pets' attack, hurt and defeated.
+2. **Section 7**: the 4 missing poses (attack, special, hurt, defeated) of the 7 monster skin pilots.
+3. **Section 5**: concept sheets of the other 5 secret heroes (Shadow Duelist, Alchemist, Bard, Gambler, Fallen Hero).
+4. **Section 4 (optional)**: more small icons, only if a new menu needs them. The 14 icons delivered are enough for now.
+5. Later, if you want them: skins for the other 8 monsters and the other bosses (same prompt as section 7), and the Bestiary portraits.
 
 ## What we already have (do not redraw)
 
