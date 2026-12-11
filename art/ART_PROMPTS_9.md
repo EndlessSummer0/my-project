@@ -244,3 +244,54 @@ Each cell the same size as the game's normal pose pictures. Also give each pose 
 
 **Before the other creatures (8 more monsters and the other bosses):** tell me first if you want skins for all of them. The
 prompt is the same, only the costume changes. The costume ideas are in part 8, section 2e.
+
+---
+
+## 8. Movement set for the Dual-wield Swordsman and the Monster Tamer
+
+**What I already have:** the concept sheets of both (from the visual-revision zip): the Dual-wield Swordsman (idle, attack,
+special) and the Monster Tamer (3 poses with a slime and a bat), plus the pet pictures (4 monsters, normal and awakened, idle only).
+These are concepts. What is missing is the full movement set, so the heroes can fight and walk in the game.
+
+**Start line (paste first, once):**
+"I will give you two approved hero concepts and some reference heroes from my game. I need the full set of battle poses and
+walking frames of each, in the same style and size as the references. If anything is unclear, ask me before drawing. I will
+ask for one hero at a time."
+
+**Attach for each hero:** (1) its concept sheet, (2) two reference game heroes for style and size (the Archer and the Rogue:
+idle, attack and walk pictures).
+
+**Prompt (copy, then fill the {…} part):**
+
+```
+Use the concept sheet as the design: same face, hair, clothes, weapons and colours.
+Use the reference heroes only for the pixel-art style, the dark outline, the size (about 40 game units tall) and the feet line.
+Draw {HERO} as a game hero facing RIGHT, transparent background, no text, no frame, no ground shadow, no floor.
+Each picture on its own 256 x 256 canvas, the feet on the same horizontal line in every picture (the floor point is at x=128,
+y=231), the body centred on x=128, nothing cut off.
+SHEET 1, 7 cells in a row, in this order:
+1 idle (breathing stance), 2 attack (basic attack, at the hit moment), 3 skill ({SKILL}), 4 hurt (struck, leaning back),
+5 focus (concentrating, charging a power), 6 guard (defensive stance), 7 defeated (fallen to the ground).
+SHEET 2, 6 cells in a row: a walking cycle, 6 frames, same hero, same size, the steps in order (contact, down, passing, contact
+other leg, down, passing).
+Also give every cell as its own PNG named hero_{NAME}_idle.png, _attack, _skill, _hurt, _focus, _guard, _defeated and
+walk_{NAME}_0..5.png.
+```
+
+**{HERO}, {SKILL} and {NAME}:**
+
+| | {HERO} | {SKILL} | {NAME} |
+|---|---|---|---|
+| Dual-wield Swordsman | the dual-wield swordsman: two long swords, short red hair, dark coat with crimson trim | spinning double slash with a thin red arc | dual |
+| Monster Tamer | the monster tamer: brown fur-collar coat, green scarf, a shepherd's staff with feathers | arm stretched forward, calling the pets (a green glow near the hand) | tamer |
+
+**Locked silhouette** (shown in the hero menu until unlocked): ask for each one afterwards: "the same idle picture as a flat solid
+dark blue silhouette, no inner detail, transparent background" (`hero_{NAME}_locked.png`).
+
+**Pets of the Tamer (second step, after the Tamer is approved):** the 8 pet pictures are idle only. For each of the 4 pets
+(Slime, Bat, Skeleton, Lizard), normal and awakened, I also need **attack, hurt and defeated**, same size, facing right, same
+design as the pet idle (attach the pet idle and the Tamer). One sheet of 3 cells per pet and version, and each cell as a PNG:
+`pet_<kind>[_awake]_attack.png`, `_hurt.png`, `_defeated.png`.
+
+**The other 5 secret heroes** (Shadow Duelist, Alchemist, Bard, Gambler, Fallen Hero) still need their concept sheets first
+(section 5 of this file). The movement set comes after you approve each concept.
