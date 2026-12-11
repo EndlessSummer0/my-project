@@ -5,8 +5,9 @@
 // ---------- Classes ----------
 enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, MartialArtist, Necromancer, Runesmith, Count };
 constexpr int CLASS_COUNT = static_cast<int>(ClassType::Count);
-constexpr int SKIN_COUNT = 2;   // costumes per hero: 0 Classic, 1 Gran Salon
-constexpr const char* SKIN_NAMES[SKIN_COUNT] = {"Classic", "Grand Hall"};
+constexpr int SKIN_COUNT = 3;   // costumes per hero: 0 Classic, 1 Gran Salon, 2 Ice
+constexpr const char* SKIN_NAMES[SKIN_COUNT] = {"Classic", "Grand Hall", "Ice"};
+constexpr const char* SKIN_TAGS[SKIN_COUNT] = {"", "gs", "fr"};   // picture-name tag of each costume (hero_<hero>_<tag>_<pose>)
 constexpr int STARTER_CLASS_COUNT = static_cast<int>(ClassType::Mage);
 constexpr int NORMAL_CLASS_END = static_cast<int>(ClassType::Samurai);
 constexpr int HARD_CLASS_END = static_cast<int>(ClassType::MartialArtist);

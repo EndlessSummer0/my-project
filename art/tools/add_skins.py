@@ -1,6 +1,7 @@
-"""Prepare the Gran Salon hero skin pictures (art/source/skins/gran_salon/<hero>/) for the game.
+"""Prepare the hero skin pictures for the game: Gran Salon (art/source/skins/gran_salon/<hero>/, tag `gs`) and
+Frost (art/source/skins/hielo/<hero>/, tag `fr`).
 
-Each hero gets 7 pose pictures `hero_<hero>_gs_<pose>` and 6 walk pictures `walk_<hero>_gs_<n>`.
+Each hero gets 7 pose pictures `hero_<hero>_<tag>_<pose>` and 6 walk pictures `walk_<hero>_<tag>_<n>`.
 One scale per hero (the skin's idle head-to-feet height is matched to the classic idle), so poses
 do not grow or shrink. Heroes listed in SKIP are kept as sources but not embedded yet.
 """
@@ -9,7 +10,7 @@ from pathlib import Path
 from PIL import Image
 from add_items import ART, update_manifest
 
-SOURCE = ART / "source" / "skins" / "gran_salon"
+SKINS = (("gran_salon", "gs", True), ("hielo", "fr", False))   # (folder, picture tag, uses the PIVOT overrides)
 POSES = ("idle", "attack", "skill", "hurt", "focus", "guard", "defeated")
 SKIP = set()                                # heroes kept as sources only (none now)
 PIVOT = {"lancer": (154, 253), "necromancer": (154, 253), "runesmith": (154, 253)}
@@ -23,24 +24,25 @@ def find(folder, prefix):
     return hits[0]
 
 
-def main():
+def build(folder_name, tag, overrides):
+    SOURCE = ART / "source" / "skins" / folder_name
     game = ART / "game"
     entries = {l.split()[0]: l.split()[1:] for l in (game / "manifest.txt").read_text().splitlines() if l.split()}
-    for old in game.glob("*_gs_*.png"):
+    for old in game.glob(f"*_{tag}_*.png"):
         old.unlink()
     lines = {}
     for folder in sorted(p for p in SOURCE.iterdir() if p.is_dir()):
         hero = folder.name
         if hero in SKIP:
             continue
-        px, py = PIVOT.get(hero, DEFAULT_PIVOT)
+        px, py = PIVOT.get(hero, DEFAULT_PIVOT) if overrides else DEFAULT_PIVOT
         idle = Image.open(find(folder, f"hero_{hero}_idle_")).convert("RGBA")
         top = idle.getchannel("A").point(lambda a: 255 if a > 96 else 0).getbbox()[1]
         base_y = float(entries[f"hero_{hero}_idle"][1])
         upp = float(entries[f"hero_{hero}_idle"][2])
         scale = base_y / max(1, py - top)
-        jobs = [(f"hero_{hero}_gs_{pose}", find(folder, f"hero_{hero}_{pose}_")) for pose in POSES]
-        jobs += [(f"walk_{hero}_gs_{n}", find(folder, f"walk_{hero}_{n}_")) for n in range(6)]
+        jobs = [(f"hero_{hero}_{tag}_{pose}", find(folder, f"hero_{hero}_{pose}_")) for pose in POSES]
+        jobs += [(f"walk_{hero}_{tag}_{n}", find(folder, f"walk_{hero}_{n}_")) for n in range(6)]
         for name, path in jobs:
             image = Image.open(path).convert("RGBA")
             bounds = image.getchannel("A").getbbox()
@@ -50,9 +52,14 @@ def main():
             x = (px - bounds[0]) * scale
             y = (py - bounds[1]) * scale
             lines[name] = f"{name} {x:.2f} {y:.2f} {upp:.5f} 17"
-        print(f"{hero}: scale {scale:.3f}")
+        print(f"{tag} {hero}: scale {scale:.3f}")
     update_manifest(lines)
-    print(f"Prepared {len(lines)} skin textures")
+    print(f"Prepared {len(lines)} {folder_name} skin textures")
+
+
+def main():
+    for folder, tag, overrides in SKINS:
+        build(folder, tag, overrides)
 
 
 if __name__ == "__main__":

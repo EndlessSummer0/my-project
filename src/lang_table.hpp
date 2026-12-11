@@ -1586,6 +1586,7 @@ const TrEntry TR_TABLE[] = {
     {"Upgrade Heroes", {"Mejorar héroes", "Melhorar heróis", "Améliorer les héros"}},
     {"Classic", {"Clásica", "Clássica", "Classique"}},
     {"Grand Hall", {"Gran Salón", "Grande Salão", "Grand Salon"}},
+    {"Ice", {"Hielo", "Gelo", "Glace"}},
     {"Skin: {0}", {"Aspecto: {0}", "Visual: {0}", "Tenue : {0}"}},
     {"Win a run with the {0} to unlock this skin.", {"Gana una partida con {0} para desbloquear este aspecto.", "Vença uma partida com {0} para desbloquear este visual.", "Gagne une partie avec {0} pour débloquer cette tenue."}},
     {"This hero's costume is coming soon.", {"El aspecto de este héroe llega pronto.", "O visual deste herói chega em breve.", "La tenue de ce héros arrive bientôt."}},

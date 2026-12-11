@@ -134,7 +134,7 @@ void Game::draw() {
     // Records and Medals show every class, so the last run's awakened glow must not leak onto them.
     g_heroAwakened = state != State::Menu && state != State::Records && state != State::Medals && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
-    g_art.loadSkin(activeSkinClass());
+    { const int skinCls = activeSkinClass(); g_art.loadSkin(skinCls, skinCls >= 0 ? profile.skin[skinCls] : 0); }
     g_art.setMonsterSkins(monsterSkinMask());
     const State scene = state == State::Paused ? pausedFrom : state;
     unsigned awakenedMask = 0;

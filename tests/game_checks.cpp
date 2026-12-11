@@ -2807,6 +2807,16 @@ void checkSkins(Game& game) {
     assert(!game.skinUnlocked(0, 1) && Art::skinArtReady(0));    // no win with the Swordsman yet
     game.profile.classWins = (1u << CLASS_COUNT) - 1;
     assert(game.skinUnlocked(0, 1));                              // the Swordsman's costume is embedded now
+    assert(game.skinUnlocked(0, 2) && game.skinUnlocked(11, 2));  // the Ice costume uses the same provisional rule
+    game.profile.classWins = 1u << 3;
+    assert(game.skinUnlocked(3, 2) && !game.skinUnlocked(4, 2));
+    game.profile.classWins = (1u << CLASS_COUNT) - 1;
+    game.profile.skin[5] = 2;
+    game.saveProfile();
+    game.profile.skin.fill(0);
+    game.loadProfile();
+    assert(game.profile.skin[5] == 2);                            // the third costume survives a save
+    game.profile.skin.fill(0);
     game.profile.skin[3] = 1;
     game.profile.skin[7] = 1;
     game.saveProfile();

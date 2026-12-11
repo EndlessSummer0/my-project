@@ -81,7 +81,7 @@ struct Art {
     static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
                                                 "martial_artist", "necromancer", "runesmith"};
     static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
-    // The Gran Salon skin is embedded for all 12 heroes.
+    // The Gran Salon and Frost skins are embedded for all 12 heroes.
     static constexpr bool skinArtReady(int cls) { return cls >= 0 && cls < PAINTED_HERO_COUNT; }
 
     std::array<ArtPic, AW_COUNT> awakened;
@@ -90,6 +90,7 @@ struct Art {
     std::array<ArtPic, HERO_FRAMES> skinPose;
     std::array<ArtPic, WALK_FRAMES> skinWalk;
     int skinClass = -1;
+    int skinKind = 0;                           // which costume is loaded (index into SKIN_TAGS)
     bool skinOn(ClassType c) const { return on() && skinClass == static_cast<int>(c) && skinPose[HF_IDLE].ok; }
     ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
@@ -179,17 +180,19 @@ struct Art {
         for (int f = 0; f < AW_COUNT; ++f) loadNamed(prefix + names[f], &awakened[f]);
 #endif
     }
-    void loadSkin(int id) {
-        if (!enabled || id < 0 || id >= PAINTED_HERO_COUNT) id = -1;
-        if (id == skinClass) return;
+    void loadSkin(int id, int kind = 1) {
+        if (!enabled || id < 0 || id >= PAINTED_HERO_COUNT || kind <= 0 || kind >= SKIN_COUNT) id = -1;
+        if (id < 0) kind = 0;
+        if (id == skinClass && kind == skinKind) return;
         for (auto& pic : skinPose) if (pic.ok) pic = ArtPic{};
         for (auto& pic : skinWalk) if (pic.ok) pic = ArtPic{};
         skinClass = id;
+        skinKind = kind;
 #ifdef DUNGEON_EMBED_ART
         if (id < 0) return;
         static constexpr const char* poses[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
-        const std::string hero = std::string("hero_") + HERO_NAMES[id] + "_gs_";
-        const std::string walkName = std::string("walk_") + HERO_NAMES[id] + "_gs_";
+        const std::string hero = std::string("hero_") + HERO_NAMES[id] + "_" + SKIN_TAGS[kind] + "_";
+        const std::string walkName = std::string("walk_") + HERO_NAMES[id] + "_" + SKIN_TAGS[kind] + "_";
         for (int f = 0; f < HERO_FRAMES; ++f) loadNamed(hero + poses[f], &skinPose[f]);
         for (int f = 0; f < WALK_FRAMES; ++f) loadNamed(walkName + std::to_string(f), &skinWalk[f]);
 #endif
