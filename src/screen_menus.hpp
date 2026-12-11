@@ -66,7 +66,9 @@ void Game::drawMenu() {
         drawTitle(T("DELVE  OR  DEFEND"), 67.f, 40, sf::Color(235, 190, 90));
         const char* labels[] = {"Heroes Mode", "Demon King Mode", "Achievements", "Options", "Exit"};
         const int ids[] = {W_HOME_HEROES, W_HOME_KING, W_HOME_MEDALS, W_OPTIONS, W_QUIT};
-        for (int i = 0; i < 5; ++i) drawButton(window, hubButton(i), T(labels[i]), focused(ids[i]));
+        for (int i = 0; i < 5; ++i)
+            drawButton(window, hubButton(i), T(i == 0 ? "Start Campaign" : labels[i]), focused(ids[i]), true,
+                       i == 0 ? T("Heroes Mode") : "", i == 0 ? 23 : 16, i == 0);
         return;
     }
     if (mode == MODE_DEMON_KING) {

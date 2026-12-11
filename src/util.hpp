@@ -417,8 +417,8 @@ void drawBar(sf::RenderTarget& t, float x, float y, float w, float h,
 }
 
 void drawButton(sf::RenderTarget& t, const sf::FloatRect& r, const std::string& label,
-                bool hover, bool enabled = true, const std::string& sub = "", unsigned size = 16) {
-    const sf::Color top = !enabled ? sf::Color(55, 50, 50) : hover ? sf::Color(150, 110, 60) : sf::Color(95, 68, 44);
+                bool hover, bool enabled = true, const std::string& sub = "", unsigned size = 16, bool primary = false) {
+    const sf::Color top = !enabled ? sf::Color(55, 50, 50) : hover ? sf::Color(150, 110, 60) : primary ? sf::Color(133, 92, 41) : sf::Color(95, 68, 44);
     const sf::Color bot = !enabled ? sf::Color(38, 34, 34) : hover ? sf::Color(100, 70, 38) : sf::Color(58, 40, 27);
     gradientRect(t, r, top, bot);
     sf::RectangleShape box({r.width, r.height});

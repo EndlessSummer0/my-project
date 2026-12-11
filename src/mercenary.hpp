@@ -358,26 +358,26 @@ void Game::barWidgets() {
             const std::vector<int> seated = barSeated(profile);
             for (std::size_t i = 0; i < seated.size(); ++i) addWidget(barSeatRect(static_cast<int>(i)), W_BAR_SEAT + static_cast<int>(i));
         }
-        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        addWidget(HH_BACK_BOTTOM, W_HH_BACK);
         return;
     }
-    if (barPlace == 3) { addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK); return; }
+    if (barPlace == 3) { addWidget(HH_BACK_BOTTOM, W_HH_BACK); return; }
     if (barPlace == 4) {
         for (int i = 0; i < 3; ++i) addWidget(barBackRect(i), W_BAR_DUMMY + i);
-        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        addWidget(HH_BACK_BOTTOM, W_HH_BACK);
         return;
     }
     if (barPlace == 5) {
         if (barAct != 1) for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
         if (barAct == 1) for (int i = 0; i < 4; ++i) addWidget(barBetBtn(i), W_BAR_BET + i);
         else addWidget(BAR_GO_BTN, W_BAR_GO);
-        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        addWidget(HH_BACK_BOTTOM, W_HH_BACK);
         return;
     }
     if (barPlace == 1) {
         for (int i = 0; i < 5; ++i) addWidget(barKeepBtn(i), W_BAR_RUMOR + i);
         addWidget(barKeepBtn(5), W_BAR_UPGRADE);
-        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        addWidget(HH_BACK_BOTTOM, W_HH_BACK);
         return;
     }
     if (barStash) {
@@ -389,7 +389,7 @@ void Game::barWidgets() {
         if (profile.mercMet >> barMerc & 1u) addWidget(BAR_ASK_BTN, W_BAR_ASK);
     }
     addWidget(BAR_MODE_BTN, W_BAR_MODE);
-    addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+    addWidget(HH_BACK_BOTTOM, W_HH_BACK);
 }
 
 bool Game::barActivate(int id) {
@@ -596,7 +596,7 @@ void Game::drawBarRoom() {
         drawText(window, T("Who tends this bar?"), 400.f, 222.f, 20, sf::Color(240, 220, 170), true);
         drawButton(window, BAR_MAN_BTN, T("A barman"), focused(W_BAR_MAN));
         drawButton(window, BAR_WOMAN_BTN, T("A barmaid"), focused(W_BAR_WOMAN));
-        drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+        drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
         return;
     }
     const std::vector<int> seated = barSeated(profile);
@@ -654,7 +654,7 @@ void Game::drawBarRoom() {
     drawTextFit(window, seated.empty() ? T("Click the bartender or the banner. Mercenaries you hire at a campfire will sit here.")
                                        : T("Click the bartender, the banner, or sit with a mercenary."),
                 400.f, 66.f, 13, 700.f, sf::Color(220, 205, 175), true);
-    drawButton(window, {320.f, 470.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+    drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
 }
 
 // One icon from the bar_icons strip (hearts 1-5, chest, mug).
@@ -733,7 +733,7 @@ void Game::drawTrophies() {
         }
         drawText(window, F("Defeated: {0}", kills), r.left + r.width / 2.f, r.top + r.height - 18.f, 11, sf::Color(230, 220, 200), true);
     }
-    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+    drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
 }
 
 void Game::drawBarKeep() {
@@ -761,7 +761,7 @@ void Game::drawBarKeep() {
     drawText(window, F("Tavern fund: {0} gold", groupDigits(profile.barFund)), 520.f, barKeepBtn(5).top + 42.f, 13, sf::Color(255, 220, 130));
     drawBarIcon(6, barKeepBtn(1).left + 8.f, barKeepBtn(1).top + 3.f, 30.f);   // mug
     drawBarIcon(5, barKeepBtn(3).left + 8.f, barKeepBtn(3).top + 3.f, 30.f);   // chest
-    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+    drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
 }
 
 // ---------- Tavern level, the back room (dummy, dice, armorer) ----------
@@ -894,7 +894,7 @@ void Game::drawBackRoom() {
         if (!open) drawTextFit(window, F("Needs tavern level {0}", need[i]), footX, footY + 24.f, 12, 160.f, sf::Color(200, 150, 120), true);
     }
     drawText(window, F("Tavern level {0}   Fund: {1} gold", profile.barLevel, groupDigits(profile.barFund)), 400.f, 62.f, 14, sf::Color(255, 220, 130), true);
-    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+    drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
 }
 
 // One screen for the three activities: barAct 0 dummy, 1 dice, 2 armorer.
@@ -955,7 +955,7 @@ void Game::drawBarActivity() {
         }
     }
     drawWrappedFit(window, barSay, 28.f, 396.f, 14, 450.f, 60.f, sf::Color(240, 228, 200));
-    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+    drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
 }
 
 void Game::drawTavern() {
@@ -984,7 +984,7 @@ void Game::drawTavern() {
         if (stashSel < stashSlots() && profile.stash[stashSel].valid())
             drawButton(window, BAR_THROW_BTN, stashThrowArm == stashSel ? T("Press again to throw away") : T("Throw away"),
                        focused(W_BAR_THROW), true, "", 13);
-        drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+        drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
         return;
     }
     for (int i = 0; i < CLASS_COUNT; ++i) {
@@ -1039,5 +1039,5 @@ void Game::drawTavern() {
             drawTextFit(window, T(lines[i]), BAR_TALK_AREA.left + 6.f + (i / 5) * 366.f, BAR_TALK_AREA.top + 14.f * (i % 5), 13, 350.f,
                         lvl >= i + 1 ? sf::Color(255, 220, 130) : sf::Color(190, 181, 171));
     }
-    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+    drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
 }

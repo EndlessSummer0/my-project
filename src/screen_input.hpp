@@ -56,7 +56,11 @@ constexpr int AWAKE_BUILD_PAGES = BUILD_PAGES;                                  
 constexpr int REC_PAGES = 1 + BESTIARY_PAGES + BUILD_PAGES + AWAKE_BUILD_PAGES;    // records, bestiary, builds, awakened builds
 sf::FloatRect recCard(int k) { return {40.f + (k % 2) * 365.f, 74.f + (k / 2) * 124.f, 355.f, 116.f}; }
 sf::FloatRect medalCard(int i) { return {40.f + (i % 2) * 365.f, 116.f + (i / 2) * 104.f, 355.f, 96.f}; }
-sf::FloatRect hubButton(int i) { return {256.f, 155.f + 58.f * i, 288.f, 46.f}; }
+sf::FloatRect hubButton(int i) {
+    if (i == 0) return {222.f, 148.f, 356.f, 58.f};
+    if (i >= 3) return {280.f, 340.f + 49.f * (i - 3), 240.f, 37.f};
+    return {256.f, 220.f + 58.f * (i - 1), 288.f, 46.f};
+}
 sf::FloatRect heroModeButton(int i) { return {96.f + 130.f * i, 317.f, 122.f, 34.f}; }
 sf::FloatRect subMenuButton(int i) { return {16.f + 129.f * i, 362.f, 124.f, 34.f}; }
 

@@ -64,7 +64,12 @@ std::vector<EnemyKind> skinMonsterList() {
 }
 
 bool g_hubTight = false;   // nine rows (the bar is open) are packed a little closer
-sf::FloatRect hubRow(int i) { return g_hubTight ? sf::FloatRect{270.f, 98.f + 40.f * i, 260.f, 35.f} : sf::FloatRect{270.f, 104.f + 44.f * i, 260.f, 38.f}; }
+sf::FloatRect hubRow(int i) {
+    if (i == 0) return {230.f, 98.f, 340.f, 47.f};
+    const bool secondary = i >= (g_hubTight ? 6 : 5) || i == (g_hubTight ? 5 : 4);
+    return {secondary ? 285.f : 270.f, 153.f + (g_hubTight ? 39.f : 43.f) * (i - 1),
+            secondary ? 230.f : 260.f, secondary ? 31.f : 35.f};
+}
 sf::FloatRect modeRow(int i) { return {230.f, 140.f + 76.f * i, 340.f, 62.f}; }
 sf::FloatRect diffRow(int i) { return {100.f + (i / 7) * 310.f, 96.f + (i % 7) * 42.f, 290.f, 34.f}; }
 sf::FloatRect heroCard(int i) { return {28.f + (i % 2) * 236.f, 70.f + (i / 2) * 52.f, 228.f, 48.f}; }
@@ -112,18 +117,18 @@ void Game::heroesWidgets() {
         }
         case HS_MODE:
             for (int i = 0; i < 3; ++i) addWidget(modeRow(i), W_HERO_STORY + i);
-            addWidget(hhBottom(0), W_HH_BACK);
+            addWidget(HH_BACK_BOTTOM, W_HH_BACK);
             break;
         case HS_DIFF:
             for (int i = 0; i < DIFF_CHOICES; ++i) addWidget(diffRow(i), W_HH_DIFF + i);
-            addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+            addWidget(HH_BACK_BOTTOM, W_HH_BACK);
             break;
         case HS_HERO:
             for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_CLASS + i);
             if (!daily() && (profile.awakened >> menuClass & 1u)) addWidget(HH_AWAKE_TOGGLE, W_HH_AWAKE_TOGGLE);
             addWidget(HH_RELIC, W_RELIC);
             addWidget(HH_RUN, W_HH_RUN);
-            addWidget(hhBottom(0), W_HH_BACK);
+            addWidget(HH_BACK_BOTTOM, W_HH_BACK);
             addWidget(hhBottom(1), W_HH_SECRET);
             addWidget(hhBottom(2), W_HH_SKINS);
             if (profile.barUnlocked && !daily() && stashCount() > 0) addWidget(hhBottom(3), W_HH_STASH);
@@ -142,11 +147,11 @@ void Game::heroesWidgets() {
             } else {
                 for (int i = 0; i < static_cast<int>(skinMonsterList().size()); ++i) addWidget(skinMonsterCard(i), W_SK_CARD + i);
             }
-            addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+            addWidget(HH_BACK_BOTTOM, W_HH_BACK);
             break;
         case HS_SECRET:
             for (int i = 0; i < SECRET_COUNT; ++i) addWidget(secretCard(i), W_SEC_CARD + i);
-            addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+            addWidget(HH_BACK_BOTTOM, W_HH_BACK);
             break;
         case HS_UPGRADE:
             for (int i = 0; i < CLASS_COUNT; ++i) addWidget(upgradeHero(i), W_HH_UP_HERO + i);
@@ -384,7 +389,7 @@ void Game::drawHeroesMenu() {
             std::vector<int> ids = {W_HH_CAMPAIGN, W_CONTINUE, W_HH_AWAKEN, W_HOME_MEDALS, W_OPTIONS, W_RECORDS, W_HOME_BACK, W_QUIT};
             if (profile.barUnlocked) { labels.insert(labels.begin() + 3, "The Bar"); ids.insert(ids.begin() + 3, W_HH_BAR); }
             for (std::size_t i = 0; i < ids.size(); ++i)
-                drawButton(window, hubRow(static_cast<int>(i)), T(labels[i]), focused(ids[i]), ids[i] != W_CONTINUE || hasSave(), "", 15);
+                drawButton(window, hubRow(static_cast<int>(i)), T(labels[i]), focused(ids[i]), ids[i] != W_CONTINUE || hasSave(), "", i == 0 ? 22 : 15, i == 0);
             drawText(window, F("Achievements: {0} / {1}", __builtin_popcountll(profile.ach), ACH_COUNT), WIN_W / 2.f, profile.barUnlocked ? 470.f : 462.f, 12,
                      sf::Color(200, 170, 90), true);
             if (focusId == W_HH_AWAKEN) tip = T("Spend blessing points on awakened heroes and on better starting stats.");
@@ -403,7 +408,7 @@ void Game::drawHeroesMenu() {
             const char* names[] = {"Story", "Infinite", "Daily"};
             for (int i = 0; i < 3; ++i)
                 drawButton(window, modeRow(i), T(names[i]), focused(W_HERO_STORY + i), true, T(subs[i]), 20);
-            drawButton(window, hhBottom(0), T("Back"), focused(W_HH_BACK));
+            drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
             return;
         }
         case HS_DIFF: {
@@ -430,7 +435,7 @@ void Game::drawHeroesMenu() {
             else if (fd == ESCALATION_DIFFICULTY) tip = T("Enemies grow stronger with every monster you defeat.");
             else tip = T("Changes enemy strength, starting potions and the score multiplier.");
             drawWrapped(window, tip, 80.f, 396.f, 13, 640.f, 16.f, sf::Color(200, 190, 175), 3);
-            drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+            drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
             return;
         }
         case HS_HERO: {
@@ -485,9 +490,10 @@ void Game::drawHeroesMenu() {
             drawTextFit(window, T(RELICS[shownRelic].name), HH_RELIC.left + 36.f, HH_RELIC.top + 8.f, 13, HH_RELIC.width - 44.f,
                         daily() ? sf::Color(140, 130, 129) : sf::Color(241, 222, 186));
             drawButton(window, HH_RUN, T("Start Run"), focused(W_HH_RUN), classPlayable(sel), "", 18);
-            const char* bottoms[] = {"Back", "Secret Heroes", "Skins"};
-            const int bids[] = {W_HH_BACK, W_HH_SECRET, W_HH_SKINS};
-            for (int i = 0; i < 3; ++i) {
+            drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
+            const char* bottoms[] = {"", "Secret Heroes", "Skins"};
+            const int bids[] = {0, W_HH_SECRET, W_HH_SKINS};
+            for (int i = 1; i < 3; ++i) {
                 std::string label = T(bottoms[i]);
                 drawButton(window, hhBottom(i), label, focused(bids[i]), true, "", 14);
             }
@@ -510,7 +516,7 @@ void Game::drawHeroesMenu() {
                 tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + " " + F("(Awakened: {0})", T(AWAKEN_SKILLS[fc][0])) + ".  " +
                       T(c.skills[1].name) + ": " + T(c.skills[1].desc) + " " + F("(Awakened: {0})", T(AWAKEN_SKILLS[fc][1])) + ".";
             else tip = std::string(T(c.skills[0].name)) + ": " + T(c.skills[0].desc) + ".  " + T(c.skills[1].name) + ": " + T(c.skills[1].desc) + ".";
-            drawWrappedFit(window, tip, 28.f, 434.f, 13, 744.f, 50.f, sf::Color(200, 190, 175));
+            drawWrappedFit(window, tip, 216.f, 429.f, 13, 556.f, 67.f, sf::Color(200, 190, 175));
             return;
         }
         case HS_SKINS: {
@@ -570,7 +576,7 @@ void Game::drawHeroesMenu() {
                 } else tip = T("Monster skins are only a new look. Awakened monsters keep their awakened picture.");
             }
             drawWrappedFit(window, tip, 28.f, 420.f, 13, 744.f, 40.f, sf::Color(200, 190, 175));
-            drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+            drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
             return;
         }
         case HS_SECRET: {
@@ -593,7 +599,7 @@ void Game::drawHeroesMenu() {
                            sf::Color(225, 212, 245));
             drawWrappedFit(window, T("These heroes are not playable yet. Each one will be added in a later update."), 28.f, 432.f, 12, 744.f, 28.f,
                            sf::Color(170, 160, 150));
-            drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+            drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
             return;
         }
         case HS_AWAKEN: {
