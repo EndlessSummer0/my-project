@@ -5,7 +5,7 @@
 // is actually in the party, so normal runs play exactly as before.
 #pragma once
 
-const sf::Vector2f MERC_STAGE_POS[MERC_MAX] = {{78.f, 262.f}, {136.f, 290.f}};
+const sf::Vector2f MERC_STAGE_POS[MERC_MAX] = {{62.f, 234.f}, {132.f, 266.f}};
 
 bool Game::mercEnabled() const {
     return !kingActive && (mode == 0 || mode == 1) && difficulty >= 1;   // Normal, Hard (all curses), Escalation
@@ -240,15 +240,15 @@ void Game::drawMercsOnStage() {
         RS rs;
         float lunge = 0.f;
         if (mercWait[i] <= 0.f && mercLunge[i] > 0.f) lunge = std::sin(PI * (1.f - mercLunge[i] / 0.4f)) * 70.f;
-        rs.transform.translate(p + sf::Vector2f(lunge, 0.f)).scale(2.3f, 2.3f);
-        drawShadow(p + sf::Vector2f(0.f, 40.f), 22.f, 5.f);
+        rs.transform.translate(p + sf::Vector2f(lunge, 0.f)).scale(STAGE_SCALE, STAGE_SCALE);
+        drawShadow(p + sf::Vector2f(lunge, 18.f * STAGE_SCALE), 27.f, 6.f);
         drawHeroSprite(window, rs, static_cast<ClassType>(m.cls), 0.f, false, time + i * 0.7f);
         g_flash = 0.f;
         g_alpha = 1.f;
         const float w = 64.f, frac = std::clamp(static_cast<float>(m.hp) / std::max(1, st.maxHp), 0.f, 1.f);
-        window.draw(rect({w, 6.f}, sf::Color(20, 18, 24, 200), {p.x, p.y + 53.f}));
-        window.draw(rect({w * frac, 6.f}, frac > 0.5f ? sf::Color(90, 200, 110) : frac > 0.25f ? sf::Color(230, 190, 70) : sf::Color(220, 80, 70), {p.x - w / 2.f + w * frac / 2.f, p.y + 53.f}));
-        drawText(window, MERC_LORE[m.cls].name, p.x, p.y + 56.f, 11, sf::Color(225, 220, 210), true);
+        window.draw(rect({w, 6.f}, sf::Color(20, 18, 24, 200), {p.x, p.y + 63.f}));
+        window.draw(rect({w * frac, 6.f}, frac > 0.5f ? sf::Color(90, 200, 110) : frac > 0.25f ? sf::Color(230, 190, 70) : sf::Color(220, 80, 70), {p.x - w / 2.f + w * frac / 2.f, p.y + 63.f}));
+        drawText(window, MERC_LORE[m.cls].name, p.x, p.y + 66.f, 11, sf::Color(225, 220, 210), true);
     }
 }
 

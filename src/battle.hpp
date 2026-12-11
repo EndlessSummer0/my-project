@@ -1037,6 +1037,9 @@ void Game::skeletonStrike() {
 void Game::beginEnemyPhase() {
     actQueue.clear();
     for (int i = 0; i < foeCount(); ++i) if (foes()[i].alive) actQueue.push_back(i);
+    // Resolve the Queen's call after the party's damage. The King takes his first
+    // turn next round, just as when he used to arrive during the enemy phase.
+    if (!kingActive) demonKingArrives();
     actTimer = ENEMY_TURN_DELAY * spd();
 }
 
@@ -1374,7 +1377,7 @@ void Game::chooseIntent(int fi) {
         case EnemyKind::Queen:
             heavy(0);
             if (e.phase2) drain(false);
-            else if (health <= 0.5f) in = Intent::Fly;
+            else if (health <= 0.5f || e.summoned) in = Intent::Fly;
             else curse();
             break;
         case EnemyKind::Mimic:
@@ -1857,7 +1860,6 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             addShake(18.f);
             flashWhite = 0.6f;
             zoom = 1.f;
-            if (e.kind == EnemyKind::Queen && !kingActive) demonKingArrives();   // e is not used after this
             break;
     }
 }
@@ -1867,8 +1869,14 @@ void Game::enemyAct(int fi, bool projectileImpact) {
 void Game::demonKingArrives() {
     if (kingActive || foes().empty()) return;
     int qi = -1;
-    for (int i = 0; i < foeCount(); ++i)
-        if (foes()[i].kind == EnemyKind::Queen && foes()[i].alive && foes()[i].phase2 && !foes()[i].summoned) { qi = i; break; }
+    for (int i = 0; i < foeCount(); ++i) {
+        const Enemy& queen = foes()[i];
+        if (queen.kind == EnemyKind::Queen && queen.alive && queen.hp > 0 &&
+            queen.hp <= queen.maxHp / 2 && !queen.summoned) {
+            qi = i;
+            break;
+        }
+    }
     if (qi < 0) return;
     int slot = foeCount() < 3 ? foeCount() : -1;
     for (int i = 0; i < foeCount() && slot < 0; ++i)
