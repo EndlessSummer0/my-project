@@ -774,6 +774,7 @@ struct Game {
     Merc mercs[MERC_MAX];
     int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
     float mercFlash[MERC_MAX] = {};
+    float mercWait[MERC_MAX] = {}, mercLunge[MERC_MAX] = {};   // attack animation: wait, then a lunge (or a shot)
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
     int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
     int barChat = 0;               // chats had this visit (rotates the bartender's lines)

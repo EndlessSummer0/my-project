@@ -116,16 +116,26 @@ void Game::mercsAct() {
         const int lvl = mercLevel(profile.mercPoints[m.cls]);
         const int dmg = std::min(e.hp, std::max(1, static_cast<int>(dmgTo((magic ? st.mag : st.atk) * power, magic ? effMr(e) : effDef(e)))));
         e.hp -= dmg;
-        e.hitDelay = 0.15f;
+        // Animation: each mercenary acts a moment after the hero (and after the one before), then lunges or shoots.
+        const float wait = 0.5f + 0.35f * i;
+        const ClassType ct = static_cast<ClassType>(m.cls);
+        const bool ranged = ct == ClassType::Archer || ct == ClassType::Mage || ct == ClassType::Necromancer;
+        const sf::Vector2f from = MERC_STAGE_POS[i] + sf::Vector2f(24.f, -30.f);
+        const sf::Vector2f to = foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi));
+        mercWait[i] = wait;
+        mercLunge[i] = 0.4f;
+        const float land = wait + (ranged ? 0.3f : 0.18f);
+        if (ranged) projectiles.push_back(Projectile{from, to, 0.f, 0.3f, wait + 0.05f, ct == ClassType::Archer ? ProjKind::Arrow : ct == ClassType::Mage ? ProjKind::Arcane : ProjKind::DarkOrb});
+        e.hitDelay = land;
         e.hitStrength = skill ? 3.f : 1.5f;
         e.hitHeavy = skill;
         const sf::Color col = CLASSES[m.cls].color;
-        fx(skill ? FxKind::Impact : FxKind::Slash, foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi)), col, 0.3f, 0.1f);
-        floatText(foeBase(fi) + sf::Vector2f(0.f, -16.f * foeScale(fi)), std::to_string(dmg), col, skill ? 24 : 18, 0.15f);
-        audio.cue(magic ? Sfx::Charge : Sfx::Whiff, 40.f, 0.05f);
+        fx(skill ? FxKind::Impact : FxKind::Slash, to, col, 0.3f, land);
+        floatText(foeBase(fi) + sf::Vector2f(0.f, -16.f * foeScale(fi)), std::to_string(dmg), col, skill ? 24 : 18, land + 0.05f);
+        cueLater(magic ? Sfx::Charge : Sfx::Whiff, land, 40.f);
         addLog(F(skill ? "{0} strikes {1} with a skill for {2}!" : "{0} hits {1} for {2}.", MERC_LORE[m.cls].name, foeName(e), dmg));
         m.cd = skill ? std::max(1, 3 - (lvl >= 3 ? 1 : 0)) : m.cd - 1;
-        killCheck(fi, 0.3f);
+        killCheck(fi, land + 0.1f);
     }
 }
 
@@ -227,7 +237,9 @@ void Game::drawMercsOnStage() {
         g_flash = mercFlash[i] > 0.f ? mercFlash[i] * 4.f : 0.f;
         g_alpha = m.down ? 0.5f : 1.f;
         RS rs;
-        rs.transform.translate(p).scale(2.3f, 2.3f);
+        float lunge = 0.f;
+        if (mercWait[i] <= 0.f && mercLunge[i] > 0.f) lunge = std::sin(PI * (1.f - mercLunge[i] / 0.4f)) * 70.f;
+        rs.transform.translate(p + sf::Vector2f(lunge, 0.f)).scale(2.3f, 2.3f);
         drawShadow(p + sf::Vector2f(0.f, 40.f), 22.f, 5.f);
         drawHeroSprite(window, rs, static_cast<ClassType>(m.cls), 0.f, false, time + i * 0.7f);
         g_flash = 0.f;

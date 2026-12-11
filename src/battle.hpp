@@ -1609,7 +1609,7 @@ void Game::foePictureFx(int fi) {
             f.size = 46.f * foeScale(fi);
             f.dur = 0.7f;
             break;
-        case FoeFxPlace::Breath: {   // painted pointing right, flame widening away from the mouth
+        case FoeFxPlace::Breath: {   // the picture's +x points at the hero and the flame must widen away from the mouth
             const float s = foeScale(fi);
             const sf::Vector2f mouth = foePos(fi) + sf::Vector2f(-20.f * s, -13.f * s);
             f.pos = (mouth + hero) * 0.5f;
@@ -1618,7 +1618,7 @@ void Game::foePictureFx(int fi) {
             f.rot = std::atan2(d.y, d.x) * 180.f / PI;
             f.dur = 0.55f;
             f.delay = 0.f;
-            f.mirror = slot == MAGMA_POSES;   // the Magma breath was painted the other way round
+            f.mirror = slot != MAGMA_POSES;   // the Magma breath is painted with its tip at the mouth; the Fire breath the other way round
             break;
         }
     }
@@ -2399,6 +2399,10 @@ void Game::finishBattle() {
 void Game::updateBattle(float dt) {
     if (battleIntro > 0.f) battleIntro = std::max(0.f, battleIntro - dt);
     for (float& f : mercFlash) f = std::max(0.f, f - dt);
+    for (int i = 0; i < MERC_MAX; ++i) {
+        if (mercWait[i] > 0.f) mercWait[i] = std::max(0.f, mercWait[i] - dt);
+        else mercLunge[i] = std::max(0.f, mercLunge[i] - dt);
+    }
     heroLunge = std::max(0.f, heroLunge - dt);
     heroFlash = std::max(0.f, heroFlash - dt);
     auto approach = [&](float& shown, float& ghost, float target) {
