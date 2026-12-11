@@ -6,7 +6,8 @@ Read `CLAUDE.md` first, then `docs/PRUEBA_SDL3.md` (our measured prototype) and 
 
 - The game is C++17, one translation unit, about 1,900 `sf::` uses in `dungeon_sfml.cpp` and `src/*.hpp`.
 - A small prototype (`tools/sdl3_proto/`, SDL 3.2.31 + SDL_image + SDL_ttf) showed: text and plain sprites are as fast as SFML (p50 within noise); the white hit flash costs 2x only because SDL3's 2D renderer has **no custom shaders**, so each flashed sprite is drawn twice (a white silhouette texture with a custom blend mode); the flash colour matches SFML within 1-2/255; RSS is about 15 MiB higher; startup is slower. All of it on Linux software rendering. **No Windows GPU data exists.**
-- So the migration is **not** justified by speed. Possible reasons are Steam/controller support, long-term maintenance and a cleaner window layer. If you find after Stage 1 that none of these pays off, stop and write that conclusion in `docs/SDL3_RESULTADO.md`. That is a valid result.
+- The migration is **not** justified by speed. **The user's real goal is to publish the game on phones (Android first, iOS later).** SFML 2.6 has only a limited Android/iOS port; SDL3 supports both as a first-class target, so this is the reason for the port. Desktop (Windows/Steam) must keep working from the same code.
+- If after Stage 1 you find the phone goal cannot be met in a reasonable way, stop and write that in `docs/SDL3_RESULTADO.md`. That is a valid result.
 
 ## Hard rules
 
@@ -46,6 +47,18 @@ Add a small wrapper (`src/gfx.hpp`) that the game calls instead of `sf::` for dr
 - ASan/UBSan build with the random-input test reports nothing.
 - Windows cross-build (mingw-w64 posix, static) produces one exe with only system DLL imports; report exe and zip bytes against `release/DelveOrDefend-windows-candidato.zip` (25,303,574 bytes). Say clearly that it was not run on Windows.
 
+## Stage 3: phone target (after Stage 2 passes on desktop)
+
+Build an Android debug APK first (SDL3 Android project, NDK, arm64-v8a; no Play Store upload). Report what is missing for iOS (needs a Mac and Xcode, which we do not have here). Cover:
+
+- **Touch controls:** tap to select, on-screen movement for exploration (virtual stick or tap-to-walk), large buttons for battle (min 48 dp), no hover-only UI. Keyboard and gamepad must keep working.
+- **Screen:** the 800x520 game space on tall phones (notch/safe area, 19.5:9). Pick letterbox vs extra-wide margins using the existing wall texture, no stretching.
+- **Memory:** phones kill apps that use too much. Measure RSS and GPU texture MiB on an Android emulator or device if one exists. The embedded art is about 82 MB: check APK/AAB size (Play base limit 200 MB) and consider asset packs. Lazy loading and eviction are mandatory; consider smaller texture sets for low-RAM phones. Say what was not measured.
+- **Lifecycle:** pause/resume (app goes to background), autosave on pause (`saveRun`), audio stops and resumes, back button behaviour.
+- **Saves:** per-platform writable path via `SDL_GetPrefPath`; same file formats; old PC saves must load.
+- **Battery and heat:** keep the 30 fps unfocused rule, add a 30 fps option, avoid redrawing the light map every frame.
+- **Store rules to list (do not act on them):** AI-art disclosure, privacy policy, age rating, audio/font/art licences, target API level. The user decides.
+
 ## Deliverables
 
-`docs/SDL3_INVENTARIO.md`, `docs/SDL3_RESULTADO.md` (decision, tables, what is unverified), the commits per stage, and, only if Stage 2 passes, a candidate zip named `release/DelveOrDefend-windows-sdl3-candidato.zip`. Update `CLAUDE.md` in a short section. Stop and ask the user before replacing the public zip or merging.
+`docs/SDL3_INVENTARIO.md`, `docs/SDL3_RESULTADO.md` (decision, tables, what is unverified), the commits per stage, and, only if Stage 2 passes, a candidate zip named `release/DelveOrDefend-windows-sdl3-candidato.zip`. Update `CLAUDE.md` in a short section. Stop and ask the user before replacing the public zip or merging. Phone work only produces a debug APK for testing; never upload to a store.
