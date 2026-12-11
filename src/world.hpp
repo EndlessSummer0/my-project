@@ -1761,20 +1761,33 @@ void Game::buildBackground() {
     sf::RenderTexture& bg = bgTex;
     bg.clear(sf::Color::Black);
 
+    // Batch solid rectangular tiles. Flush before the irregular decorations
+    // so cracks that might cross a tile edge retain their original draw order.
+    sf::VertexArray tiles(sf::Quads);
+    const auto tileRect = [&](float x, float y, float w, float h, sf::Color color) {
+        tiles.append(sf::Vertex({x, y}, color));
+        tiles.append(sf::Vertex({x + w, y}, color));
+        tiles.append(sf::Vertex({x + w, y + h}, color));
+        tiles.append(sf::Vertex({x, y + h}, color));
+    };
+    const auto flushTiles = [&](sf::RenderTarget& target) {
+        if (tiles.getVertexCount()) {
+            target.draw(tiles);
+            tiles.clear();
+        }
+    };
     // floor slabs
     for (int ty = 1; ty < MAP_H - 1; ++ty) {
         for (int tx = 1; tx < MAP_W - 1; ++tx) {
             const float x = static_cast<float>(tx * TILE), y = static_cast<float>(ty * TILE);
             const sf::Color base = shade((tx + ty) % 2 ? r.floorA : r.floorB, R(-6, 6));
-            sf::RectangleShape s({TILE - 2.f, TILE - 2.f});
-            s.setPosition(x + 1.f, y + 1.f);
-            s.setFillColor(base);
-            bg.draw(s);
-            bg.draw(rect({TILE - 2.f, 2.f}, shade(base, 16), {x + TILE / 2.f, y + 2.f}));
-            bg.draw(rect({2.f, TILE - 2.f}, shade(base, 10), {x + 2.f, y + TILE / 2.f}));
-            bg.draw(rect({TILE - 2.f, 2.f}, shade(base, -22), {x + TILE / 2.f, y + TILE - 2.f}));
-            bg.draw(rect({2.f, TILE - 2.f}, shade(base, -16), {x + TILE - 2.f, y + TILE / 2.f}));
+            tileRect(x + 1.f, y + 1.f, TILE - 2.f, TILE - 2.f, base);
+            tileRect(x + 1.f, y + 1.f, TILE - 2.f, 2.f, tint(shade(base, 16)));
+            tileRect(x + 1.f, y + 1.f, 2.f, TILE - 2.f, tint(shade(base, 10)));
+            tileRect(x + 1.f, y + TILE - 3.f, TILE - 2.f, 2.f, tint(shade(base, -22)));
+            tileRect(x + TILE - 3.f, y + 1.f, 2.f, TILE - 2.f, tint(shade(base, -16)));
             if (R(1, 100) <= 22) {
+                flushTiles(bg);
                 sf::Vector2f a(x + RF(8, 32), y + RF(8, 32));
                 for (int k = 0; k < 3; ++k) {
                     const sf::Vector2f b = a + sf::Vector2f(RF(-8, 8), RF(-8, 8));
@@ -1782,10 +1795,13 @@ void Game::buildBackground() {
                     a = b;
                 }
             }
-            if (R(1, 100) <= 30)
+            if (R(1, 100) <= 30) {
+                flushTiles(bg);
                 bg.draw(circ(RF(1.f, 2.2f), shade(base, R(0, 1) ? 18 : -18), {x + RF(6, 34), y + RF(6, 34)}));
+            }
         }
     }
+    flushTiles(bg);
     // shadow cast by the top and left walls onto the floor
     gradientRect(bg, {TILE, TILE, (MAP_W - 2) * TILE * 1.f, 14.f}, sf::Color(0, 0, 0, 110), sf::Color(0, 0, 0, 0));
     {
@@ -1971,33 +1987,26 @@ void Game::buildBackground() {
     paint.zoneFloor();
     paint.roomFloor();
 
-    // walls: brick pattern
+    // Use the same ordered quad buffer for the solid bricks and highlights.
     for (int ty = 0; ty < MAP_H; ++ty) {
         for (int tx = 0; tx < MAP_W; ++tx) {
             if (!(tx == 0 || ty == 0 || tx == MAP_W - 1 || ty == MAP_H - 1)) continue;
             const float x = static_cast<float>(tx * TILE), y = static_cast<float>(ty * TILE);
-            sf::RectangleShape back({TILE * 1.f, TILE * 1.f});
-            back.setPosition(x, y);
-            back.setFillColor(shade(r.wall, -30));
-            bg.draw(back);
+            tileRect(x, y, TILE, TILE, shade(r.wall, -30));
             for (int row = 0; row < 4; ++row) {
                 const float off = (row + ty) % 2 ? 0.f : 10.f;
                 for (float bx = -off; bx < TILE; bx += 20.f) {
                     const float l = std::max(bx, 0.f), rgt = std::min(bx + 19.f, TILE - 1.f);
                     if (rgt <= l) continue;
                     const sf::Color bc = shade(r.wall, R(-8, 10));
-                    sf::RectangleShape b({rgt - l, 9.f});
-                    b.setPosition(x + l, y + row * 10.f);
-                    b.setFillColor(bc);
-                    bg.draw(b);
-                    sf::RectangleShape h({rgt - l, 1.f});
-                    h.setPosition(x + l, y + row * 10.f);
-                    h.setFillColor(shade(bc, 22));
-                    bg.draw(h);
+                    tileRect(x + l, y + row * 10.f, rgt - l, 9.f, bc);
+                    tileRect(x + l, y + row * 10.f, rgt - l, 1.f, shade(bc, 22));
                 }
             }
         }
     }
+    flushTiles(bg);
+
     // repeating brick tile (2x2 wall tiles) for the screen margins
     wallTex.clear(shade(r.wall, -30));
     for (int row = 0; row < 8; ++row) {
@@ -2006,16 +2015,11 @@ void Game::buildBackground() {
             const float l = std::max(bx, 0.f), rgt = std::min(bx + 19.f, 2.f * TILE);
             if (rgt <= l) continue;
             const sf::Color bc = shade(r.wall, R(-8, 10));
-            sf::RectangleShape b({rgt - l, 9.f});
-            b.setPosition(l, row * 10.f);
-            b.setFillColor(bc);
-            wallTex.draw(b);
-            sf::RectangleShape h({rgt - l, 1.f});
-            h.setPosition(l, row * 10.f);
-            h.setFillColor(shade(bc, 22));
-            wallTex.draw(h);
+            tileRect(l, row * 10.f, rgt - l, 9.f, bc);
+            tileRect(l, row * 10.f, rgt - l, 1.f, shade(bc, 22));
         }
     }
+    flushTiles(wallTex);
     wallTex.display();
 
     // darker inner edge of the wall ring gives a bit of depth

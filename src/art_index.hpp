@@ -35,22 +35,14 @@ ArtPic* Art::slot(std::string_view n) {
     }
     if (n.rfind("mon_", 0) == 0) {
         const auto stem = n.substr(4);
-        for (int i = 0; i < POSED_MONSTERS; ++i) {
-            const std::string_view kind = i == MAGMA_POSES ? "dragon_magma" : MON_NAMES[i];
-            if (stem == kind && i != MAGMA_POSES) return &monster[i];
-            if (stem.size() <= kind.size() || stem.substr(0, kind.size()) != kind || stem[kind.size()] != '_') continue;
-            const auto suffix = stem.substr(kind.size() + 1);
-            for (int f = 0; f < MP_COUNT; ++f)
-                if (suffix == MON_POSE[f]) return &monPose[i][f];
-        }
+        for (int i = 0; i < ENEMY_KINDS; ++i)
+            if (stem == MON_NAMES[i]) return &monster[i];
         return nullptr;
     }
     if (n == "badge_escalation") return &badgeEscalation;
     for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
-    for (int i = 0; i < SMITH_FRAMES; ++i) if (n == "smith_" + std::to_string(i)) return &smith[i];
     for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
     for (int i = 0; i < NODE_TYPES; ++i) if (n == std::string("map_") + NODE[i]) return &node[i];
     for (int i = 0; i < FXA_COUNT; ++i) if (n == std::string("fx_") + FX[i]) return &fx[i];
-    for (int i = 0; i < THEME_COUNT; ++i) if (n == std::string("bg_") + BG_NAMES[i]) return &bg[i];
     return nullptr;
 }
