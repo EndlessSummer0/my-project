@@ -170,3 +170,27 @@ Redraw ONLY the SPECIAL pose of this hero. It must look clearly different from t
 jump with a spinning slash, a bright arc of light, blades far from the body. Keep the same face,
 colours, costume and size. Transparent background, no text, no shadow.
 ```
+
+
+---
+
+## 2a (new version). Bar background WITHOUT tables
+
+The first bar background has two round tables with lanterns. The user wants a bar with **no tables**. Everything else in the first one is good (the fireplace, the stairs, the counter on the right, the warm light). The seated mercenary poses (`merc_sit_*`) already bring their own small stool and side table, so the floor must stay **empty**.
+
+```
+Same bar as before, as a 1536 x 1024 pixel-art background (same style, same warm light, same colours).
+Keep: the fireplace on the left, the barrels, the stairs in the middle, the notice board, the hanging
+lanterns, and the long wooden counter on the right with the shelves and bottles behind it.
+Change: NO tables, NO stools, NO chairs and NO benches on the floor. No people. The floor in the
+front half of the picture (from about 60% down to the bottom) must be a wide, clear, empty stone
+floor, with nothing standing on it, so that I can place characters on it. A little floor detail
+(cracks, a rug at the edge) is fine, but keep the middle of that strip plain.
+Do not draw any stools in front of the counter either. No text, no frames.
+```
+
+Send two files if you can:
+1. `bar_bg.png`, the empty version above.
+2. The same picture with the counter drawn once more on top (no changes), only if it is easy. If not, skip it, the game handles that part.
+
+Seat positions I will use (fractions of the width, feet at about 75% down): 0.22, 0.47, 0.65, 0.84. Keep the floor clear around those places.

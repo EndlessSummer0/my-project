@@ -3,6 +3,7 @@
 // (made by tools/embed_art.cpp). Without them the game falls back to the
 // shapes in sprites.hpp, so it always runs.
 #pragma once
+#include <map>
 #include <string_view>
 #include "data.hpp"
 #include "service_motion_data.hpp"
@@ -246,6 +247,27 @@ struct Art {
         return portrait.ok ? &portrait : nullptr;
     }
     void freePortrait() { portrait = ArtPic{}; portraitKey = -1; }
+
+    // Pictures with no fixed slot (the bar, the seated and resting mercenaries, the bartender), loaded the first time they are
+    // asked for and dropped together by freeLazy() (when you leave the bar). At most 16 are kept.
+    std::map<std::string, ArtPic> lazy;
+    const ArtPic* lazyPic(const std::string& name) {
+        if (!on()) return nullptr;
+#ifdef DUNGEON_EMBED_ART
+        auto it = lazy.find(name);
+        if (it == lazy.end()) {
+            if (lazy.size() >= 16) lazy.clear();
+            ArtPic pic;
+            for (const auto& blob : ART_BLOBS)
+                if (name == blob.name) { loadPic(blob, &pic); break; }
+            it = lazy.emplace(name, std::move(pic)).first;
+        }
+        return it->second.ok ? &it->second : nullptr;
+#else
+        return nullptr;
+#endif
+    }
+    void freeLazy() { lazy.clear(); }
 
     ArtPic* slot(std::string_view name);
 

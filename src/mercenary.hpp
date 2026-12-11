@@ -197,9 +197,17 @@ void Game::drawMercStrip() {
     if (c < 0) return;
     window.draw(rect({MERC_STRIP.width, MERC_STRIP.height}, sf::Color(14, 12, 18, 235), {MERC_STRIP.left + MERC_STRIP.width / 2.f, MERC_STRIP.top + MERC_STRIP.height / 2.f}));
     drawCard(window, MERC_STRIP, false, true, CLASSES[c].color);
-    RS rs;
-    rs.transform.translate(MERC_STRIP.left + 40.f, MERC_STRIP.top + 36.f).scale(1.5f, 1.5f);
-    drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time);
+    if (const ArtPic* rest = g_art.lazyPic(std::string("merc_rest_") + Art::HERO_NAMES[c])) {
+        sf::Sprite sp(rest->tex);
+        sp.setOrigin(rest->anchor);
+        sp.setScale(0.27f, 0.27f);
+        sp.setPosition(MERC_STRIP.left + 42.f, MERC_STRIP.top + MERC_STRIP.height - 4.f);
+        window.draw(sp);
+    } else {
+        RS rs;
+        rs.transform.translate(MERC_STRIP.left + 40.f, MERC_STRIP.top + 36.f).scale(1.5f, 1.5f);
+        drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time);
+    }
     drawText(window, std::string(MERC_LORE[c].name) + " - " + T(CLASSES[c].name), MERC_STRIP.left + 84.f, MERC_STRIP.top + 8.f, 17, CLASSES[c].color);
     const int lvl = mercLevel(profile.mercPoints[c]);
     drawTextFit(window, F("Rests by the fire. Hire for this run. Affinity {0}.", lvl),
@@ -281,8 +289,11 @@ sf::FloatRect barSlot(int i) { return {520.f, 100.f + 70.f * i, 240.f, 62.f}; }
 constexpr int W_BAR_KEEP = 3140, W_BAR_SEAT = 3141, W_BAR_RUMOR = 3145, W_BAR_DRINK = 3146, W_BAR_CHAT = 3147,
               W_BAR_STASHB = 3148, W_BAR_CHANGE = 3149, W_BAR_MAN = 3150, W_BAR_WOMAN = 3151;
 constexpr int BAR_SEATS = 4;
-const sf::FloatRect BAR_KEEP_RECT(330.f, 96.f, 140.f, 170.f);
-sf::FloatRect barSeatRect(int i) { static const float xs[BAR_SEATS] = {70.f, 230.f, 450.f, 610.f}; return {xs[i], 318.f, 120.f, 128.f}; }
+// The painted bar (1536x1024) is fitted to the 800-wide screen: game x = px * BAR_S, game y = BAR_Y0 + py * BAR_S.
+constexpr float BAR_S = 800.f / 1536.f, BAR_Y0 = (520.f - 1024.f * BAR_S) / 2.f;
+constexpr float BAR_SEAT_PX[BAR_SEATS] = {340.f, 722.f, 993.f, 1296.f}, BAR_FEET_PY = 775.f;   // where each mercenary's feet go
+const sf::FloatRect BAR_KEEP_RECT(585.f, 124.f, 140.f, 100.f);                              // the bartender, behind the counter
+sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 60.f, BAR_Y0 + BAR_FEET_PY * BAR_S - 112.f, 120.f, 124.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
 
@@ -339,6 +350,7 @@ void Game::barWidgets() {
 bool Game::barActivate(int id) {
     if (id == W_BAR_MAN || id == W_BAR_WOMAN) {
         profile.bartender = id == W_BAR_MAN ? 1 : 2;
+        barPoseKind = 1; barPoseUntil = time + 2.5f;
         barPlace = 1;
         barSay = F("Welcome. I am {0}. Ask me anything, or sit with your friends.", profile.bartender == 1 ? "Garrick" : "Marla");
         focusId = -1;
@@ -346,7 +358,7 @@ bool Game::barActivate(int id) {
         saveProfile();
         return true;
     }
-    if (id == W_BAR_KEEP) { barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_KEEP) { barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
     if (id >= W_BAR_SEAT && id < W_BAR_SEAT + BAR_SEATS) {
         const std::vector<int> seated = barSeated(profile);
         const std::size_t at = static_cast<std::size_t>(id - W_BAR_SEAT);
@@ -363,6 +375,7 @@ bool Game::barActivate(int id) {
     if (id == W_BAR_DRINK) {
         if (profile.drink) { barSay = T("You already have one waiting for your next run."); audio.play(Sfx::Error); return true; }
         profile.drink = true;
+        barPoseKind = 2; barPoseUntil = time + 2.5f;
         barSay = F("Here you go. It will be waiting for your next run. The {0} gold comes out of your starting purse.", BAR_DRINK_GOLD);
         audio.play(Sfx::Click);
         saveProfile();
@@ -453,29 +466,54 @@ static void drawBartenderFigure(sf::RenderTarget& t, float x, float y, float k, 
 }
 
 void Game::drawBarRoom() {
+    const ArtPic* bgp = g_art.lazyPic("bg_bar");
     auto box = [&](float x, float y, float w, float h, sf::Color c) {
         sf::RectangleShape r({w, h});
         r.setPosition(x, y);
         r.setFillColor(c);
         window.draw(r);
     };
-    box(0.f, 0.f, 800.f, 300.f, sf::Color(52, 36, 30));              // back wall
-    for (int i = 0; i < 16; ++i) box(i * 50.f, 0.f, 2.f, 300.f, sf::Color(40, 28, 24));
-    box(0.f, 300.f, 800.f, 220.f, sf::Color(70, 50, 36));            // floor
-    for (int i = 0; i < 9; ++i) box(0.f, 300.f + i * 26.f, 800.f, 2.f, sf::Color(56, 40, 30));
-    for (int s = 0; s < 2; ++s) {                                    // shelves with bottles
-        const float sy = 112.f + 54.f * s;
-        box(90.f, sy + 36.f, 620.f, 6.f, sf::Color(96, 66, 42));
-        for (int b = 0; b < 15; ++b) {
-            const sf::Color c = (b + s) % 3 == 0 ? sf::Color(70, 130, 90) : (b + s) % 3 == 1 ? sf::Color(150, 70, 60) : sf::Color(100, 110, 150);
-            box(104.f + b * 40.f, sy + 10.f + (b % 2) * 4.f, 12.f, 26.f - (b % 2) * 4.f, c);
+    if (bgp) {
+        sf::Sprite bg(bgp->tex);
+        bg.setScale(BAR_S, BAR_S);
+        bg.setPosition(0.f, BAR_Y0);
+        window.draw(bg);
+        if (profile.bartender != 0) {   // the bartender stands behind the counter: draw him, then the counter again over his legs
+            const char* who = profile.bartender == 1 ? "man" : "woman";
+            const char* pose = (time < barPoseUntil && barPoseKind == 1) ? "wave" : (time < barPoseUntil && barPoseKind == 2) ? "pour"
+                             : std::fmod(time, 16.f) > 12.f ? "polish" : "idle";
+            const ArtPic* bp = g_art.lazyPic(std::string("bartender_") + who + "_" + pose);
+            if (bp) {
+                sf::Sprite sp(bp->tex);
+                sp.setOrigin(bp->anchor);
+                sp.setScale(BAR_S * 1.15f, BAR_S * 1.15f);
+                sp.setPosition(1270.f * BAR_S, BAR_Y0 + 480.f * BAR_S);
+                window.draw(sp);
+                sf::Sprite counter(bgp->tex, sf::IntRect(1030, 425, 506, 200));
+                counter.setScale(BAR_S, BAR_S);
+                counter.setPosition(1030.f * BAR_S, BAR_Y0 + 425.f * BAR_S);
+                window.draw(counter);
+            }
         }
-    }
-    box(70.f, 262.f, 660.f, 46.f, sf::Color(108, 74, 46));           // the counter
-    box(70.f, 262.f, 660.f, 6.f, sf::Color(150, 106, 66));
-    if (profile.bartender != 0) {
-        drawBartenderFigure(window, 400.f, 268.f, 2.4f, profile.bartender == 2, time);
-        box(70.f, 276.f, 660.f, 32.f, sf::Color(96, 66, 42));
+    } else {
+        box(0.f, 0.f, 800.f, 300.f, sf::Color(52, 36, 30));              // back wall
+        for (int i = 0; i < 16; ++i) box(i * 50.f, 0.f, 2.f, 300.f, sf::Color(40, 28, 24));
+        box(0.f, 300.f, 800.f, 220.f, sf::Color(70, 50, 36));            // floor
+        for (int i = 0; i < 9; ++i) box(0.f, 300.f + i * 26.f, 800.f, 2.f, sf::Color(56, 40, 30));
+        for (int s = 0; s < 2; ++s) {                                    // shelves with bottles
+            const float sy = 112.f + 54.f * s;
+            box(90.f, sy + 36.f, 620.f, 6.f, sf::Color(96, 66, 42));
+            for (int b = 0; b < 15; ++b) {
+                const sf::Color c = (b + s) % 3 == 0 ? sf::Color(70, 130, 90) : (b + s) % 3 == 1 ? sf::Color(150, 70, 60) : sf::Color(100, 110, 150);
+                box(104.f + b * 40.f, sy + 10.f + (b % 2) * 4.f, 12.f, 26.f - (b % 2) * 4.f, c);
+            }
+        }
+        box(70.f, 262.f, 660.f, 46.f, sf::Color(108, 74, 46));           // the counter
+        box(70.f, 262.f, 660.f, 6.f, sf::Color(150, 106, 66));
+        if (profile.bartender != 0) {
+            drawBartenderFigure(window, BAR_KEEP_RECT.left + BAR_KEEP_RECT.width / 2.f, 268.f, 2.4f, profile.bartender == 2, time);
+            box(70.f, 276.f, 660.f, 32.f, sf::Color(96, 66, 42));
+        }
     }
     drawTitle(T("The Bar"), 18.f, 32, sf::Color(235, 190, 90));
     if (profile.bartender == 0) {
@@ -491,12 +529,22 @@ void Game::drawBarRoom() {
         const int c = seated[i];
         const sf::FloatRect r = barSeatRect(static_cast<int>(i));
         const bool hot = focused(W_BAR_SEAT + static_cast<int>(i));
-        box(r.left + 20.f, r.top + 84.f, 80.f, 8.f, sf::Color(100, 70, 44));   // a stool
-        box(r.left + 56.f, r.top + 92.f, 8.f, 34.f, sf::Color(80, 56, 36));
-        RS rs;
-        rs.transform.translate(r.left + 60.f, r.top + 74.f).scale(2.f, 2.f);
-        drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time + c);
-        drawText(window, MERC_LORE[c].name, r.left + 60.f, r.top + 128.f, 14, hot ? sf::Color(255, 235, 160) : CLASSES[c].color, true);
+        const ArtPic* sit = bgp ? g_art.lazyPic(std::string("bar_sit_") + Art::HERO_NAMES[c]) : nullptr;
+        if (sit) {   // painted pose with its own stool: feet on the floor line of the picture
+            sf::Sprite sp(sit->tex);
+            sp.setOrigin(sit->anchor);
+            sp.setScale(BAR_S * 1.1f, BAR_S * 1.1f);
+            sp.setPosition(BAR_SEAT_PX[i] * BAR_S, BAR_Y0 + BAR_FEET_PY * BAR_S);
+            if (hot) sp.setColor(sf::Color(255, 245, 210));
+            window.draw(sp);
+        } else {
+            box(r.left + 20.f, r.top + 84.f, 80.f, 8.f, sf::Color(100, 70, 44));   // a stool
+            box(r.left + 56.f, r.top + 92.f, 8.f, 34.f, sf::Color(80, 56, 36));
+            RS rs;
+            rs.transform.translate(r.left + 60.f, r.top + 74.f).scale(2.f, 2.f);
+            drawHeroSprite(window, rs, static_cast<ClassType>(c), 0.f, false, time + c);
+        }
+        drawText(window, MERC_LORE[c].name, r.left + 60.f, r.top + (sit ? 120.f : 128.f), 14, hot ? sf::Color(255, 235, 160) : CLASSES[c].color, true);
         if (hot) {
             sf::RectangleShape o({r.width, r.height + 18.f});
             o.setPosition(r.left, r.top);
@@ -514,6 +562,7 @@ void Game::drawBarRoom() {
         o.setOutlineThickness(2.f);
         window.draw(o);
     }
+    box(0.f, 62.f, 800.f, 24.f, sf::Color(10, 8, 12, 150));
     drawTextFit(window, seated.empty() ? T("Click the bartender. Mercenaries you hire at a campfire will sit here.")
                                        : T("Click the bartender, or sit with a mercenary."),
                 400.f, 66.f, 13, 700.f, sf::Color(220, 205, 175), true);
@@ -524,7 +573,11 @@ void Game::drawBarKeep() {
     drawTitle(profile.bartender == 1 ? "Garrick" : "Marla", 18.f, 32, sf::Color(235, 190, 90));
     drawCard(window, {28.f, 70.f, 440.f, 140.f}, false, true, sf::Color(150, 110, 60));
     drawWrappedFit(window, barSay.empty() ? T("What can I get you?") : barSay, 44.f, 84.f, 15, 408.f, 114.f, sf::Color(240, 228, 200));
-    drawBartenderFigure(window, 250.f, 480.f, 3.5f, profile.bartender == 2, time);
+    if (const ArtPic* pp = g_art.lazyPic(profile.bartender == 2 ? "bartender_woman_portrait" : "bartender_man_portrait")) {
+        sf::Sprite sp(pp->tex);
+        sp.setPosition(120.f, 218.f);
+        window.draw(sp);
+    } else drawBartenderFigure(window, 250.f, 480.f, 3.5f, profile.bartender == 2, time);
     const std::string labels[5] = {T("Hear a rumor"),
                                    profile.drink ? T("Drink ready") : F("Buy a drink ({0} gold)", BAR_DRINK_GOLD),
                                    T("Chat"), F("Stash ({0}/{1})", stashCount(), stashSlots()), T("Change bartender")};

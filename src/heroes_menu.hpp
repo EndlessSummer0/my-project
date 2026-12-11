@@ -109,7 +109,7 @@ void Game::heroesBack() {
         case HS_AWAKEN: heroStep = HS_HUB; break;
         case HS_BAR:
             if (barPlace != 0) { barPlace = 0; barStash = false; barSay.clear(); }
-            else heroStep = HS_HUB;
+            else { heroStep = HS_HUB; g_art.freeLazy(); }
             break;
         case HS_UPGRADE: heroStep = HS_AWAKEN; break;
     }

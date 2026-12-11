@@ -771,6 +771,8 @@ struct Game {
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
     int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
     int barChat = 0;               // chats had this visit (rotates the bartender's lines)
+    int barPoseKind = 0;           // bartender pose: 0 idle, 1 wave, 2 pour (polish comes by itself)
+    float barPoseUntil = 0.f;      // when the wave or pour ends
     std::string barSay;            // what the bartender just said
     bool barStash = false;         // bar screen shows the stash instead of the mercenaries
     int stashSel = 0;              // stash slot selected in the bar
