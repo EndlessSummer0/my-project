@@ -2985,11 +2985,14 @@ void checkMercenaries(Game& game) {
     game.startFromMenu(static_cast<int>(ClassType::Swordsman));
     const int potionsWithDrink = game.hero.cons[C_POTION], goldWithDrink = game.hero.gold;
     assert(!game.profile.drink);   // used up by the run
+    game.state = State::Menu;
+    game.startFromMenu(static_cast<int>(ClassType::Swordsman));   // the same run with no drink
+    assert(game.hero.cons[C_POTION] == potionsWithDrink - 1 && game.hero.gold == goldWithDrink + BAR_DRINK_GOLD);
     game.profile.drink = true;
-    game.mode = 2;                 // the Daily keeps it for later
+    game.mode = 2;                 // the Daily keeps the drink for later
     game.state = State::Menu;
     game.startFromMenu(static_cast<int>(ClassType::Swordsman));
-    assert(game.profile.drink && game.hero.cons[C_POTION] == potionsWithDrink - 1 && game.hero.gold == goldWithDrink + BAR_DRINK_GOLD);
+    assert(game.profile.drink);
     game.profile.drink = false;
     game.mode = 0;
     game.resetMercs();
