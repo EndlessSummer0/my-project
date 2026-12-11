@@ -555,9 +555,9 @@ void Game::drawHeroesMenu() {
                 }
                 drawPanel(window, SKIN_PANEL);
                 heroFigure(sel, {SKIN_PANEL.left + SKIN_PANEL.width / 2.f, 190.f}, 2.6f, false, false, false);
-                drawTextFit(window, T(CLASSES[sel].name), SKIN_PANEL.left + SKIN_PANEL.width / 2.f, 221.f, 17, SKIN_PANEL.width - 16.f,
+                drawTextFit(window, T(CLASSES[sel].name), SKIN_PANEL.left + SKIN_PANEL.width / 2.f, 244.f, 17, SKIN_PANEL.width - 16.f,
                             CLASSES[sel].color, true);
-                drawTextFit(window, F("Costume: {0}", T(SKIN_NAMES[profile.skin[sel]])), SKIN_PANEL.left + SKIN_PANEL.width / 2.f, 246.f, 13,
+                drawTextFit(window, F("Costume: {0}", T(SKIN_NAMES[profile.skin[sel]])), SKIN_PANEL.left + SKIN_PANEL.width / 2.f, 270.f, 13,
                             SKIN_PANEL.width - 16.f, sf::Color(230, 220, 200), true);
                 const int next = (profile.skin[sel] + 1) % SKIN_COUNT;
                 const bool can = skinUnlocked(sel, next);
