@@ -310,3 +310,17 @@ design as the pet idle (attach the pet idle and the Tamer). One sheet of 3 cells
 
 **The other 5 secret heroes** (Shadow Duelist, Alchemist, Bard, Gambler, Fallen Hero) still need their concept sheets first
 (section 5 of this file). The movement set comes after you approve each concept.
+
+---
+
+## Taberna V4: dos piezas que faltan
+
+### A) Placa de trofeo del Rey Mimo (Mimic King)
+Adjunta `Trofeos-Taberna.png` (las 12 placas) y `mon_mimic_king` (la imagen del jefe).
+
+> Usando EXACTAMENTE el estilo de las 12 placas adjuntas (marco de madera oscura con borde de bronce, medallón redondo con fondo oscuro, placa de latón vacía abajo), dibuja UNA placa más para el **Rey Mimo (Mimic King)**: el retrato del jefe adjunto, de busto, mirando de frente o 3/4, dentro del medallón. Mismo tamaño y proporciones, 128x128 px de lienzo, pixel art, fondo transparente, sin texto, sin letras en la placa de latón, sin marco extra. Entrégala como PNG individual `trophy_mimic_king.png`.
+
+### B) Tabernera: pose de risa limpia (`bartender_woman_laugh`)
+Adjunta la `bartender_woman_laugh.png` actual y `bartender_woman_idle.png`.
+
+> Repinta la pose de risa de la tabernera: misma composición, misma ropa y mismo tamaño (256x256, fondo transparente, pivote en los pies a (128,232)), pero con la cara LIMPIA: mejillas y párpados en tonos planos de pixel art, sin puntitos ni ruido sueltos, ojos cerrados con una línea clara, boca abierta riendo. Sin texto. Entrégala como PNG `bartender_woman_laugh.png`.

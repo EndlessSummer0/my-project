@@ -378,11 +378,11 @@ bool Game::barActivate(int id) {
         audio.play(Sfx::Click);
         return true;
     }
-    if (id == W_BAR_RUMOR) { barSay = T(BAR_RUMORS[profile.barVisits % BAR_RUMOR_COUNT]); audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_RUMOR) { barSay = T(BAR_RUMORS[profile.barVisits % BAR_RUMOR_COUNT]); barPoseKind = 3; barPoseUntil = time + 3.f; audio.play(Sfx::Click); return true; }
     if (id == W_BAR_DRINK) {
         if (profile.drink) { barSay = T("You already have one waiting for your next run."); audio.play(Sfx::Error); return true; }
         profile.drink = true;
-        barPoseKind = 2; barPoseUntil = time + 2.5f;
+        barPoseKind = 4; barPoseUntil = time + 3.f;
         barSay = F("Here you go. It will be waiting for your next run. The {0} gold comes out of your starting purse.", BAR_DRINK_GOLD);
         audio.play(Sfx::Click);
         saveProfile();
@@ -489,6 +489,7 @@ void Game::drawBarRoom() {
         if (profile.bartender != 0) {   // the bartender stands behind the counter: draw him, then the counter again over his legs
             const char* who = profile.bartender == 1 ? "man" : "woman";
             const char* pose = (time < barPoseUntil && barPoseKind == 1) ? "wave" : (time < barPoseUntil && barPoseKind == 2) ? "pour"
+                             : (time < barPoseUntil && barPoseKind == 3) ? "laugh" : (time < barPoseUntil && barPoseKind == 4) ? "offer_mug"
                              : std::fmod(time, 16.f) > 12.f ? "polish" : "idle";
             const ArtPic* bp = g_art.lazyPic(std::string("bartender_") + who + "_" + pose);
             if (bp) {
@@ -647,10 +648,23 @@ void Game::drawTrophies() {
             drawText(window, "???", r.left + r.width / 2.f, r.top + r.height - 22.f, 13, sf::Color(140, 130, 120), true);
             continue;
         }
-        RS rs;
-        rs.transform.translate(r.left + r.width / 2.f, r.top + r.height * 0.62f).scale(1.0f, 1.0f);
-        drawEnemySprite(window, rs, static_cast<EnemyKind>(i), time + i * 0.7f);
-        drawTextFit(window, T(st.name), r.left + r.width / 2.f, r.top + 4.f, 12, r.width - 8.f, st.deathColor, true);
+        // painted wooden plaque (one atlas, 3 x 4 plaques of 128 px) when the boss has one; the live sprite otherwise
+        static const int PLAQUE[ENEMY_KINDS] = {-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, 1, -1, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, 2};
+        const ArtPic* atlas = PLAQUE[i] >= 0 ? g_art.lazyPic("bar_trophies") : nullptr;
+        if (atlas) {
+            const int pi = PLAQUE[i];
+            const float sc = std::min(r.width - 4.f, r.height - 44.f) / 128.f;
+            sf::Sprite ps(atlas->tex, sf::IntRect((pi % 3) * 128, (pi / 3) * 128, 128, 128));
+            ps.setScale(sc, sc);
+            ps.setPosition(r.left + (r.width - 128.f * sc) / 2.f, r.top + 22.f + (r.height - 44.f - 128.f * sc) / 2.f);
+            window.draw(ps);
+            drawTextFit(window, T(st.name), r.left + r.width / 2.f, r.top + 4.f, 12, r.width - 8.f, st.deathColor, true);
+        } else {
+            RS rs;
+            rs.transform.translate(r.left + r.width / 2.f, r.top + r.height * 0.62f).scale(1.0f, 1.0f);
+            drawEnemySprite(window, rs, static_cast<EnemyKind>(i), time + i * 0.7f);
+            drawTextFit(window, T(st.name), r.left + r.width / 2.f, r.top + 4.f, 12, r.width - 8.f, st.deathColor, true);
+        }
         drawText(window, F("Defeated: {0}", kills), r.left + r.width / 2.f, r.top + r.height - 18.f, 11, sf::Color(230, 220, 200), true);
     }
     drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
@@ -660,7 +674,13 @@ void Game::drawBarKeep() {
     drawTitle(profile.bartender == 1 ? "Garrick" : "Marla", 18.f, 32, sf::Color(235, 190, 90));
     drawCard(window, {28.f, 70.f, 440.f, 140.f}, false, true, sf::Color(150, 110, 60));
     drawWrappedFit(window, barSay.empty() ? T("What can I get you?") : barSay, 44.f, 84.f, 15, 408.f, 114.f, sf::Color(240, 228, 200));
-    if (const ArtPic* pp = g_art.lazyPic(profile.bartender == 2 ? "bartender_woman_portrait" : "bartender_man_portrait")) {
+    const char* keepPose = time >= barPoseUntil ? nullptr : barPoseKind == 3 ? "laugh" : barPoseKind == 4 ? "offer_mug" : nullptr;
+    const ArtPic* kp = keepPose ? g_art.lazyPic(std::string("bartender_") + (profile.bartender == 2 ? "woman_" : "man_") + keepPose) : nullptr;
+    if (kp) {   // laughing at his own rumour, or holding out the mug you just paid for (same 256 px frame as the portrait, feet at its bottom)
+        sf::Sprite sp(kp->tex);
+        sp.setPosition(120.f, 218.f);
+        window.draw(sp);
+    } else if (const ArtPic* pp = g_art.lazyPic(profile.bartender == 2 ? "bartender_woman_portrait" : "bartender_man_portrait")) {
         sf::Sprite sp(pp->tex);
         sp.setPosition(120.f, 218.f);
         window.draw(sp);
