@@ -1,0 +1,154 @@
+# Art prompts, part 9: what is still missing
+
+Prompts for ChatGPT. Same rules as before: PNG, **transparent background**, **no text**, **no frames**,
+no ground shadow, pixel-art style with dark outlines, readable at small size.
+
+How to use (keep it simple):
+
+- Paste the **Start line** first, then one prompt at a time.
+- Upload the reference picture named in the prompt, so faces and colours stay the same.
+- If something is unclear, ChatGPT should **ask me before drawing**.
+- Send each finished picture in a **new message** to Claude (pictures sent mid-turn are not saved).
+
+```
+Start line: You are drawing art for a pixel-art dark fantasy dungeon game. Always: transparent background,
+no text, no frame, no ground shadow, dark outlines, same style as the pictures I attach. If anything is
+unclear, ask me a short question before drawing. Draw only what I ask, one sheet per message.
+```
+
+## What we already have (do not redraw)
+
+All 12 heroes, 12 base monsters, 7 mini-bosses and 4 bosses with 24-frame animations; hero portraits (normal
+and awakened); Gran Salon skins; Salas V2 for Cellar, Catacombs, Hall, Forge, Lair, Hellgate and Throne.
+
+## 1. Rooms still missing: Swamp Den and Haunted Crypt (Salas V2, delivery 2 of 5)
+
+The prompts already exist in `art/ART_PROMPTS_8.md`, section 3 (zones **Swamp Den** and **Haunted Crypt**,
+prompts A tiles, B doors, C furniture). Send those two zones, six pictures in total:
+`swamp_tiles.png`, `swamp_doors.png`, `swamp_props.png`, `crypt_tiles.png`, `crypt_doors.png`, `crypt_props.png`.
+Attach one finished room from another zone (for example the Forge) as the style reference.
+
+## 2. The bar (Heroes Mode hub)
+
+A warm tavern the hero owns. Mercenaries you unlocked appear here. Cosy, lantern light, wood and stone.
+
+### 2a. Bar background (save as `bar_bg.png`)
+
+```
+Draw the inside of a small fantasy tavern as a wide background, 1536 x 1024, front view. A long wooden
+bar counter on the right with bottles and mugs, a stone fireplace on the left, round tables with stools in
+the middle, a staircase going up at the back, hanging lanterns, barrels, a wanted board on the wall, a
+quiet warm orange glow. Leave the floor in front of the counter and tables EMPTY so characters can be
+placed on top later. Pixel-art style, dark outlines, soft top-left lighting. No text, no characters.
+```
+
+### 2b. Bar furniture, separate pieces (save as `bar_props.png`)
+
+```
+One sheet, a neat grid of separate cut-out pieces on a transparent background, each in its own equal
+cell (192 x 192 px), no overlaps: a round table, a stool, a long bench, a barrel, a mug, a stack of
+crates (this is the STASH where the hero stores one item between runs), a notice board, a hanging
+lantern, a small stage corner for a bard, a door with a bell. Pixel-art tavern style, dark outlines,
+soft top-left lighting, no text, no characters.
+```
+
+### 2c. The bartender: one man and one woman (the player chooses)
+
+Same size as the heroes (about 40 game units tall, facing right, feet on the same line). Do the man
+first, then the woman, with the same costume style and apron.
+
+```
+Pixel-art game NPC, full body, facing right, transparent background, no text, no frame, no shadow.
+A friendly tavern BARTENDER (MAN): broad, short beard, rolled sleeves, white shirt, brown apron, a cloth
+over the shoulder. One sheet with 4 views in a row: idle (hands on the counter), polishing a mug,
+pouring a drink, waving hello. Same pixel-art style, outline and size as the heroes (attached reference:
+the Paladin and the Archer idle pictures).
+```
+
+```
+Same as above but a BARTENDER (WOMAN): hair tied back, rolled sleeves, white blouse, dark red apron,
+a bar towel in one hand. Same 4 views, same size, same style.
+```
+
+Also ask for a small **bartender portrait** (bust, 512 x 512) for each, for the bar talk window.
+
+## 3. Mercenaries resting at the campfire (12 heroes)
+
+At some campfires a hero rests beside the fire and offers to join. One picture per hero: sitting or
+leaning, relaxed, weapon set down beside them, facing right toward the fire. Same size and colours
+as that hero's idle picture (upload `hero_<name>_idle.png`).
+
+```
+Use the attached pixel-art hero as the reference. Draw the SAME hero RESTING at a campfire: sitting on
+the ground (or leaning on a log), weapon laid beside them, relaxed but alert, facing right. Keep exactly
+the same face, hair, colours and costume. Same size and outline style as the reference. Transparent
+background, no text, no fire (the game draws the fire), no ground shadow. Hero:
+```
+
+Save as `merc_rest_<hero>.png` for: swordsman, archer, berserker, mage, rogue, paladin, samurai, lancer,
+spellblade, martial artist, necromancer, runesmith (4 heroes per message works best).
+
+## 4. Small icons for the new menus (one sheet, 96 x 96 each)
+
+```
+One sheet, a grid of 96 x 96 px pixel-art icons on a transparent background, dark outlines, no text:
+5 affinity hearts in a row (level 1 pale and small, level 5 golden and glowing); a wooden crate (stash);
+a mug; a handshake (hire); a sword with a gold spark (gear upgrade); a golden glow star (awakening);
+a speech bubble (talk); a "use skill now" lightning bolt; a padlock; a small tamer's paw print.
+```
+
+## 5. Secret heroes (concept sheets first, I approve before the poses)
+
+The **Dual-wield swordsman** and the **Monster tamer** prompts are in `art/ART_PROMPTS_8.md`, section 5a.
+These are the five still missing. Same size and style as the 12 heroes (attach the Rogue and the Mage
+as references). Each sheet: idle, attack, skill.
+
+```
+Pixel-art game hero, full body, facing right, transparent background, no text, no frame, no ground shadow.
+SHADOW DUELIST: slim, long dark coat, half mask, one thin rapier held back in a parrying stance, a
+faint violet afterimage behind. Views: idle, attack (a quick riposte), skill (a parry with a violet flash).
+```
+
+```
+Same rules. ALCHEMIST: goggles, leather apron, bandolier of glowing coloured flasks in green, red and
+blue, a bubbling flask in hand. Views: idle, attack (throws a flask), skill (a big mixed flask bursting
+in rainbow colours).
+```
+
+```
+Same rules. BARD: feathered cap, bright cloak, a lute on the back, a lively smile. Views: idle,
+attack (strikes a chord with a sound wave), skill (a song with floating golden notes).
+```
+
+```
+Same rules. GAMBLER: top hat, waistcoat, a cheeky grin, two dice and cards in hand, a coin spinning
+above one finger. Views: idle, attack (flips a coin and strikes), skill (a fan of cards flying out).
+```
+
+```
+Same rules. FALLEN HERO: a once-bright knight now dark, cracked silver armour with a black cape, a
+broken crown helm, red-glowing eyes, a notched sword trailing dark ash. Views: idle, attack, skill
+(a dark red slash).
+```
+
+After a concept is approved: the full set of 7 poses (idle, attack, skill, hurt, focus, guard, defeated)
+plus the 6 walking frames, and a **flat dark-blue silhouette** of each for the locked menu card.
+
+### Tamed monsters (for the Tamer)
+
+```
+Draw four small FRIENDLY tamed pets in the same pixel-art style as the game's monsters (attach the
+Slime, Bat, Skeleton and Lizard idle pictures): each wearing a small leather collar with a red charm,
+softer eyes, a little smaller than the wild version, facing right. One sheet, 4 cells in a row, then
+the same four with a faint golden glow (awakened). Transparent background, no text.
+```
+
+## 6. Fix: Swordsman skin special (Gran Salon)
+
+The special pose was too like the attack pose. Upload the current special picture and ask:
+
+```
+Redraw ONLY the SPECIAL pose of this hero. It must look clearly different from the attack: a wide
+jump with a spinning slash, a bright arc of light, blades far from the body. Keep the same face,
+colours, costume and size. Transparent background, no text, no shadow.
+```
