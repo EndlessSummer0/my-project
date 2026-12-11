@@ -416,6 +416,23 @@ void drawBar(sf::RenderTarget& t, float x, float y, float w, float h,
     if (!label.empty()) drawText(t, label, x + w / 2.f, y + h / 2.f - 8.f, 12, sf::Color::White, true);
 }
 
+constexpr unsigned UI_HELP_SIZE = 13;
+const sf::Color UI_HELP_COLOR(218, 207, 190);
+
+void drawLock(sf::RenderTarget& target, sf::Vector2f center) {
+    const sf::Color gold(239, 202, 133);
+    sf::CircleShape shackle(4.f);
+    shackle.setPosition(center.x - 4.f, center.y - 7.f);
+    shackle.setFillColor(sf::Color::Transparent);
+    shackle.setOutlineColor(gold);
+    shackle.setOutlineThickness(1.5f);
+    target.draw(shackle);
+    sf::RectangleShape body({12.f, 8.f});
+    body.setPosition(center.x - 6.f, center.y - 1.f);
+    body.setFillColor(gold);
+    target.draw(body);
+}
+
 void drawButton(sf::RenderTarget& t, const sf::FloatRect& r, const std::string& label,
                 bool hover, bool enabled = true, const std::string& sub = "", unsigned size = 16, bool primary = false) {
     const sf::Color top = !enabled ? sf::Color(55, 50, 50) : hover ? sf::Color(150, 110, 60) : primary ? sf::Color(133, 92, 41) : sf::Color(95, 68, 44);

@@ -66,7 +66,7 @@ std::vector<EnemyKind> skinMonsterList() {
 bool g_hubTight = false;   // nine rows (the bar is open) are packed a little closer
 sf::FloatRect hubRow(int i) {
     if (i == 0) return {230.f, 98.f, 340.f, 47.f};
-    const bool secondary = i >= (g_hubTight ? 6 : 5) || i == (g_hubTight ? 5 : 4);
+    const bool secondary = i >= (g_hubTight ? 5 : 4);
     return {secondary ? 285.f : 270.f, 153.f + (g_hubTight ? 39.f : 43.f) * (i - 1),
             secondary ? 230.f : 260.f, secondary ? 31.f : 35.f};
 }
@@ -420,8 +420,15 @@ void Game::drawHeroesMenu() {
                 diffChoice(i, d, c);
                 const bool open = difficultyOpen(d, c);
                 const bool chosen = d == difficulty && c == (d == CURSE_DIFFICULTY ? curse : 0);
-                drawButton(window, diffRow(i), diffLabel(d, c), focused(W_HH_DIFF + i) || chosen, open, "", 14);
-                if (d == ESCALATION_DIFFICULTY)
+                const char* summary = d == 0 ? "Weaker enemies, extra potion and XP"
+                                    : d == 1 ? "Recommended for new players"
+                                    : d == ESCALATION_DIFFICULTY ? "Enemies grow stronger with each kill"
+                                    : c == 0 ? "Stronger enemies, higher score"
+                                    : CURSE_DESCS[c];
+                drawButton(window, diffRow(i), diffLabel(d, c), focused(W_HH_DIFF + i) || chosen, open,
+                           open ? T(summary) : difficultyHint(d, c), 14);
+                if (!open) drawLock(window, {diffRow(i).left + 11.f, diffRow(i).top + 9.f});
+                if (d == ESCALATION_DIFFICULTY && open)
                     if (const ArtPic* badge = g_art.badgeEscalation.ok ? &g_art.badgeEscalation : nullptr)
                         drawIcon(window, *badge, {diffRow(i).left + 22.f, diffRow(i).top + diffRow(i).height / 2.f}, 26.f, open ? sf::Color::White : sf::Color(255, 255, 255, 110));
                 if (focused(W_HH_DIFF + i)) { fd = d; fc = c; }
@@ -434,7 +441,7 @@ void Game::drawHeroesMenu() {
                       F("A win gives about {0}% more blessing points than Curse 1.", (fc - 1) * 25);
             else if (fd == ESCALATION_DIFFICULTY) tip = T("Enemies grow stronger with every monster you defeat.");
             else tip = T("Changes enemy strength, starting potions and the score multiplier.");
-            drawWrapped(window, tip, 80.f, 396.f, 13, 640.f, 16.f, sf::Color(200, 190, 175), 3);
+            drawWrappedFit(window, tip, 80.f, 396.f, UI_HELP_SIZE, 640.f, 61.f, UI_HELP_COLOR);
             drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
             return;
         }
@@ -447,6 +454,7 @@ void Game::drawHeroesMenu() {
                 const bool unlocked = classPlayable(i);
                 drawCard(window, r, foc, unlocked, i == menuClass ? sf::Color(255, 215, 120) : sf::Color(150, 115, 65));
                 heroFigure(i, {r.left + 27.f, r.top + r.height / 2.f + 4.f}, 0.9f, false, focused(W_CLASS + i) && unlocked, !unlocked);
+                if (!unlocked) drawLock(window, {r.left + 49.f, r.top + 33.f});
                 const bool won = profile.classWins & (1u << i);
                 drawTextFit(window, std::string(T(c.name)) + (won ? " *" : ""), r.left + 60.f, r.top + 4.f, 15, r.width - 66.f,
                             unlocked ? c.color : sf::Color(165, 160, 158));
@@ -531,6 +539,7 @@ void Game::drawHeroesMenu() {
                     heroFigure(i, {r.left + 22.f, r.top + r.height / 2.f + 3.f}, 0.75f, false, false, false);
                     drawTextFit(window, T(CLASSES[i].name), r.left + 48.f, r.top + 4.f, 14, r.width - 54.f, CLASSES[i].color);
                     const bool open = skinUnlocked(i, 1);
+                    if (!open) drawLock(window, {r.left + 10.f, r.top + 11.f});
                     drawTextFit(window, profile.skin[i] > 0 ? std::string(T(SKIN_NAMES[profile.skin[i]])) : std::string(T(SKIN_NAMES[0])),
                                 r.left + 48.f, r.top + 23.f, 11, r.width - 54.f, open ? sf::Color(225, 215, 200) : sf::Color(170, 150, 130));
                 }
@@ -560,6 +569,7 @@ void Game::drawHeroesMenu() {
                     drawEnemySprite(window, rs, k, time + i * 0.7f);
                     g_alpha = 1.f;
                     drawTextFit(window, T(ENEMIES[ki].name), r.left + 78.f, r.top + 6.f, 14, r.width - 84.f, ENEMIES[ki].deathColor);
+                    if (!open) drawLock(window, {r.left + 10.f, r.top + 11.f});
                     if (open)
                         drawTextFit(window, on ? T("Skin on") : T("Skin off"), r.left + 78.f, r.top + 28.f, 12, r.width - 84.f,
                                     on ? sf::Color(150, 230, 150) : sf::Color(200, 190, 175));
@@ -591,6 +601,7 @@ void Game::drawHeroesMenu() {
                     drawPic(window, *p, rs, {0.f, 0.f}, -1.f, 1.f, sf::Color::White);
                 } else drawText(window, "?", r.left + r.width / 2.f, r.top + 40.f, 44, sf::Color(150, 130, 190), true);
                 drawTextFit(window, T(SECRET_HEROES[i].name), r.left + r.width / 2.f, r.top + 100.f, 14, r.width - 12.f, sf::Color(220, 205, 245), true);
+                drawLock(window, {r.left + 13.f, r.top + 13.f});
                 drawTextFit(window, T("Locked"), r.left + r.width / 2.f, r.top + 120.f, 11, r.width - 12.f, sf::Color(170, 150, 195), true);
             }
             const int hot = focusId >= W_SEC_CARD && focusId < W_SEC_CARD + SECRET_COUNT ? focusId - W_SEC_CARD : secretSel;

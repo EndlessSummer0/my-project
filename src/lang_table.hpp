@@ -3,6 +3,10 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Weaker enemies, extra potion and XP", {"Enemigos más débiles, una poción extra y más EXP", "Inimigos mais fracos, poção extra e mais XP", "Ennemis plus faibles, potion en plus et plus d’XP"}},
+    {"Recommended for new players", {"Recomendado para principiantes", "Recomendado para iniciantes", "Conseillé pour débuter"}},
+    {"Enemies grow stronger with each kill", {"Cada baja fortalece a los enemigos", "Cada inimigo derrotado fortalece os demais", "Les ennemis se renforcent à chaque élimination"}},
+    {"Stronger enemies, higher score", {"Enemigos más fuertes y mayor puntuación", "Inimigos mais fortes e pontuação maior", "Ennemis plus forts et meilleur score"}},
     {"+1 cursed point · Total: {0}", {"+1 punto maldito · Total: {0}", "+1 ponto amaldiçoado · Total: {0}", "+1 point maudit · Total : {0}"}},
     {"Awakened encounter", {"Encuentro despertado", "Encontro desperto", "Rencontre éveillée"}},
     {"Cursed points: {0}", {"Puntos malditos: {0}", "Pontos amaldiçoados: {0}", "Points maudits : {0}"}},
