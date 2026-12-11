@@ -3,6 +3,11 @@
 #pragma once
 
 const TrEntry TR_TABLE[] = {
+    {"Defend when an enemy prepares a heavy hit.", {"Defiéndete cuando un enemigo prepare un golpe fuerte.", "Defenda-se quando um inimigo preparar um golpe forte.", "Défendez-vous quand un ennemi prépare un coup puissant."}},
+    {"Your class skills are ready to use.", {"Ya puedes usar tus habilidades de clase.", "Suas habilidades de classe já podem ser usadas.", "Vos compétences de classe sont disponibles."}},
+    {"Buy a potion to heal in battle.", {"Compra una poción para curarte en combate.", "Compre uma poção para se curar em combate.", "Achetez une potion pour vous soigner en combat."}},
+    {"Rest to recover health before the next fight.", {"Descansa para recuperar vida antes del próximo combate.", "Descanse para recuperar vida antes da próxima luta.", "Reposez-vous pour récupérer des PV avant le prochain combat."}},
+    {"Compare both perks before choosing a permanent upgrade.", {"Compara las dos ventajas antes de elegir una mejora permanente.", "Compare as duas vantagens antes de escolher um bônus permanente.", "Comparez les deux atouts avant de choisir une amélioration permanente."}},
     {"The Runesmith builds runes and spends them on skills.", {"El Herrero Rúnico crea runas y las gasta en habilidades.", "O Ferreiro Rúnico cria runas e gasta em habilidades.", "Le Forgerune crée des runes et les dépense en compétences."}},
     {"Rune", {"Runa", "Runa", "Rune"}},
     {"A critical hit deals extra damage.", {"Un golpe crítico inflige daño adicional.", "Um acerto crítico causa dano extra.", "Un coup critique inflige des dégâts supplémentaires."}},

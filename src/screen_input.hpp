@@ -199,6 +199,7 @@ void Game::layoutWidgets() {
         default:
             break;
     }
+    updateTutorial();
     // keep the focus on a widget that still exists
     if (focusId >= 0 && std::none_of(widgets.begin(), widgets.end(), [&](const Widget& w) { return w.id == focusId; }))
         focusId = keyboardNav && !widgets.empty() ? widgets.front().id : -1;
@@ -387,6 +388,7 @@ void Game::adjust(int id, int d) {
 }
 
 void Game::activate(int id) {
+    if (id == tutorialTarget && state == tutorialScene) tutorialTarget = -1;
     if (state == State::Medals) {
         const int count = demonMedals ? static_cast<int>(std::size(KING_MEDALS)) : ACH_COUNT;
         const int pages = (count + MEDALS_PER_PAGE - 1) / MEDALS_PER_PAGE;

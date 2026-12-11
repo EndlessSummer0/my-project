@@ -178,7 +178,8 @@ struct ScoreEntry {
 };
 
 // Kept between runs: achievements, high scores and the last menu choices.
-enum ContextTip : unsigned { TipAttributes = 1, TipHeavy = 2, TipReserve = 4, TipCommand = 8 };
+enum ContextTip : unsigned { TipAttributes = 1, TipHeavy = 2, TipReserve = 4, TipCommand = 8,
+    TipFirstBattle = 16, TipFirstShop = 32, TipFirstRest = 64, TipFirstPerk = 128, TipSkillReady = 256 };
 
 struct Profile {
     unsigned seenTips = 0;
@@ -368,6 +369,12 @@ struct Game {
     std::array<float, 3> foeCallAt{{-99.f, -99.f, -99.f}};   // when each foe last made its own call
     void foeCall(int fi, bool warning);
     std::deque<Toast> toasts;
+    int tutorialTarget = -1;
+    State tutorialScene = State::Menu;
+    const char* tutorialMessage = nullptr;
+    float tutorialUntil = 0.f;
+    void updateTutorial();
+    void drawTutorial();
     float shake = 0.f, fade = 0.f, flashWhite = 0.f, endScreenTime = 0.f;
     float zoom = 0.f;                    // short camera punch-in for big moments
 
