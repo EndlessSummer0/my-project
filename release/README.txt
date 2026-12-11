@@ -80,6 +80,9 @@ Mercenaries and the Bar (Heroes Mode, Normal and above)
     woman, you choose the first time) tells rumours, sells a drink for gold and chats. Click a
     mercenary to talk: every affinity level opens a new talk, and small bonuses for your runs.
   Leave the bartender a message to hire a mercenary and they will wait at a campfire in your next run.
+  The wall banner is the Trophy Wall: a painted plaque for each of the 13 bosses you have beaten.
+  The bartender laughs after a rumour and holds out the mug when you buy a drink; a bell rings
+  when a mercenary you asked for is waiting. The room is darker at night (your local time).
   Stash: send an item from your bag to the bar (1 place, a 2nd at affinity 3, a 3rd at affinity 5)
     and pick it on the hero screen to start the next run with it.
 Skins and Secret Heroes (hero screen)
