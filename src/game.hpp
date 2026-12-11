@@ -202,6 +202,8 @@ struct Profile {
     std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
     unsigned mercMet = 0;
     bool barUnlocked = false;                   // opened by the first run won with a mercenary
+    std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
+    unsigned mercRequest = 0;                   // bit per hero: a message left with the bartender, offered at your next campfire
     // Starting stat upgrades bought with blessing points, per class and attribute
     // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
     std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
@@ -239,7 +241,7 @@ enum WidgetId {
     W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_TIPS, W_OPT_BACK,
     W_REC_BACK = 300, W_REC_PAGE,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
-    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
+    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_CH_STASH, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
     W_PERK = 600,
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
@@ -764,6 +766,15 @@ struct Game {
     int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
     float mercFlash[MERC_MAX] = {};
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
+    bool barStash = false;         // bar screen shows the stash instead of the mercenaries
+    int stashSel = 0;              // stash slot selected in the bar
+    int stashThrowArm = -1;        // slot that is asked to be thrown away (press twice)
+    int stashPick = -1;            // stash slot that goes into the bag of the next run
+    bool stashSend = false;        // character screen: clicking a bag item sends it to the bar
+    int stashSlots() const;
+    int stashCount() const;
+    bool stashSendItem(int bagIndex);
+    void takeStashPick();
     struct MercStats { int maxHp, atk, mag, def, mr; };
     bool mercEnabled() const;
     int mercCount() const;

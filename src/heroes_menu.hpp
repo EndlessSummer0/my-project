@@ -3,7 +3,7 @@
 // Upgrade Heroes screens where blessing points are spent. Included from screens.hpp.
 #pragma once
 
-constexpr int W_HH_BAR = 3095;
+constexpr int W_HH_BAR = 3095, W_HH_STASH = 3096;
 constexpr int W_HH_CAMPAIGN = 3020, W_HH_AWAKEN = 3021, W_HH_BACK = 3022, W_HH_RUN = 3023, W_HH_SECRET = 3024,
               W_HH_SKINS = 3025, W_HH_AWAKE_TOGGLE = 3026, W_HH_UPGRADES = 3027, W_HH_BUY = 3028, W_HH_UP_MODE = 3029,
               W_HH_DIFF = 3030, W_HH_AW_HERO = 3050, W_HH_UP_HERO = 3070, W_HH_UP_ATTR = 3090;
@@ -81,6 +81,7 @@ void Game::heroesWidgets() {
             addWidget(hhBottom(0), W_HH_BACK);
             addWidget(hhBottom(1), W_HH_SECRET);
             addWidget(hhBottom(2), W_HH_SKINS);
+            if (profile.barUnlocked && !daily() && stashCount() > 0) addWidget(hhBottom(3), W_HH_STASH);
             break;
         case HS_AWAKEN:
             for (int i = 0; i < CLASS_COUNT; ++i) addWidget(awakenCard(i), W_HH_AW_HERO + i);
@@ -158,7 +159,7 @@ bool Game::heroesActivate(int id) {
         case HS_BAR: return barActivate(id);
         case HS_HUB:
             if (id == W_HH_CAMPAIGN) { heroStep = HS_MODE; focusId = -1; audio.play(Sfx::Click); return true; }
-            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; audio.play(Sfx::Click); return true; }
+            if (id == W_HH_BAR) { heroStep = HS_BAR; focusId = -1; barTalk = -1; barStash = false; stashThrowArm = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HH_AWAKEN) { heroStep = HS_AWAKEN; focusId = -1; audio.play(Sfx::Click); return true; }
             if (id == W_HOME_BACK) { frontMenu = true; focusId = -1; return true; }
             return false;
@@ -197,6 +198,13 @@ bool Game::heroesActivate(int id) {
                 return true;
             }
             if (id == W_HH_RUN) { startFromMenu(menuClass); return true; }
+            if (id == W_HH_STASH) {   // cycle through the items kept in the bar: none, first, second, ...
+                int next = stashPick;
+                do { ++next; } while (next < stashSlots() && !profile.stash[next].valid());
+                stashPick = next >= stashSlots() ? -1 : next;
+                audio.play(Sfx::Click);
+                return true;
+            }
             if (id == W_HH_AWAKE_TOGGLE) { playAwakened = !playAwakened; audio.play(Sfx::Click); return true; }
             if (id == W_HH_SKINS) {
                 const int sel = std::clamp(menuClass, 0, CLASS_COUNT - 1);
@@ -390,6 +398,11 @@ void Game::drawHeroesMenu() {
                 if (i == 2 && Art::skinArtReady(sel)) label = F("Skin: {0}", T(SKIN_NAMES[profile.skin[sel]]));
                 drawButton(window, hhBottom(i), label, focused(bids[i]), true, "", 14);
             }
+            if (profile.barUnlocked && !daily() && stashCount() > 0) {
+                const bool has = stashPick >= 0 && stashPick < stashSlots() && profile.stash[stashPick].valid();
+                drawButton(window, hhBottom(3), has ? std::string(T("Take: ")) + T(itemName(profile.stash[stashPick])) : std::string(T("Take from the bar: none")),
+                           focused(W_HH_STASH) || has, true, "", 12);
+            }
             const int fc = focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT ? focusId - W_CLASS : sel;
             const ClassStats& c = CLASSES[fc];
             if (focusId == W_RELIC) tip = daily() ? T("The Daily challenge always uses Normal and no relic.")
@@ -399,6 +412,7 @@ void Game::drawHeroesMenu() {
                       : skinUnlocked(sel, (profile.skin[sel] + 1) % SKIN_COUNT)
                           ? F("Click to change the costume. Next: {0}.", T(SKIN_NAMES[(profile.skin[sel] + 1) % SKIN_COUNT]))
                           : F("Win a run with the {0} to unlock the {1} costume.", T(CLASSES[sel].name), T(SKIN_NAMES[(profile.skin[sel] + 1) % SKIN_COUNT]));
+            else if (focusId == W_HH_STASH) tip = T("Click to choose an item from the bar stash to start this run with.");
             else if (focusId == W_HH_AWAKE_TOGGLE) tip = T("Awakened heroes: +3 to every attribute, 20% more damage, skills ready 1 turn sooner.");
             else if (daily() && !classPlayable(fc)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
             else if (!classPlayable(fc)) tip = classUnlockHint(fc);

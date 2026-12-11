@@ -26,11 +26,17 @@ int Game::mercsAlive() const {
 void Game::resetMercs() {
     for (Merc& m : mercs) m = Merc{};
     mercHiredDepth = -1;
+    stashSend = false;
 }
 
 // Which hero (if any) rests by this campfire. The same seed and depth always give the same answer.
 int Game::mercOffer() const {
     if (!mercEnabled() || mercCount() >= MERC_MAX || mercHiredDepth == depth) return -1;
+    {   // a message left with the bartender: that hero rests at your next campfire
+        unsigned wanted = profile.mercRequest & ~(1u << static_cast<int>(hero.cls));
+        for (const Merc& m : mercs) if (m.cls >= 0) wanted &= ~(1u << m.cls);
+        for (int c = 0; c < CLASS_COUNT; ++c) if (wanted >> c & 1u) return c;
+    }
     unsigned h = runSeed * 2654435761u ^ (static_cast<unsigned>(depth) * 40503u + 977u);
     h ^= h >> 13;
     h *= 0x5bd1e995u;
@@ -76,6 +82,7 @@ bool Game::hireMerc() {
         m.hp = mercStats(m).maxHp;
         mercHiredDepth = depth;
         profile.mercMet |= 1u << c;
+        profile.mercRequest &= ~(1u << c);
         audio.play(Sfx::Coin);
         addLog(F("{0} joins you.", MERC_LORE[c].name));
         toast(F("{0} joins you.", MERC_LORE[c].name), T(CLASSES[c].name), CLASSES[c].color);
@@ -223,18 +230,85 @@ void Game::drawMercsOnStage() {
     }
 }
 
+// ---------- The bar stash ----------
+// Items kept in the bar between runs. One slot at first, a second when any mercenary reaches affinity 3,
+// a third at affinity 5. The player picks one on the hero screen and it goes into the bag of the new run.
+int Game::stashSlots() const {
+    int best = 0;
+    for (int p : profile.mercPoints) best = std::max(best, mercLevel(p));
+    return 1 + (best >= 3) + (best >= 5);
+}
+
+int Game::stashCount() const {
+    int n = 0;
+    for (int i = 0; i < stashSlots(); ++i) n += profile.stash[i].valid();
+    return n;
+}
+
+bool Game::stashSendItem(int bagIndex) {
+    if (bagIndex < 0 || bagIndex >= static_cast<int>(hero.bag.size())) return false;
+    for (int i = 0; i < stashSlots(); ++i) {
+        if (profile.stash[i].valid()) continue;
+        profile.stash[i] = hero.bag[bagIndex];
+        addLog(F("Sent to the bar: {0}", T(itemName(hero.bag[bagIndex]))));
+        hero.bag.erase(hero.bag.begin() + bagIndex);
+        audio.play(Sfx::Coin, 60.f);
+        saveProfile();
+        return true;
+    }
+    addLog(T("The bar stash is full."));
+    audio.play(Sfx::Error);
+    return false;
+}
+
+void Game::takeStashPick() {
+    if (stashPick < 0 || stashPick >= stashSlots() || !profile.stash[stashPick].valid()) { stashPick = -1; return; }
+    if (static_cast<int>(hero.bag.size()) < BAG_SIZE) {
+        hero.bag.push_back(profile.stash[stashPick]);
+        profile.stash[stashPick] = Item{};
+        saveProfile();
+    }
+    stashPick = -1;
+}
+
 // ---------- The bar ----------
 const sf::FloatRect BAR_TALK_AREA(28.f, 386.f, 744.f, 74.f);
-sf::FloatRect barTalkBtn(int i) { return {520.f, 200.f + 32.f * i, 240.f, 28.f}; }
-constexpr int W_BAR_MERC = 3100, W_BAR_TALK = 3115;
+sf::FloatRect barTalkBtn(int i) { return {520.f, 214.f + 30.f * i, 240.f, 26.f}; }
+constexpr int W_BAR_MERC = 3100, W_BAR_TALK = 3115, W_BAR_MODE = 3121, W_BAR_ASK = 3122, W_BAR_SLOT = 3123, W_BAR_THROW = 3126;
+const sf::FloatRect BAR_MODE_BTN(560.f, 466.f, 212.f, 34.f), BAR_ASK_BTN(520.f, 178.f, 240.f, 26.f), BAR_THROW_BTN(520.f, 340.f, 240.f, 28.f);
+sf::FloatRect barSlot(int i) { return {520.f, 100.f + 70.f * i, 240.f, 62.f}; }
 
 void Game::barWidgets() {
-    for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
-    for (int i = 0; i < MERC_LEVELS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
+    if (barStash) {
+        for (int i = 0; i < stashSlots(); ++i) addWidget(barSlot(i), W_BAR_SLOT + i);
+        if (stashSel < stashSlots() && profile.stash[stashSel].valid()) addWidget(BAR_THROW_BTN, W_BAR_THROW);
+    } else {
+        for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
+        for (int i = 0; i < MERC_LEVELS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
+        if (profile.mercMet >> barMerc & 1u) addWidget(BAR_ASK_BTN, W_BAR_ASK);
+    }
+    addWidget(BAR_MODE_BTN, W_BAR_MODE);
     addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
 }
 
 bool Game::barActivate(int id) {
+    if (id == W_BAR_MODE) { barStash = !barStash; stashThrowArm = -1; focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_ASK) {
+        profile.mercRequest ^= 1u << barMerc;
+        audio.play(Sfx::Click);
+        saveProfile();
+        return true;
+    }
+    if (id >= W_BAR_SLOT && id < W_BAR_SLOT + 3) { stashSel = id - W_BAR_SLOT; stashThrowArm = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_THROW) {
+        if (stashThrowArm != stashSel) { stashThrowArm = stashSel; audio.play(Sfx::Click); return true; }
+        profile.stash[stashSel] = Item{};
+        if (stashPick == stashSel) stashPick = -1;
+        stashThrowArm = -1;
+        audio.play(Sfx::Click);
+        saveProfile();
+        return true;
+    }
     if (id >= W_BAR_MERC && id < W_BAR_MERC + CLASS_COUNT) {
         barMerc = id - W_BAR_MERC;
         barTalk = -1;
@@ -259,6 +333,28 @@ bool Game::barActivate(int id) {
 
 void Game::drawTavern() {
     drawTitle(T("The Bar"), 18.f, 32, sf::Color(235, 190, 90));
+    drawButton(window, BAR_MODE_BTN, barStash ? T("Mercenaries") : F("Stash ({0}/{1})", stashCount(), stashSlots()), focused(W_BAR_MODE), true, "", 14);
+    if (barStash) {
+        drawWrapped(window, T("Keep an item here between runs. On the hero screen you pick one to take with you. More slots open as your mercenaries grow closer."),
+                    28.f, 90.f, 14, 440.f, 18.f, sf::Color(215, 205, 185), 5);
+        for (int i = 0; i < 3; ++i) {
+            const sf::FloatRect r = barSlot(i);
+            if (i >= stashSlots()) {
+                drawCard(window, r, false, false, sf::Color(70, 62, 55));
+                drawTextFit(window, F("Opens at affinity {0}", i == 1 ? 3 : 5), r.left + 10.f, r.top + 22.f, 13, r.width - 20.f, sf::Color(140, 135, 130));
+            } else if (profile.stash[i].valid()) {
+                drawItemCard(profile.stash[i], r, focused(W_BAR_SLOT + i) || stashSel == i, nullptr);
+            } else {
+                drawCard(window, r, focused(W_BAR_SLOT + i) || stashSel == i, true, sf::Color(110, 95, 70));
+                drawText(window, T("Empty"), r.left + 10.f, r.top + 22.f, 14, sf::Color(170, 160, 145));
+            }
+        }
+        if (stashSel < stashSlots() && profile.stash[stashSel].valid())
+            drawButton(window, BAR_THROW_BTN, stashThrowArm == stashSel ? T("Press again to throw away") : T("Throw away"),
+                       focused(W_BAR_THROW), true, "", 13);
+        drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+        return;
+    }
     for (int i = 0; i < CLASS_COUNT; ++i) {
         const sf::FloatRect r = heroCard(i);
         const bool met = profile.mercMet >> i & 1u;
@@ -288,6 +384,8 @@ void Game::drawTavern() {
         const int next = lvl < MERC_LEVELS ? MERC_LEVEL_POINTS[lvl] : pts;
         drawText(window, F("Affinity {0} / {1}", lvl, MERC_LEVELS), HERO_PANEL.left + 100.f, HERO_PANEL.top + 72.f, 13, sf::Color(255, 215, 110));
         drawText(window, F("Points {0} / {1}", pts, next), HERO_PANEL.left + 100.f, HERO_PANEL.top + 92.f, 12, sf::Color(200, 190, 160));
+        const bool asked = profile.mercRequest >> barMerc & 1u;
+        drawButton(window, BAR_ASK_BTN, asked ? T("Message left (cancel)") : T("Ask the bartender to call them"), focused(W_BAR_ASK) || asked, true, "", 12);
     } else {
         drawWrapped(window, T("Hire this hero at a campfire to meet them."), HERO_PANEL.left + 14.f, HERO_PANEL.top + 40.f, 14, 236.f, 18.f, sf::Color(190, 185, 175), 3);
     }

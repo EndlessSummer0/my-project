@@ -2926,6 +2926,49 @@ void checkMercenaries(Game& game) {
     game.profile.mercMet = 0;
     game.profile.barUnlocked = false;
     game.resetMercs();
+
+    // The bar stash: 1 slot, 2 at affinity 3, 3 at affinity 5; send an item, save, reload, take it into a new run.
+    game.profile.mercPoints.fill(0);
+    assert(game.stashSlots() == 1);
+    game.profile.mercPoints[2] = MERC_LEVEL_POINTS[2];
+    assert(game.stashSlots() == 2);
+    game.profile.mercPoints[5] = MERC_LEVEL_POINTS[4];
+    assert(game.stashSlots() == 3);
+    game.profile.mercPoints.fill(0);
+    game.profile.stash = {};
+    game.mode = 0; game.difficulty = 1;
+    game.newRun(ClassType::Mage);
+    Item gift; gift.slot = SLOT_RING; gift.rarity = 2; gift.tier = 1; gift.stat[0] = 7;
+    game.hero.bag.push_back(gift);
+    assert(game.stashSendItem(0) && game.hero.bag.empty() && game.stashCount() == 1);
+    game.hero.bag.push_back(gift);
+    assert(!game.stashSendItem(0) && game.hero.bag.size() == 1);   // one slot only, so the second stays in the bag
+    game.saveProfile();
+    game.profile.stash = {};
+    game.loadProfile();
+    assert(game.profile.stash[0].valid() && game.profile.stash[0].rarity == 2 && game.profile.stash[0].stat[0] == 7);
+    game.newRun(ClassType::Rogue);
+    game.stashPick = 0;
+    game.takeStashPick();
+    assert(game.hero.bag.size() == 1 && !game.profile.stash[0].valid() && game.stashPick == -1);
+    game.profile.stash = {};
+
+    // A message left with the bartender: that hero is offered at the next campfire, even without the usual chance.
+    game.newRun(ClassType::Mage);
+    game.profile.mercRequest = 1u << static_cast<int>(ClassType::Samurai);
+    game.mode = 0; game.difficulty = 1; game.depth = 3;
+    assert(game.mercOffer() == static_cast<int>(ClassType::Samurai));
+    game.profile.mercRequest = 1u << static_cast<int>(ClassType::Mage);   // never offers the hero you play
+    assert(game.mercOffer() != static_cast<int>(ClassType::Mage));
+    game.profile.mercRequest = 1u << static_cast<int>(ClassType::Samurai);
+    game.hero.gold = 999;
+    assert(game.hireMerc() && game.profile.mercRequest == 0);   // hiring clears the message
+    game.saveProfile();
+    game.profile.mercRequest = 5;
+    game.loadProfile();
+    assert(game.profile.mercRequest == 0);
+    game.resetMercs();
+    game.profile.mercMet = 0;
 }
 
 void checkAwakenedEncounters(Game& g) {

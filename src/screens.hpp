@@ -23,6 +23,7 @@ const sf::FloatRect CHAR_OK(440.f, 458.f, 180.f, 36.f);
 const sf::FloatRect CHAR_RESET(240.f, 458.f, 180.f, 36.f);
 const sf::FloatRect CHAR_CLOSE(580.f, 458.f, 160.f, 36.f);
 const sf::FloatRect CHAR_POTION(380.f, 458.f, 182.f, 36.f);
+const sf::FloatRect CHAR_STASH(380.f, 418.f, 182.f, 30.f);   // bag tab: send items to the bar stash
 sf::FloatRect equipRect(int s) { return {60.f, 100.f + s * 86.f, 300.f, 78.f}; }
 sf::FloatRect bagRect(int i) { return {380.f + (i % 2) * 190.f, 100.f + (i / 2) * 64.f, 182.f, 58.f}; }
 sf::FloatRect perkViewRect(int t, int c) { return {60.f + c * 345.f, 218.f + t * 80.f, 335.f, 60.f}; }
@@ -114,6 +115,7 @@ void Game::layoutWidgets() {
                 for (int s = 0; s < SLOT_COUNT; ++s) addWidget(equipRect(s), W_EQUIP + s);
                 for (int i = 0; i < static_cast<int>(hero.bag.size()); ++i) addWidget(bagRect(i), W_BAG + i);
                 addWidget(CHAR_POTION, W_CH_POTION);
+                if (profile.barUnlocked && !kingActive) addWidget(CHAR_STASH, W_CH_STASH);
                 addWidget(CHAR_CLOSE, W_CH_OK);
             } else {
                 for (int t = 0; t < PERK_TIERS; ++t)
@@ -320,6 +322,8 @@ void Game::startFromMenu(int cls) {
     }
     saveProfile();
     newRun(static_cast<ClassType>(cls));
+    if (mode != 2) takeStashPick();   // not in the Daily challenge
+    else stashPick = -1;
 }
 
 void Game::returnToMenu() {
@@ -393,7 +397,7 @@ void Game::activate(int id) {
     if (id >= W_PLUS && id < W_PLUS + ATTR_COUNT) { addPoint(id - W_PLUS, 1); return; }
     if (id >= W_TAB && id < W_TAB + 3) { charTab = id - W_TAB; audio.play(Sfx::Click); return; }
     if (id >= W_EQUIP && id < W_EQUIP + SLOT_COUNT) { audio.play(Sfx::Click, 40.f); return; }
-    if (id >= W_BAG && id < W_BAG + BAG_SIZE) { equipFromBag(id - W_BAG); return; }
+    if (id >= W_BAG && id < W_BAG + BAG_SIZE) { if (stashSend) stashSendItem(id - W_BAG); else equipFromBag(id - W_BAG); return; }
     if (id >= W_PERKVIEW && id < W_PERKVIEW + 6) return;
     if (id >= W_PERK && id < W_PERK + 2) { choosePerk(id - W_PERK); return; }
     if (id >= W_NODE && id < W_NODE + 4) { chooseNode(id - W_NODE); return; }
@@ -439,6 +443,7 @@ void Game::activate(int id) {
         case W_CH_OK:     closeCharacter(true); break;
         case W_CH_RESET:  for (int& q : pending) q = 0; audio.play(Sfx::Click); break;
         case W_CH_POTION: usePotionExploring(); break;
+        case W_CH_STASH:  stashSend = !stashSend; audio.play(Sfx::Click); break;
         case W_SHOP_LEAVE: state = State::Exploring; audio.play(Sfx::Click); break;
         case W_SMITH_OPEN: state = State::Blacksmith; focusId = -1; break;
         case W_SMITH_BACK: state = State::Rest; focusId = -1; break;
@@ -2235,6 +2240,10 @@ void Game::drawCharacter() {
         drawButton(window, CHAR_POTION, F("Drink Potion ({0})", hero.cons[C_POTION]), focused(W_CH_POTION), canDrink, "", 14);
         drawTextRight(window, F("HP {0}/{1}", hero.hp, hero.maxHp), CHAR_POTION.left - 10.f, CHAR_POTION.top + 9.f, 15,
                       hero.hp < hero.maxHp ? sf::Color(255, 140, 120) : sf::Color(120, 255, 140));
+        if (profile.barUnlocked && !kingActive)
+            drawButton(window, CHAR_STASH, stashSend ? F("Send to bar: ON ({0}/{1})", stashCount(), stashSlots())
+                                                     : F("Send to bar: off ({0}/{1})", stashCount(), stashSlots()),
+                       focused(W_CH_STASH) || stashSend, true, "", 12);
         drawButton(window, CHAR_CLOSE, T("Close"), focused(W_CH_OK), true, "", 14);
         if (focusId >= W_BAG && focusId < W_BAG + static_cast<int>(hero.bag.size())) {
             const Item& it = hero.bag[focusId - W_BAG];

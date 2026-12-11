@@ -252,6 +252,12 @@ void Game::loadProfile() {
         }
         profile.mercMet = static_cast<unsigned>(getInt(kv, "mercMet", 0)) & ((1u << CLASS_COUNT) - 1);
         profile.barUnlocked = getInt(kv, "bar", 0) != 0;
+        profile.mercRequest = static_cast<unsigned>(getInt(kv, "mercReq", 0)) & ((1u << CLASS_COUNT) - 1);
+        {
+            const std::vector<int> st = getInts(kv, "stash");
+            std::size_t at = 0;
+            for (Item& slot : profile.stash) slot = at < st.size() ? itemFromInts(st, at) : Item{};
+        }
     }
     for (const char* key : {"upgrades", "awakeUpgrades"}) {
         const bool awake = key[0] == 'a';
@@ -294,7 +300,9 @@ void Game::saveProfile() const {
     for (int v : profile.mercPoints) out << ' ' << v;
     out << "\nmercTalks";
     for (int v : profile.mercTalks) out << ' ' << v;
-    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << '\n';
+    out << "\nmercMet " << profile.mercMet << "\nbar " << (profile.barUnlocked ? 1 : 0) << "\nmercReq " << profile.mercRequest << "\nstash";
+    for (const Item& it : profile.stash) out << ' ' << itemToStr(it);
+    out << '\n';
     for (const char* key : {"upgrades", "awakeUpgrades"}) {
         out << key;
         for (const auto& row : key[0] == 'a' ? profile.awakeUpgrades : profile.upgrades)
