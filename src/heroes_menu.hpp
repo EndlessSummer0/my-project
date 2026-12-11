@@ -440,7 +440,7 @@ void Game::drawHeroesMenu() {
                 if (!open) drawLock(window, {diffRow(i).left + 11.f, diffRow(i).top + 9.f});
                 if (d == ESCALATION_DIFFICULTY && open)
                     if (const ArtPic* badge = g_art.badgeEscalation.ok ? &g_art.badgeEscalation : nullptr)
-                        drawIcon(window, *badge, {diffRow(i).left + 22.f, diffRow(i).top + diffRow(i).height / 2.f}, 26.f, open ? sf::Color::White : sf::Color(255, 255, 255, 110));
+                        drawIcon(window, *badge, {diffRow(i).left + 12.f, diffRow(i).top + 9.f}, 17.f);
                 if (focused(W_HH_DIFF + i)) { fd = d; fc = c; }
             }
             if (fd < 0) tip = T("Win Story on a difficulty to unlock the next one.");

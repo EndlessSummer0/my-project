@@ -127,7 +127,7 @@ void Game::drawOptions() {
     drawTextFit(window, T("Left / right or click to change. Settings are saved automatically."), WIN_W / 2.f, 385.f,
                 UI_HELP_SIZE, 470.f, UI_HELP_COLOR, true);
     drawTextFit(window, F("Save folder: {0}", saveFolder()), WIN_W / 2.f, 400.f, 10, 480.f, sf::Color(130, 125, 120), true);
-    if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 464.f, 12, sf::Color(255, 150, 120), true);
+    if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 421.f, 12, sf::Color(255, 150, 120), true);
 }
 
 // Bestiary: every monster kind with its picture, kills, weak spots and a note.

@@ -13,7 +13,8 @@ void Game::drawToasts(float) {
     if (toasts.empty()) return;
     const Toast& t = toasts.front();
     const State scene = state == State::Paused ? pausedFrom : state;
-    if (t.context && (scene == State::Character || scene == State::Shop || scene == State::Rest)) return;
+    if (t.context && (scene == State::Character || scene == State::Shop ||
+                      scene == State::Rest || scene == State::PerkChoice)) return;
     const float in = std::min(1.f, t.t * 4.f), out = std::min(1.f, (3.6f - t.t) * 4.f);
     const float k = std::min(in, out);
     // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.
@@ -83,7 +84,7 @@ void Game::drawTutorial() {
         case State::PerkChoice: label = {90.f, 432.f, 620.f, 34.f}; break;
         default: return;
     }
-    drawPanel(window, label);
+    drawPanel(window, label, sf::Color(28, 22, 26));
     drawWrappedFit(window, T(tutorialMessage), label.left + 8.f, label.top + 4.f,
                    UI_HELP_SIZE, label.width - 16.f, label.height - 4.f, UI_HELP_COLOR);
 }
