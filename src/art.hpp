@@ -98,6 +98,9 @@ struct Art {
     ArtPic node[NODE_TYPES];
     ArtPic fx[FXA_COUNT];
     ArtPic bg[THEME_COUNT];
+    ArtPic badgeEscalation;   // Infinite Escalation badge (small)
+    ArtPic portrait;          // one hero portrait at a time (256x256), loaded when a menu shows it
+    int portraitKey = -1;
     sf::Shader flashShader;
     bool shaderOk = false;
     bool loaded = false;
@@ -226,6 +229,23 @@ struct Art {
 #endif
         return bg[theme].ok ? &bg[theme] : nullptr;
     }
+
+    // Hero portrait (normal or awakened). Only one is kept in memory; it is replaced when another is asked for.
+    const ArtPic* portraitPic(int cls, bool awake) {
+        if (!on() || cls < 0 || cls >= PAINTED_HERO_COUNT) return nullptr;
+#ifdef DUNGEON_EMBED_ART
+        const int key = cls * 2 + (awake ? 1 : 0);
+        if (portraitKey != key) {
+            portrait = ArtPic{};
+            portraitKey = key;
+            const std::string want = std::string("portrait_") + HERO_NAMES[cls] + (awake ? "_awake" : "");
+            for (const auto& blob : ART_BLOBS)
+                if (want == blob.name) { loadPic(blob, &portrait); break; }
+        }
+#endif
+        return portrait.ok ? &portrait : nullptr;
+    }
+    void freePortrait() { portrait = ArtPic{}; portraitKey = -1; }
 
     ArtPic* slot(std::string_view name);
 

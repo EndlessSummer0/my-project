@@ -314,6 +314,9 @@ void Game::drawHeroesMenu() {
                 const bool open = difficultyOpen(d, c);
                 const bool chosen = d == difficulty && c == (d == CURSE_DIFFICULTY ? curse : 0);
                 drawButton(window, diffRow(i), diffLabel(d, c), focused(W_HH_DIFF + i) || chosen, open, "", 14);
+                if (d == ESCALATION_DIFFICULTY)
+                    if (const ArtPic* badge = g_art.badgeEscalation.ok ? &g_art.badgeEscalation : nullptr)
+                        drawIcon(window, *badge, {diffRow(i).left + 22.f, diffRow(i).top + diffRow(i).height / 2.f}, 26.f, open ? sf::Color::White : sf::Color(255, 255, 255, 110));
                 if (focused(W_HH_DIFF + i)) { fd = d; fc = c; }
             }
             if (fd < 0) tip = T("Win Story on a difficulty to unlock the next one.");
@@ -352,7 +355,13 @@ void Game::drawHeroesMenu() {
             const int sel = std::clamp(menuClass, 0, CLASS_COUNT - 1);
             const bool owned = !daily() && (profile.awakened >> sel & 1u);
             const bool awake = owned && playAwakened;
-            heroFigure(sel, {HERO_PANEL.left + HERO_PANEL.width / 2.f, 140.f}, 2.1f, awake, false, !classPlayable(sel));
+            if (const ArtPic* face = g_art.portraitPic(sel, awake)) {   // painted bust; the animated figure is the fallback
+                const sf::Vector2f mid(HERO_PANEL.left + HERO_PANEL.width / 2.f, 126.f);
+                if (awake) drawAwakenGlow(window, mid, 1.6f, time);
+                g_alpha = classPlayable(sel) ? 1.f : 0.45f;
+                drawIcon(window, *face, mid, 112.f);
+                g_alpha = 1.f;
+            } else heroFigure(sel, {HERO_PANEL.left + HERO_PANEL.width / 2.f, 140.f}, 2.1f, awake, false, !classPlayable(sel));
             const std::string name = awake ? F("Awakened {0}", T(CLASSES[sel].name)) : std::string(T(CLASSES[sel].name));
             drawTextFit(window, name, HERO_PANEL.left + HERO_PANEL.width / 2.f, 190.f, 17, HERO_PANEL.width - 16.f,
                         awake ? sf::Color(255, 215, 110) : CLASSES[sel].color, true);

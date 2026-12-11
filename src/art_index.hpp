@@ -45,6 +45,7 @@ ArtPic* Art::slot(std::string_view n) {
         }
         return nullptr;
     }
+    if (n == "badge_escalation") return &badgeEscalation;
     for (int i = 0; i < ART_PROP_COUNT; ++i) if (n == std::string("prop_") + PROP[i]) return &prop[i];
     for (int i = 0; i < SMITH_FRAMES; ++i) if (n == "smith_" + std::to_string(i)) return &smith[i];
     for (int i = 0; i < ICON_COUNT; ++i) if (n == std::string("icon_") + ICON[i]) return &icon[i];
