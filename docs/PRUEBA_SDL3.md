@@ -22,3 +22,23 @@ Lectura honesta:
   audio (`sf::Sound` 10, `SoundBuffer` 4; SDL3 no trae mezclador estable en la 3.2: SDL_mixer 3 o miniaudio) y el mando.
 * Conclusion: SDL3 es viable pero no gana nada medible hoy; el unico motivo fuerte seria la licencia de OpenAL (se resuelve tambien
   con una DLL suelta).
+
+## Parte 2: texto y destello blanco (`proto2_*.cpp`)
+
+Misma escena en los dos: 60 textos de 3 tamanos con la fuente del juego (15 cambian en cada fotograma), 101 sprites con
+destello (0 a 75 %) y 3 pasadas. SDL_ttf 3.2 (FreeType del sistema, sin HarfBuzz).
+
+| | SFML | SDL3 + SDL_ttf |
+|---|---|---|
+| Fotograma p50 (ms) | 9.5 - 11.7 | 19.2 - 20.1 |
+| p95 (ms) | 14.1 - 16.1 | 24.2 - 24.9 |
+| RAM al final (MiB) | 124 - 125 | 129 - 133 |
+| Pixel central con destello 0.5 | 218,208,212 | 219,208,214 |
+
+* Destello: SDL3 no deja poner shaders propios en el renderizador 2D (la 3.2). Se resolvio sin shader: una copia blanca de la
+  textura (mismo alfa) dibujada encima con un modo de mezcla propio (`dst = blanco*(a*f) + dst*(1-a*f)`, que es `mix(color, blanco, f)`).
+  El resultado coincide con el shader de SFML (diferencia de 1 a 2 sobre 255, por redondeo). Cuesta una textura mas por imagen
+  con destello (memoria) y un dibujo mas.
+* Texto: aqui SDL3 fue casi el doble de lento. No he separado cuanto es el texto y cuanto el doble dibujo de los sprites con
+  destello, ni si el cuello es SDL_ttf al regenerar los 15 textos que cambian. Hay que aislarlo antes de decidir.
+* Otros efectos con shader en el juego (hay 4 usos de `sf::Shader`) habria que revisarlos uno a uno; no se probaron.
