@@ -76,7 +76,7 @@ sf::FloatRect heroCard(int i) { return {28.f + (i % 2) * 236.f, 70.f + (i / 2) *
 const sf::FloatRect HERO_PANEL(508.f, 70.f, 264.f, 308.f);
 const sf::FloatRect HH_AWAKE_TOGGLE(520.f, 256.f, 240.f, 30.f), HH_RELIC(520.f, 292.f, 240.f, 34.f), HH_RUN(520.f, 332.f, 240.f, 40.f);
 sf::FloatRect hhBottom(int i) { return {28.f + 162.f * i, 390.f, 152.f, 34.f}; }
-const sf::FloatRect HH_BACK_BOTTOM(24.f, 466.f, 180.f, 34.f), HH_RIGHT_BOTTOM(596.f, 466.f, 180.f, 34.f);
+const sf::FloatRect HH_BACK_BOTTOM = UI_BACK, HH_RIGHT_BOTTOM(596.f, 466.f, 180.f, 34.f);
 sf::FloatRect awakenCard(int i) { return {24.f + (i % 4) * 190.f, 92.f + (i / 4) * 96.f, 182.f, 90.f}; }
 const sf::FloatRect HH_BUY(574.f, 386.f, 202.f, 34.f);
 sf::FloatRect upgradeHero(int i) { return {24.f + (i % 2) * 172.f, 84.f + (i / 2) * 50.f, 166.f, 46.f}; }
@@ -390,13 +390,23 @@ void Game::drawHeroesMenu() {
             if (profile.barUnlocked) { labels.insert(labels.begin() + 3, "The Bar"); ids.insert(ids.begin() + 3, W_HH_BAR); }
             for (std::size_t i = 0; i < ids.size(); ++i)
                 drawButton(window, hubRow(static_cast<int>(i)), T(labels[i]), focused(ids[i]), ids[i] != W_CONTINUE || hasSave(), "", i == 0 ? 22 : 15, i == 0);
-            drawText(window, F("Achievements: {0} / {1}", __builtin_popcountll(profile.ach), ACH_COUNT), WIN_W / 2.f, profile.barUnlocked ? 470.f : 462.f, 12,
-                     sf::Color(200, 170, 90), true);
+            const float achievementY = profile.barUnlocked ? 467.f : 462.f;
+            const std::string progress = F("Achievements: {0} / {1}", __builtin_popcountll(profile.ach), ACH_COUNT);
+            const float progressX = (WIN_W - textWidth(progress, UI_HELP_SIZE)) / 2.f;
+            const float starX = progressX - 12.f, starY = achievementY + 8.f;
+            sf::ConvexShape star(10);
+            for (unsigned i = 0; i < 10; ++i) {
+                const float a = (i / 5.f - .5f) * PI, radius = i % 2 ? 3.f : 7.f;
+                star.setPoint(i, {starX + std::cos(a) * radius, starY + std::sin(a) * radius});
+            }
+            star.setFillColor(sf::Color(245, 204, 112));
+            window.draw(star);
+            drawText(window, progress, progressX, achievementY, UI_HELP_SIZE, UI_HELP_COLOR);
             if (focusId == W_HH_AWAKEN) tip = T("Spend blessing points on awakened heroes and on better starting stats.");
             else if (focusId == W_CONTINUE) tip = hasSave() ? T("Continue your saved run.") : T("No saved run.");
             else tip = T("Win Story on Hard with a curse to earn blessing points. Higher curses give more.");
             if (focusId == W_HH_BAR) tip = T("Talk to the mercenaries you have hired. Each one has a story.");
-            drawWrapped(window, tip, 400.f - 320.f, profile.barUnlocked ? 490.f : 484.f, 12, 640.f, 15.f, sf::Color(185, 175, 160), 2);
+            drawWrappedFit(window, tip, 80.f, profile.barUnlocked ? 487.f : 483.f, UI_HELP_SIZE, 640.f, 32.f, UI_HELP_COLOR);
             return;
         }
         case HS_BAR: drawTavern(); return;

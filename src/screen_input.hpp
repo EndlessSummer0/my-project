@@ -10,9 +10,10 @@ sf::FloatRect optionArrow(int i, int direction) {
     const sf::FloatRect row = optionRow(i);
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
 }
-const sf::FloatRect OPT_BACK(300.f, 420.f, 200.f, 38.f);
-const sf::FloatRect REC_BACK(410.f, 466.f, 200.f, 36.f);
-const sf::FloatRect REC_PAGE(190.f, 466.f, 200.f, 36.f);
+const sf::FloatRect UI_BACK(24.f, 466.f, 180.f, 34.f);
+const sf::FloatRect OPT_BACK = UI_BACK;
+const sf::FloatRect REC_BACK(40.f, UI_BACK.top, UI_BACK.width, UI_BACK.height);
+const sf::FloatRect REC_PAGE(560.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
 sf::FloatRect charTabRect(int i) { return {60.f + i * 150.f, 58.f, 140.f, 28.f}; }
 sf::FloatRect charMinus(int i) { return {370.f, 140.f + i * 64.f, 34.f, 34.f}; }
@@ -48,7 +49,7 @@ const sf::FloatRect END_BUTTON(290.f, 440.f, 220.f, 38.f);
 constexpr int W_HOME_HEROES = 3000, W_HOME_KING = 3001, W_HOME_MEDALS = 3002, W_HOME_BACK = 3003,
               W_MEDAL_HERO = 3004, W_MEDAL_KING = 3005, W_MEDAL_PREV = 3006, W_MEDAL_NEXT = 3007, W_HERO_STORY = 3010;
 constexpr int MEDALS_PER_PAGE = 6;
-const sf::FloatRect MEDAL_PREV(24.f, 466.f, 170.f, 36.f), MEDAL_BACK(315.f, 466.f, 170.f, 36.f), MEDAL_NEXT(606.f, 466.f, 170.f, 36.f);
+const sf::FloatRect MEDAL_PREV(315.f, 466.f, 170.f, 36.f), MEDAL_BACK = UI_BACK, MEDAL_NEXT(606.f, 466.f, 170.f, 36.f);
 constexpr int REC_PER_PAGE = 6;
 constexpr int BESTIARY_PAGES = (ENEMY_KINDS + REC_PER_PAGE - 1) / REC_PER_PAGE;   // 4
 constexpr int BUILD_PAGES = (CLASS_COUNT + REC_PER_PAGE - 1) / REC_PER_PAGE;       // 2

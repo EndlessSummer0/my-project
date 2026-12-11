@@ -747,7 +747,8 @@ void Game::drawShop() {
     dimScreen(170);
     drawPanel(window, {40.f, 14.f, 720.f, 492.f});
     drawTitle(T("MERCHANT"), 22.f, 28, sf::Color(235, 190, 90));
-    drawText(window, F("{0} gold", hero.gold), 60.f, 64.f, 16, sf::Color(255, 215, 80));
+    if (const auto* coin = g_art.iconPic(ICON_COINBAG)) drawIcon(window, *coin, {70.f, 73.f}, 20.f);
+    drawText(window, F("{0} gold", hero.gold), 86.f, 64.f, 16, sf::Color(255, 215, 80));
     for (int i = 0; i < 4 + static_cast<int>(shopItems.size()); ++i) {
         const sf::FloatRect r = shopGood(i);
         const bool foc = focused(W_BUY + i);
@@ -799,8 +800,8 @@ void Game::drawShop() {
         const Item& it = shopItems[focusId - W_BUY - 4];
         drawItemTooltip(it, 410.f, shopGood(focusId - W_BUY).top - 20.f, &hero.equip[it.slot]);
     }
-    drawText(window, T("Items you buy go to your bag. Equip them from the character screen (C)."), 60.f, 470.f, 11,
-             sf::Color(160, 155, 150));
+    drawTextFit(window, T("Items you buy go to your bag. Equip them from the character screen (C)."),
+                60.f, 470.f, UI_HELP_SIZE, 500.f, UI_HELP_COLOR);
 }
 
 void Game::drawRest() {
@@ -834,6 +835,7 @@ void Game::drawRest() {
                  foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         drawTextFit(window, T("Upgrade one item"), r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
     }
+    if (const auto* heart = g_art.iconPic(ICON_HEART)) drawIcon(window, *heart, {restCard(0).left + 19.f, restCard(0).top + 19.f}, 23.f);
     drawButton(window, REST_LEAVE, T("Leave"), focused(W_REST_LEAVE), true, "", 14);
     drawMercStrip();
 }
