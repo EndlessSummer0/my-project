@@ -299,6 +299,7 @@ void Game::applyRelicStats(int id, int dir) {
 
 void Game::newRun(ClassType c) {
     legacyHeroRoute = false;
+    curseDepthBalance = storyCurseSetup();
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
     resetMercs();
@@ -311,12 +312,15 @@ void Game::newRun(ClassType c) {
     // invaders use it too.
     const int ci = static_cast<int>(c);
     hero.awakened = !daily() && playAwakened && (profile.awakened >> ci & 1u);
+    veteranCurseRun = curseDepthBalance && hero.awakened && curse >= 3 && veteranCursePick;
+    storyAwakenedTrial = veteranCurseRun;
     for (int i = 0; i < ATTR_COUNT; ++i) {
         hero.attr[i] = s.attrs[i];
         if (daily()) continue;
         hero.attr[i] += hero.awakened ? AWAKEN_ATTR_BONUS + profile.awakeUpgrades[ci][i] : profile.upgrades[ci][i];
     }
-    hero.statPoints = 4;
+    // Starting points at Curse 5+ are a base Story rule, independent of Veteran Trial.
+    hero.statPoints = curseDepthBalance && curse >= 5 ? 2 : 4;
     Item w;                                   // a plain starting weapon
     w.slot = SLOT_WEAPON;
     w.kind = s.weapon;
@@ -346,7 +350,8 @@ void Game::newRun(ClassType c) {
     addLog(hero.awakened ? F("You are an awakened {0}. Good luck.", T(s.name)) : F("You are a {0}. Good luck.", T(s.name)));
     audio.play(Sfx::Click);
     beginNode(NodeType::Fight, static_cast<int>(themeForDepth(0)));
-    contextTip(TipAttributes, "Spend your 4 starting attribute points in the character sheet.");
+    contextTip(TipAttributes, hero.statPoints == 2 ? "Spend your 2 starting attribute points in the character sheet."
+                                                   : "Spend your 4 starting attribute points in the character sheet.");
 }
 
 void Game::beginNode(NodeType type, int themeIdx) {
@@ -495,6 +500,26 @@ Enemy Game::makeEnemy(EnemyKind k, bool follower, int elite) {
     if (cursed(CU_HP)) hpMul *= 1.1f;
     if (cursed(CU_ELITE_HP) && elite >= 0) hpMul *= 1.2f;
     if (cursed(CU_BOSS_HP) && st.boss) hpMul *= 1.25f;
+    if (curseDepthBalance && storyCurseSetup()) {
+        if (veteranCurseRun && hero.awakened && curse >= 8 && depth >= dragonDepth()) {
+            const float step = (curse - 7) / 3.f;
+            hpMul *= 1.f + (st.boss ? .25f : .10f) * step;
+            atkMul *= 1.f + (st.boss ? .15f : .10f) * step;
+        }
+        const float ramp = std::clamp((depth - dragonDepth()) /
+            static_cast<float>(queenDepth() - dragonDepth()), 0.f, 1.f);
+        const float curseSeverity = static_cast<float>(curse) / 10.f;
+        const float pressure = ramp * (.35f + .65f * curseSeverity);
+        hpMul *= 1.f + (st.boss ? .20f : .17f) * pressure;
+        atkMul *= 1.f + (st.boss ? .11f : .13f) * pressure;
+    }
+    if (curseDepthBalance && veteranCurseRun && storyCurseSetup() && hero.awakened && curse >= 3 && curse <= 7) {
+        const int start = bossSpacing() / 2;
+        const float ramp = std::clamp((depth - start) / static_cast<float>(queenDepth() - start), 0.f, 1.f);
+        const float step = static_cast<float>(curse - 3) / 4.f;
+        hpMul *= 1.f + ramp * (.14f + .24f * step);
+        atkMul *= 1.f + ramp * (.09f + .15f * step);
+    }
     if (elite == ELITE_BERSERK) atkMul *= 1.3f;
     e.hp = e.maxHp = std::max(5, static_cast<int>(st.hp * hpMul));
     e.atk = std::max(3, static_cast<int>(std::round(st.atk * atkMul)));

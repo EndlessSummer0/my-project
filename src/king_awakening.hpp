@@ -104,7 +104,12 @@ void Game::awakeMark(int fi, bool risen) {
 
 int Game::kingAbsorbAwakeningWard(int fi, int damage) {
     if (fi < 0 || fi >= foeCount()) return damage;
-    const auto& foe = foes()[fi];
+    auto& foe = foes()[fi];
+    if (storyAwakenedTrialActive() && foe.storyWard > 0 && damage > 0) {
+        const int absorbed = std::min(foe.storyWard, damage);
+        foe.storyWard -= absorbed;
+        damage -= absorbed;
+    }
     if (foe.kind == EnemyKind::BoneLord && foe.awakened && awakeRisen(fi))
         damage = std::max(1, damage / 2);   // risen Bone Lord: half damage
     if (!kingActive || fi >= static_cast<int>(king.awakeningWards.size())) return damage;
@@ -121,6 +126,14 @@ void Game::kingAwakeningThreshold(Enemy& defender) {
     if (defender.kind == EnemyKind::OgreChief && defender.awakened && !awakeUsed(slot)) {
         awakeMark(slot, false);
         kingWarCry(slot);
+    }
+    if (storyAwakenedTrialActive() && defender.kind == EnemyKind::SlimeKing &&
+        defender.awakened && !awakeUsed(slot)) {
+        awakeMark(slot, false);
+        defender.storyWard = std::max(1, defender.maxHp / 5);
+        defender.storyWardUntil = turnCount + 1;
+        addLog(T("The Slime King raises an awakened ward until your next turn ends."));
+        floatText(foeBase(slot), F("WARD +{0}", defender.storyWard), sf::Color(150, 225, 195), 18);
     }
     if (!kingActive) return;
     const unsigned bit = 1u << slot;

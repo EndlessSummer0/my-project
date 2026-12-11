@@ -73,6 +73,8 @@ struct Enemy {
     bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     int shadowHits = 0;        // Vampire Lord's Blade Shadow: hero actions left in which crits miss it
     bool summoned = false;     // the Queen has called the Demon King
+    int storyWard = 0;         // Veteran Trial Slime King's temporary absorb pool
+    int storyWardUntil = 0;    // expires after the next hero action and its enemy phase
     int royalPowerTurns = 0;   // shared damage bonus for three completed rounds after his arrival
     bool royalPowerFresh = false; // summoned after the Queen's phase began; skip this round's timer tick
     unsigned awakeBits = 0;    // Heroes Mode awakened abilities: 1 = first-hit/half-HP trick used, 2 = Bone Lord risen
@@ -409,6 +411,9 @@ struct Game {
     const Difficulty& diff() const { return DIFFICULTIES[difficulty]; }
     // true when this run's curse includes the given rule
     bool cursed(int rule) const { return !kingActive && difficulty == CURSE_DIFFICULTY && curse >= rule; }
+    int levelAttributePoints(int newLevel) const {
+        return curseDepthBalance && veteranCurseRun && storyCurseSetup() && curse >= 8 && newLevel >= 10 ? 3 : POINTS_PER_LEVEL;
+    }
     int restHeal() const { return hero.maxHp * (cursed(CU_REST) ? 3 : 4) / 10; }
     int shopPrice(int i) const;
     int cursedPrice(int price) const { return cursed(CU_SHOP) ? (price * 6 + 4) / 5 : price; }
@@ -428,6 +433,21 @@ struct Game {
     bool basicCasting = false;          // true while basicAttack runs (awakened "Basic attacks" perk)
     bool openerReady = false;           // awakened "first hit" perk not used yet this battle
     float spd() const { return SPEED_MUL[settings.speed]; }
+    bool curseDepthBalance = false;     // snapshotted for new Story runs
+    bool veteranCurseRun = false;       // snapshotted opt-in; absent from old saves
+    bool storyAwakenedTrial = false;    // V4 guardian moves, persisted per run
+    bool veteranCursePick = false;      // pre-run toggle, default off
+    bool storyCurseSetup() const { return !kingActive && mode == 0 && cursed(1); }
+    bool veteranCurseAvailable() const {
+        return storyCurseSetup() && curse >= 3 && playAwakened && menuClass >= 0 &&
+            menuClass < CLASS_COUNT && (profile.awakened >> menuClass & 1u);
+    }
+    bool storyAwakenedTrialActive() const {
+        return storyAwakenedTrial && veteranCurseRun && hero.awakened && storyCurseSetup();
+    }
+    bool storyLichHexReady(const Enemy& e) const {
+        return storyAwakenedTrialActive() && e.kind == EnemyKind::Lich && e.awakened && (e.awakeBits & 1u) == 0;
+    }
     bool legacyHeroRoute = false;
     int bossSpacing() const { return legacyHeroRoute ? LEGACY_BOSS_SPACING : BOSS_SPACING; }
     int dragonDepth() const { return bossSpacing() * 2; }

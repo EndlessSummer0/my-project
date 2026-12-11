@@ -348,6 +348,8 @@ void Game::saveRun() {
     out << "run " << static_cast<int>(h.cls) << " " << difficulty << " " << mode << " " << relic << " " << depth << " "
         << runSeed << " " << static_cast<int>(nodeType) << " " << static_cast<int>(theme) << " " << runEliteKills << "\n";
     out << "curse " << curse << "\nheroRoute " << bossSpacing() << '\n';
+    out << "curseDepth " << (curseDepthBalance ? 1 : 0) << ' ' << (veteranCurseRun ? 1 : 0)
+        << ' ' << (storyAwakenedTrial ? 1 : 0) << '\n';
     out << "awakened " << (hero.awakened ? 1 : 0) << '\n';
     if (mercCount() > 0 || mercHiredDepth >= 0) {
         out << "mercs " << mercHiredDepth;
@@ -447,6 +449,10 @@ bool Game::loadRun() {
     runEliteKills = std::max(0, run[8]);
     const std::vector<int> cu = getInts(kv, "curse");
     curse = cu.empty() ? 0 : std::clamp(cu[0], 0, MAX_CURSE);
+    const auto tuning = getInts(kv, "curseDepth");
+    curseDepthBalance = storyCurseSetup() && !tuning.empty() && tuning[0] == 1;
+    veteranCurseRun = curseDepthBalance && curse >= 3 && tuning.size() > 1 && tuning[1] == 1;
+    storyAwakenedTrial = veteranCurseRun && tuning.size() > 2 && tuning[2] == 1;
     const std::vector<int> da = getInts(kv, "daily");
     dailyDay = da.empty() ? 0 : std::max(0, da[0]);
     path.clear();

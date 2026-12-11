@@ -3,7 +3,7 @@
 // Upgrade Heroes screens where blessing points are spent. Included from screens.hpp.
 #pragma once
 
-constexpr int W_HH_BAR = 3095, W_HH_STASH = 3096;
+constexpr int W_HH_BAR = 3095, W_HH_STASH = 3096, W_CURSE_VETERAN = 3097;
 constexpr int W_HH_CAMPAIGN = 3020, W_HH_AWAKEN = 3021, W_HH_BACK = 3022, W_HH_RUN = 3023, W_HH_SECRET = 3024,
               W_HH_SKINS = 3025, W_HH_AWAKE_TOGGLE = 3026, W_HH_UPGRADES = 3027, W_HH_BUY = 3028, W_HH_UP_MODE = 3029,
               W_HH_DIFF = 3030, W_HH_AW_HERO = 3050, W_HH_UP_HERO = 3070, W_HH_UP_ATTR = 3090;
@@ -74,7 +74,7 @@ sf::FloatRect modeRow(int i) { return {230.f, 140.f + 76.f * i, 340.f, 62.f}; }
 sf::FloatRect diffRow(int i) { return {100.f + (i / 7) * 310.f, 96.f + (i % 7) * 42.f, 290.f, 34.f}; }
 sf::FloatRect heroCard(int i) { return {28.f + (i % 2) * 236.f, 70.f + (i / 2) * 52.f, 228.f, 48.f}; }
 const sf::FloatRect HERO_PANEL(508.f, 70.f, 264.f, 308.f);
-const sf::FloatRect HH_AWAKE_TOGGLE(520.f, 256.f, 240.f, 30.f), HH_RELIC(520.f, 292.f, 240.f, 34.f), HH_RUN(520.f, 332.f, 240.f, 40.f);
+const sf::FloatRect HH_AWAKE_TOGGLE(520.f, 256.f, 150.f, 30.f), HH_CURSE_VETERAN(675.f, 256.f, 85.f, 30.f), HH_RELIC(520.f, 292.f, 240.f, 34.f), HH_RUN(520.f, 332.f, 240.f, 40.f);
 sf::FloatRect hhBottom(int i) { return {28.f + 162.f * i, 390.f, 152.f, 34.f}; }
 const sf::FloatRect HH_BACK_BOTTOM = UI_BACK, HH_RIGHT_BOTTOM(596.f, 466.f, 180.f, 34.f);
 sf::FloatRect awakenCard(int i) { return {24.f + (i % 4) * 190.f, 92.f + (i / 4) * 96.f, 182.f, 90.f}; }
@@ -126,6 +126,7 @@ void Game::heroesWidgets() {
         case HS_HERO:
             for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_CLASS + i);
             if (!daily() && (profile.awakened >> menuClass & 1u)) addWidget(HH_AWAKE_TOGGLE, W_HH_AWAKE_TOGGLE);
+            if (veteranCurseAvailable()) addWidget(HH_CURSE_VETERAN, W_CURSE_VETERAN);
             addWidget(HH_RELIC, W_RELIC);
             addWidget(HH_RUN, W_HH_RUN);
             addWidget(HH_BACK_BOTTOM, W_HH_BACK);
@@ -260,6 +261,7 @@ bool Game::heroesActivate(int id) {
                 if (!difficultyOpen(d, c)) { audio.play(Sfx::Error); toast(T("Locked"), difficultyHint(d, c), sf::Color(230, 120, 100)); return true; }
                 difficulty = d;
                 curse = c;
+                veteranCursePick = false;
                 if (!classPlayable(menuClass)) menuClass = 0;
                 heroStep = HS_HERO;
                 focusId = -1;
@@ -273,6 +275,7 @@ bool Game::heroesActivate(int id) {
                 if (!classPlayable(cls)) { startFromMenu(cls); return true; }   // plays the error and keeps focus
                 if (cls == menuClass) { startFromMenu(cls); return true; }      // a second click starts
                 menuClass = cls;
+                veteranCursePick = false;
                 playAwakened = playAwakened && (profile.awakened >> cls & 1u);
                 audio.play(Sfx::Click);
                 return true;
@@ -285,7 +288,8 @@ bool Game::heroesActivate(int id) {
                 audio.play(Sfx::Click);
                 return true;
             }
-            if (id == W_HH_AWAKE_TOGGLE) { playAwakened = !playAwakened; audio.play(Sfx::Click); return true; }
+            if (id == W_HH_AWAKE_TOGGLE) { playAwakened = !playAwakened; if (!playAwakened) veteranCursePick = false; audio.play(Sfx::Click); return true; }
+            if (id == W_CURSE_VETERAN && veteranCurseAvailable()) { veteranCursePick = !veteranCursePick; audio.play(Sfx::Click); return true; }
             if (id == W_HH_SKINS) {
                 heroStep = HS_SKINS; skinsTab = 0; skinsSel = std::clamp(menuClass, 0, CLASS_COUNT - 1); focusId = -1;
                 audio.play(Sfx::Click);
@@ -448,7 +452,9 @@ void Game::drawHeroesMenu() {
             else if (fd == CURSE_DIFFICULTY && fc > 0)
                 tip = F("Curse {0}: {1}, plus every lower curse. Score +{2}%.", fc, T(CURSE_DESCS[fc]),
                         static_cast<int>(std::lround(fc * CURSE_SCORE_STEP * 100.f))) + "  " +
-                      F("A win gives about {0}% more blessing points than Curse 1.", (fc - 1) * 25);
+                      F("A win gives about {0}% more blessing points than Curse 1.", (fc - 1) * 25) +
+                      (mode == 0 ? std::string(" ") + T("Enemies grow stronger after the Dragon.") : std::string()) +
+                      (mode == 0 && fc >= 5 ? std::string(" ") + T("Start with 2 attribute points instead of 4.") : std::string());
             else if (fd == ESCALATION_DIFFICULTY) tip = T("Enemies grow stronger with every monster you defeat.");
             else tip = T("Changes enemy strength, starting potions and the score multiplier.");
             drawWrappedFit(window, tip, 80.f, 396.f, UI_HELP_SIZE, 640.f, 61.f, UI_HELP_COLOR);
@@ -502,6 +508,8 @@ void Game::drawHeroesMenu() {
                         HERO_PANEL.left + HERO_PANEL.width / 2.f, 232.f, 12, HERO_PANEL.width - 16.f, sf::Color(170, 160, 150), true);
             if (owned)
                 drawButton(window, HH_AWAKE_TOGGLE, awake ? T("Awakened: On") : T("Awakened: Off"), focused(W_HH_AWAKE_TOGGLE), true, "", 13);
+            if (veteranCurseAvailable())
+                drawButton(window, HH_CURSE_VETERAN, T(veteranCursePick ? "Trial: On" : "Trial: Off"), focused(W_CURSE_VETERAN) || veteranCursePick, true, "", 11);
             drawButton(window, HH_RELIC, "", focused(W_RELIC), !daily());
             const int shownRelic = daily() ? 0 : relic;
             if (const auto* icon = g_art.iconPic(relicIcon(shownRelic))) drawIcon(window, *icon, {HH_RELIC.left + 18.f, HH_RELIC.top + 17.f}, 22.f);
@@ -528,6 +536,9 @@ void Game::drawHeroesMenu() {
             else if (focusId == W_HH_SECRET) tip = T("See the secret heroes that are coming.");
             else if (focusId == W_HH_STASH) tip = T("Click to choose an item from the bar stash to start this run with.");
             else if (focusId == W_HH_AWAKE_TOGGLE) tip = T("Awakened heroes: +3 to every attribute, 20% more damage, skills ready 1 turn sooner.");
+            else if (focusId == W_CURSE_VETERAN)
+                tip = T(curse < 8 ? "Veteran trial: stronger enemies as you descend."
+                                  : "Veteran trial: stronger enemies from the Dragon; 3 points per level from level 10.");
             else if (daily() && !classPlayable(fc)) tip = F("Today's hero is the {0}.", T(CLASSES[dailyClass(today())].name));
             else if (!classPlayable(fc)) tip = classUnlockHint(fc);
             else if (fc == sel && awake)
