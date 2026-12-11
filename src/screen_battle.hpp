@@ -377,7 +377,10 @@ void Game::drawBattleButtons(float y0) {
     if (focused(W_ITEM + C_BOMB)) tip = F("Bomb: {0} fire to the target, {1} to other foes.", bombPower(true), bombPower(false));
     if (skillFocus && !skillsLocked() && !itemMenu) {
         const auto* term = drawGlossary(window, tip, {20.f, y0 + 83.f, 375.f, 28.f}, 12, mouse(), keyboardNav);
-        if (term) drawTextFit(window, glossaryExplanation(*term), 20.f, y0 + 112.f, 11, 375.f, UI_HELP_COLOR);
+        if (term) {
+            drawPanel(window, {18.f, y0 - 30.f, 378.f, 24.f});
+            drawTextFit(window, glossaryExplanation(*term), 26.f, y0 - 27.f, 12, 362.f, UI_HELP_COLOR);
+        }
     } else {
         drawWrappedFit(window, tip, 20.f, y0 + 83.f, UI_HELP_SIZE, 375.f, 38.f, UI_HELP_COLOR);
     }

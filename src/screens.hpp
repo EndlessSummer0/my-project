@@ -74,7 +74,10 @@ void Game::drawTutorial() {
     window.draw(ring);
     sf::FloatRect label;
     switch (state) {
-        case State::Battle: label = {18.f, 440.f, 379.f, 32.f}; break;
+        case State::Battle:
+            if (focused(W_ACT + 1) || focused(W_ACT + 2)) return;
+            label = {18.f, 440.f, 379.f, 32.f};
+            break;
         case State::Shop: label = {54.f, 465.f, 515.f, 24.f}; break;
         case State::Rest: label = {30.f, 365.f, 280.f, 44.f}; break;
         case State::PerkChoice: label = {90.f, 432.f, 620.f, 34.f}; break;
