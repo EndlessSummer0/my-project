@@ -2695,12 +2695,14 @@ void checkNewBosses(Game& game) {
     assert(game.reduceQueenDamage(game.foes()[0], 21) == 11);
     assert(game.reduceQueenDamage(game.foes()[1], 21) == 21);
     const auto savedRng = rng;
-    const int protectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false);
+    // A fixed bonus keeps the hit above minimum damage even with a low-level hero.
+    const int protectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false, 100);
     game.foes()[0].hp = game.foes()[0].maxHp;
     game.foes()[1].alive = false;
     game.foes()[1].hp = 0;
+    assert(!game.queenProtected(game.foes()[0]));
     rng = savedRng;
-    const int unprotectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false);
+    const int unprotectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false, 100);
     assert(unprotectedHit > 1 && protectedHit == (unprotectedHit + 1) / 2);
 
     // Damage over time can cross the threshold with a full court.
