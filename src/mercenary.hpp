@@ -648,8 +648,8 @@ void Game::drawTrophies() {
             drawText(window, "???", r.left + r.width / 2.f, r.top + r.height - 22.f, 13, sf::Color(140, 130, 120), true);
             continue;
         }
-        // painted wooden plaque (one atlas, 3 x 4 plaques of 128 px) when the boss has one; the live sprite otherwise
-        static const int PLAQUE[ENEMY_KINDS] = {-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, 1, -1, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, 2};
+        // painted wooden plaque (one atlas, 3 x 5 plaques of 128 px) when the boss has one; the live sprite otherwise
+        static const int PLAQUE[ENEMY_KINDS] = {-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, 1, -1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 2};
         const ArtPic* atlas = PLAQUE[i] >= 0 ? g_art.lazyPic("bar_trophies") : nullptr;
         if (atlas) {
             const int pi = PLAQUE[i];
