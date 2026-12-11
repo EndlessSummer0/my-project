@@ -293,7 +293,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     defense = static_cast<int>(defense * (100LL - defensePierce) / 100);
     int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
     dmg = kingAbsorbAwakeningWard(fi, kingActive ? kingReduceSkillDamage(dmg) : dmg);
-    const int dealt = std::min(e.hp, dmg);
+    const int dealt = std::min(e.hp, reduceQueenDamage(e, dmg));
     e.hp -= dealt;
     kingAwakeningThreshold(e);
     kingReflect(fi, dealt);
@@ -863,7 +863,8 @@ void Game::useConsumable(int c) {
             for (int j = 0; j < foeCount(); ++j) {
                 Enemy& e = foes()[j];
                 if (!e.alive) continue;
-                const int d = kingAbsorbAwakeningWard(j, std::max(1, static_cast<int>(bombPower(j == targetIdx) * elemMul(e, E_FIRE))));
+                const int d = reduceQueenDamage(e, kingAbsorbAwakeningWard(j,
+                    std::max(1, static_cast<int>(bombPower(j == targetIdx) * elemMul(e, E_FIRE)))));
                 e.hp -= d;
                 kingAwakeningThreshold(e);
                 total += d;
@@ -1037,6 +1038,9 @@ void Game::skeletonStrike() {
 void Game::beginEnemyPhase() {
     actQueue.clear();
     for (int i = 0; i < foeCount(); ++i) if (foes()[i].alive) actQueue.push_back(i);
+    // Resolve the Queen's call after the party's damage. The King takes his first
+    // turn next round, just as when he used to arrive during the enemy phase.
+    if (!kingActive) demonKingArrives();
     actTimer = ENEMY_TURN_DELAY * spd();
 }
 
@@ -1120,7 +1124,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         hero.barrier -= absorbed;
         dmg -= absorbed;
         if (classCombat.mirrorPercent > 0 && fromFoe >= 0 && foes()[fromFoe].alive) {
-            const int reflected = std::max(1, absorbed * classCombat.mirrorPercent / 100);
+            const int reflected = reduceQueenDamage(foes()[fromFoe], std::max(1, absorbed * classCombat.mirrorPercent / 100));
             classCombat.mirrorPercent = 0;
             foes()[fromFoe].hp -= reflected;
             fx(FxKind::Shards, foeBase(fromFoe), info().color, 0.4f, 0.1f);
@@ -1138,7 +1142,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
     applyHeroDamage(dmg);
     if (fromFoe >= 0 && awakePerk(AP_THORNS) > 0 && foes()[fromFoe].alive) {   // awakened perk: hurt the attacker back
         Enemy& att = foes()[fromFoe];
-        const int back = std::min(att.hp, std::max(1, dmg / 5));
+        const int back = std::min(att.hp, reduceQueenDamage(att, std::max(1, dmg / 5)));
         att.hp -= back;
         floatText(foeBase(fromFoe) + sf::Vector2f(0.f, -16.f * foeScale(fromFoe)), std::to_string(back), sf::Color(255, 200, 120), 18, 0.1f);
         killCheck(fromFoe, 0.2f);
@@ -1158,7 +1162,8 @@ int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
     const bool belowHalf = 2LL * e.hp < e.maxHp;
     const double surge = belowHalf && e.kind == EnemyKind::OgreChief ? 1.30 : belowHalf && e.lastStand ? 1.35 : 1.0;
     const double a = static_cast<double>(e.atk + e.rallyAtk + (kingActive && magic ? e.kingMagic + (e.demonKing ? kingPerkStrength(1) : 0) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
-    const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
+    const double royalBonus = royalFury(e) ? 1.30 : !kingActive && e.royalPowerTurns > 0 ? 1.20 : 1.0;
+    const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef())) * royalBonus;
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
 
@@ -1374,7 +1379,7 @@ void Game::chooseIntent(int fi) {
         case EnemyKind::Queen:
             heavy(0);
             if (e.phase2) drain(false);
-            else if (health <= 0.5f) in = Intent::Fly;
+            else if (health <= 0.5f || e.summoned) in = Intent::Fly;
             else curse();
             break;
         case EnemyKind::Mimic:
@@ -1857,9 +1862,35 @@ void Game::enemyAct(int fi, bool projectileImpact) {
             addShake(18.f);
             flashWhite = 0.6f;
             zoom = 1.f;
-            if (e.kind == EnemyKind::Queen && !kingActive) demonKingArrives();   // e is not used after this
             break;
     }
+}
+
+bool Game::queenProtected(const Enemy& enemy) const {
+    if (kingActive) return false;
+    if (enemy.kind == EnemyKind::DemonKing) return std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) {
+        return foe.kind == EnemyKind::Queen && foe.summoned && foe.alive && foe.hp > 0;
+    });
+    if (enemy.kind != EnemyKind::Queen || !enemy.summoned) return false;
+    return std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) {
+        return foe.kind == EnemyKind::DemonKing && foe.alive && foe.hp > 0;
+    });
+}
+
+bool Game::royalFury(const Enemy& enemy) const {
+    if (kingActive || !enemy.alive || (enemy.kind != EnemyKind::Queen && enemy.kind != EnemyKind::DemonKing)) return false;
+    const bool called = enemy.kind == EnemyKind::Queen ? enemy.summoned :
+        std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) { return foe.kind == EnemyKind::Queen && foe.summoned; });
+    if (!called) return false;
+    const EnemyKind partner = enemy.kind == EnemyKind::Queen ? EnemyKind::DemonKing : EnemyKind::Queen;
+    return std::any_of(foes().begin(), foes().end(), [partner](const Enemy& foe) {
+        return foe.kind == partner && !foe.alive;
+    });
+}
+
+int Game::reduceQueenDamage(const Enemy& enemy, int damage) const {
+    // Round odd hits up and preserve zero damage from absorption.
+    return queenProtected(enemy) ? damage / 2 + damage % 2 : damage;
 }
 
 // The Demon Queen at half health calls the Demon King. He heals her and fights at
@@ -1867,8 +1898,14 @@ void Game::enemyAct(int fi, bool projectileImpact) {
 void Game::demonKingArrives() {
     if (kingActive || foes().empty()) return;
     int qi = -1;
-    for (int i = 0; i < foeCount(); ++i)
-        if (foes()[i].kind == EnemyKind::Queen && foes()[i].alive && foes()[i].phase2 && !foes()[i].summoned) { qi = i; break; }
+    for (int i = 0; i < foeCount(); ++i) {
+        const Enemy& queen = foes()[i];
+        if (queen.kind == EnemyKind::Queen && queen.alive && queen.hp > 0 &&
+            queen.hp <= queen.maxHp / 2 && !queen.summoned) {
+            qi = i;
+            break;
+        }
+    }
     if (qi < 0) return;
     int slot = foeCount() < 3 ? foeCount() : -1;
     for (int i = 0; i < foeCount() && slot < 0; ++i)
@@ -1877,6 +1914,9 @@ void Game::demonKingArrives() {
     foes()[qi].summoned = true;
     Enemy king = makeEnemy(EnemyKind::DemonKing, false, ELITE_NONE);
     king.cd[0] = king.cd[1] = 1;
+    king.royalPowerTurns = 3;
+    king.royalPowerFresh = true;
+    foes()[qi].royalPowerTurns = 3;
     if (slot == foeCount()) {
         foes().push_back(king);
         battleStartHp.push_back(king.hp);
@@ -1886,8 +1926,8 @@ void Game::demonKingArrives() {
     }
     chooseBossIntent(slot);
     const sf::Vector2f at = foeBase(slot);
-    healEnemy(qi, foes()[qi].maxHp / 4, 0.4f);
-    addLog(T("The Demon King answers her call! He heals the Queen and joins the fight."));
+    healEnemy(qi, foes()[qi].maxHp - foes()[qi].hp, 0.4f);
+    addLog(T("The King fully heals and shields the Queen!"));
     floatText(at + sf::Vector2f(0.f, -40.f * foeScale(slot)), T("DEMON KING"), sf::Color(200, 110, 255), 24, 0.f, true);
     burst(at, 60, sf::Color(190, 80, 255), 60.f, 300.f, 2.f, 5.f, 1.f, -40.f, true);
     fx(FxKind::Ring, at, sf::Color(200, 90, 255), 0.7f, 0.f, 2.5f);
@@ -1975,7 +2015,8 @@ bool Game::tickEnemyStatus(int fi) {
     const sf::Vector2f base = foeBase(fi);
     const sf::Vector2f p = base + sf::Vector2f(-30.f, -12.f * foeScale(fi));
     if (e.poisonTurns > 0) {
-        const int d = kingAbsorbAwakeningWard(fi, std::max(1, static_cast<int>(e.poisonDmg * elemMul(e, E_POISON))));
+        const int d = reduceQueenDamage(e, kingAbsorbAwakeningWard(fi,
+            std::max(1, static_cast<int>(e.poisonDmg * elemMul(e, E_POISON)))));
         e.hp -= d;
         kingAwakeningThreshold(e);
         --e.poisonTurns;
@@ -1983,7 +2024,8 @@ bool Game::tickEnemyStatus(int fi) {
         burst(base, 10, sf::Color(130, 230, 80), 20.f, 60.f, 2.f, 3.f, 0.8f, -60.f);
     }
     if (e.burnTurns > 0) {
-        const int d = kingAbsorbAwakeningWard(fi, std::max(1, static_cast<int>(e.burnDmg * elemMul(e, E_FIRE))));
+        const int d = reduceQueenDamage(e, kingAbsorbAwakeningWard(fi,
+            std::max(1, static_cast<int>(e.burnDmg * elemMul(e, E_FIRE)))));
         e.hp -= d;
         kingAwakeningThreshold(e);
         --e.burnTurns;
@@ -2044,6 +2086,10 @@ void Game::endRound() {
     for (Enemy& e : foes()) {
         if (!e.alive) continue;
         for (int& c : e.cd) if (c > 0) --c;
+        // The Queen can still attack in the round she summons the King; that
+        // counts as her first empowered turn. The King starts next round.
+        if (e.royalPowerFresh) e.royalPowerFresh = false;
+        else if (e.royalPowerTurns > 0) --e.royalPowerTurns;
     }
     if (!kingActive) {
         guardianRound();

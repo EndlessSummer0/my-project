@@ -2672,40 +2672,60 @@ void checkNewBosses(Game& game) {
     game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
     game.startBattle(0);
     assert(g_art.foePosePic(EnemyKind::DemonKing, false, MP_ATTACK));
-    game.foes()[0].hp = game.foes()[0].maxHp / 2;
-    game.chooseIntent(0);
-    assert(game.foes()[0].intent == Intent::Fly);
-    game.enemyAct(0);
-    assert(game.foeCount() == 2 && game.foes()[1].kind == EnemyKind::DemonKing && game.foes()[1].alive);
-    assert(game.foes()[0].hp == game.foes()[0].maxHp / 2 + game.foes()[0].maxHp / 4 && game.foes()[0].summoned);
-    assert(game.battleStartHp.size() == 2u);
+    const int half = game.foes()[0].maxHp / 2;
+    game.foes()[0].hp = half + 1;
     game.demonKingArrives();
-    assert(game.foeCount() == 2);      // only once
-    // the same through the normal game loop
-    game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
-    game.startBattle(0);
+    assert(game.foeCount() == 1 && !game.foes()[0].summoned);
+    game.foes()[0].hp = half;
+    game.foes()[0].stunned = true;
     game.battleIntro = 0.f;
-    game.hero.hp = game.hero.maxHp = 100000;
-    game.foes()[0].hp = game.foes()[0].maxHp / 2;
+    game.battleAction(4);
+    assert(game.foeCount() == 2 && game.foes()[1].kind == EnemyKind::DemonKing && game.foes()[1].alive);
+    assert(game.foes()[0].hp == game.foes()[0].maxHp && game.foes()[0].summoned);
+    assert(!game.foes()[0].phase2 && game.battleStartHp.size() == 2u && game.actQueue.size() == 1u);
+    game.demonKingArrives();
+    assert(game.foeCount() == 2);
     game.chooseIntent(0);
-    assert(game.foes()[0].intent == Intent::Fly);
-    game.beginEnemyPhase();
-    for (int f = 0; f < 1200 && game.foeCount() < 2; ++f) { game.update(1.f / 60); game.draw(); }
-    assert(game.foeCount() == 2 && game.foes()[1].kind == EnemyKind::DemonKing);
-    for (int f = 0; f < 120; ++f) { game.update(1.f / 60); game.draw(); }
-    // a full court: he waits for a free place
+    assert(game.foes()[0].intent == Intent::Fly); // the King's heal does not cancel Ascend
+    game.foes()[0].stunned = false;
+    game.enemyAct(0);
+    assert(game.foes()[0].phase2 && game.foeCount() == 2);
+    assert(game.queenProtected(game.foes()[0]));
+    assert(game.reduceQueenDamage(game.foes()[0], 0) == 0);
+    assert(game.reduceQueenDamage(game.foes()[0], 21) == 11);
+    assert(game.reduceQueenDamage(game.foes()[1], 21) == 11);
+    assert(game.foes()[0].royalPowerTurns == 3 && game.foes()[1].royalPowerTurns == 3);
+    assert(!game.royalFury(game.foes()[0]));
+    game.foes()[0].atk = 1000;
+    const int pairDamage = game.enemyRawDamage(game.foes()[0], 1.f, true);
+    const auto savedRng = rng;
+    // A fixed bonus keeps the hit above minimum damage even with a low-level hero.
+    const int protectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false, 100);
+    game.foes()[0].hp = game.foes()[0].maxHp;
+    game.foes()[1].alive = false;
+    game.foes()[1].hp = 0;
+    assert(!game.queenProtected(game.foes()[0]));
+    assert(game.royalFury(game.foes()[0]));
+    assert(game.enemyRawDamage(game.foes()[0], 1.f, true) > pairDamage);
+    rng = savedRng;
+    const int unprotectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false, 100);
+    assert(unprotectedHit > 1 && protectedHit == (unprotectedHit + 1) / 2);
+
+    // Damage over time can cross the threshold with a full court.
     game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));
     game.foes().push_back(game.makeEnemy(EnemyKind::Shaman, false, ELITE_NONE));
     game.foes().push_back(game.makeEnemy(EnemyKind::Golem, false, ELITE_NONE));
     game.startBattle(0);
-    game.foes()[0].hp = game.foes()[0].maxHp / 2;
-    game.foes()[0].intent = Intent::Fly;
-    game.enemyAct(0);
+    game.foes()[0].hp = game.foes()[0].maxHp / 2 + 1;
+    game.foes()[0].burnTurns = 1;
+    game.foes()[0].burnDmg = 10;
+    game.hero.hp = game.hero.maxHp;
+    game.endRound();
+    assert(game.foes()[0].hp <= game.foes()[0].maxHp / 2);
     assert(game.foeCount() == 3 && !game.foes()[0].summoned);
     game.foes()[2].alive = false;
     game.foes()[2].hp = 0;
     game.foes()[2].death = 1.f;
-    game.hero.hp = game.hero.maxHp;
     game.endRound();
     assert(game.foes()[2].kind == EnemyKind::DemonKing && game.foes()[2].alive && game.foes()[0].summoned);
     game.draw();
