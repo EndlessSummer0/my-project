@@ -219,6 +219,8 @@ struct Profile {
     int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
     bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
     int barVisits = 0;                          // times the bar was opened (picks the rumour)
+    int lastRunCls = -1, lastRunDepth = 0, lastRunKiller = -1;   // the last finished run: the bartender talks about it
+    bool lastRunWon = false, lastRunSaid = true;
     // Starting stat upgrades bought with blessing points, per class and attribute
     // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
     std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
@@ -870,6 +872,10 @@ struct Game {
     int barRollDice(int bet);              // roll two dice each and settle
     int barAct = 0;                        // activity screen: 0 dummy, 1 dice, 2 armorer
     bool barTrained = false;               // trained this visit
+    unsigned barGifted = 0;                // heroes given a gift this visit (bit per hero)
+    int lastHitKind = -1;                  // the kind of foe that last hurt the hero (the bar remembers who beat you)
+    std::string lastRunComment() const;
+    bool barGift();
     int diceLeft = 3; bool diceBlessUsed = false;   // games left this visit, the one blessing bet used
     int diceMine[2] = {1, 1}, diceTheirs[2] = {1, 1}, diceOutcome = 2;   // last roll (2 = none yet)
     void drawTrophies();

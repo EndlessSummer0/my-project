@@ -299,6 +299,7 @@ void Game::applyRelicStats(int id, int dir) {
 
 void Game::newRun(ClassType c) {
     legacyHeroRoute = false;
+    lastHitKind = -1;
     curseDepthBalance = storyCurseSetup();
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
@@ -753,6 +754,11 @@ void Game::finishRun(bool won) {
     if (won && mode == 0 && difficulty == ESCALATION_DIFFICULTY) unlock(ACH_ESCALATION);
     if (!runActive) return;
     runActive = false;
+    profile.lastRunCls = static_cast<int>(hero.cls);
+    profile.lastRunDepth = depth;
+    profile.lastRunWon = won;
+    profile.lastRunKiller = won ? -1 : lastHitKind;
+    profile.lastRunSaid = false;
     if (won && !daily()) mercsWin();
     fundNotice.clear();
     if (!daily() && (mode == 0 || mode == 1) && difficulty >= 1 && hero.gold > 0) {   // part of what is left goes to the tavern, the rest is lost to the road

@@ -1107,6 +1107,7 @@ bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
         att.lastAim = att.aim;
         if (att.aim >= 0) return damageMerc(att.aim, dmg, magic);
     }
+    if (fromFoe >= 0) lastHitKind = static_cast<int>(foes()[fromFoe].kind);
     const sf::Vector2f p = heroEffectOrigin() + sf::Vector2f(0.f, -60.f);
     if (hero.smokeTurns > 0 && fromFoe >= 0 && chance(70)) {
         addLog(T("The attack misses you in the smoke!"));

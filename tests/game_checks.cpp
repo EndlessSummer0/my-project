@@ -2993,6 +2993,49 @@ void checkMercenaries(Game& game) {
         game.mercsRest();
     }
 
+    // Gifts at the bar and the bartender's words about the last run.
+    {
+        const int c = game.mercs[0].cls;
+        game.profile.mercMet |= 1u << c;
+        game.barMerc = c;
+        game.barGifted = 0;
+        game.profile.mercPoints[c] = 0;
+        game.profile.barFund = 100;
+        assert(game.barGift() && game.profile.mercPoints[c] == BAR_GIFT_POINTS && game.profile.barFund == 100 - BAR_GIFT_COST);
+        assert(game.barGift() && game.profile.mercPoints[c] == BAR_GIFT_POINTS && game.profile.barFund == 100 - BAR_GIFT_COST);   // once per visit
+        game.barGifted = 0;
+        game.profile.mercPoints[c] = BAR_GIFT_MAX_POINTS;
+        game.barGift();
+        assert(game.profile.mercPoints[c] == BAR_GIFT_MAX_POINTS && game.profile.barFund == 100 - BAR_GIFT_COST);               // the cap
+        game.profile.mercPoints[c] = 0;
+        game.profile.barFund = BAR_GIFT_COST - 1;
+        game.barGift();
+        assert(game.profile.mercPoints[c] == 0 && game.profile.barFund == BAR_GIFT_COST - 1);                                    // too poor
+        game.profile.mercPoints[c] = 0;
+
+        game.profile.lastRunCls = static_cast<int>(ClassType::Mage);
+        game.profile.lastRunDepth = 13;
+        game.profile.lastRunWon = false;
+        game.profile.lastRunKiller = static_cast<int>(EnemyKind::Dragon);
+        game.profile.lastRunSaid = false;
+        for (int lang = 0; lang < LANG_COUNT; ++lang) {
+            g_lang = lang;
+            const std::string said = game.lastRunComment();
+            assert(said.size() > 20 && said.find("{") == std::string::npos && said.find("13") != std::string::npos);
+        }
+        g_lang = LANG_EN;
+        assert(game.lastRunComment().find("Dragon") != std::string::npos);
+        game.saveProfile();
+        game.profile.lastRunCls = -1;
+        game.profile.lastRunSaid = true;
+        game.loadProfile();
+        assert(game.profile.lastRunCls == static_cast<int>(ClassType::Mage) && game.profile.lastRunDepth == 13 && !game.profile.lastRunWon &&
+               game.profile.lastRunKiller == static_cast<int>(EnemyKind::Dragon) && !game.profile.lastRunSaid);
+        game.profile.lastRunWon = true;
+        assert(game.lastRunComment().find("all the way") != std::string::npos);
+        game.profile.lastRunSaid = true;
+    }
+
     // The run is saved with the mercenaries.
     game.state = State::Exploring;
     game.runActive = true;

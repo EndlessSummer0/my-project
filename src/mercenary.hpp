@@ -401,7 +401,7 @@ void Game::takeStashPick() {
 
 // ---------- The bar ----------
 const sf::FloatRect BAR_TALK_AREA(28.f, 386.f, 744.f, 74.f);
-sf::FloatRect barTalkBtn(int i) { return {520.f, 214.f + 30.f * i, 240.f, 26.f}; }
+sf::FloatRect barTalkBtn(int i) { return {520.f, 212.f + 26.f * i, 240.f, 24.f}; }
 constexpr int W_BAR_MERC = 3100, W_BAR_TALK = 3115, W_BAR_MODE = 3121, W_BAR_ASK = 3122, W_BAR_SLOT = 3123, W_BAR_THROW = 3126;
 const sf::FloatRect BAR_MODE_BTN(560.f, 466.f, 212.f, 34.f), BAR_ASK_BTN(520.f, 178.f, 240.f, 26.f), BAR_THROW_BTN(520.f, 340.f, 240.f, 28.f);
 sf::FloatRect barSlot(int i) { return {520.f, 100.f + 70.f * i, 240.f, 62.f}; }
@@ -419,6 +419,8 @@ constexpr int BAR_ICON_COUNT = 7;   // bar_icons strip: hearts 1-5, chest, mug (
 sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 62.f, BAR_Y0 + BAR_SEAT_PY[i] * BAR_S - 150.f, 124.f, 160.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
+constexpr int W_BAR_GIFT = 3158;
+const sf::FloatRect BAR_GIFT_BTN(520.f, 348.f, 240.f, 24.f);
 constexpr int W_BAR_DOOR = 3153, W_BAR_UPGRADE = 3154, W_BAR_DUMMY = 3155, W_BAR_DICE = 3156, W_BAR_RACK = 3157, W_BAR_GO = 3127, W_BAR_BET = 3128;
 constexpr int DICE_STAKE[3] = {50, 100, 200};
 constexpr int TRAIN_MAX_POINTS = 9;   // training alone gets a hero as far as affinity 4
@@ -492,10 +494,42 @@ void Game::barWidgets() {
     } else {
         for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
         for (int i = 0; i < MERC_TALKS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
-        if (profile.mercMet >> barMerc & 1u) addWidget(BAR_ASK_BTN, W_BAR_ASK);
+        if (profile.mercMet >> barMerc & 1u) { addWidget(BAR_ASK_BTN, W_BAR_ASK); addWidget(BAR_GIFT_BTN, W_BAR_GIFT); }
     }
     addWidget(BAR_MODE_BTN, W_BAR_MODE);
     addWidget(HH_BACK_BOTTOM, W_HH_BACK);
+}
+
+// What the bartender says about the last run (only after one has finished).
+std::string Game::lastRunComment() const {
+    if (profile.lastRunCls < 0) return "";
+    const std::string hero = T(CLASSES[profile.lastRunCls].name);
+    if (profile.lastRunWon) return F("You made it all the way as the {0}! The whole bar has heard.", hero);
+    if (profile.lastRunKiller >= 0) {
+        const std::string foe = T(ENEMIES[profile.lastRunKiller].name);
+        if (profile.lastRunDepth >= 12) return F("They say the {2} got you on depth {1}. That deep, it happens to the best {0}.", hero, profile.lastRunDepth, foe);
+        if (profile.lastRunDepth >= 4) return F("I heard the {2} brought you down on depth {1}. Rest, then show it who is boss.", hero, profile.lastRunDepth, foe);
+        return F("Beaten by the {2} so early, depth {1}? Sit, have a drink. The {0} will do better next time.", hero, profile.lastRunDepth, foe);
+    }
+    return F("Back from depth {1} as the {0}? Sit down, you look like you need it.", hero, profile.lastRunDepth);
+}
+
+// A small gift for the mercenary on screen, paid from the tavern fund: a few affinity points, once per hero per visit.
+bool Game::barGift() {
+    const int c = barMerc;
+    if (c < 0 || c >= CLASS_COUNT || !(profile.mercMet >> c & 1u)) return false;
+    const std::string name = MERC_LORE[c].name;
+    if (barGifted >> c & 1u) { barSay = F("{0} already got a gift this visit.", name); audio.play(Sfx::Error); return true; }
+    if (profile.mercPoints[c] >= BAR_GIFT_MAX_POINTS) { barSay = F("{0} has everything they need. Talk to them instead.", name); audio.play(Sfx::Error); return true; }
+    if (profile.barFund < BAR_GIFT_COST) { barSay = F("The tavern fund has less than {0} gold.", BAR_GIFT_COST); audio.play(Sfx::Error); return true; }
+    profile.barFund -= BAR_GIFT_COST;
+    profile.mercPoints[c] = std::min(BAR_GIFT_MAX_POINTS, profile.mercPoints[c] + BAR_GIFT_POINTS);
+    barGifted |= 1u << c;
+    const char* reply[3] = {"{0}: \"For me? Thank you. I will not forget this.\"", "{0}: \"You remembered. That means more than the gift.\"", "{0}: \"Ha! You know me too well.\""};
+    barSay = F(reply[(c + profile.barVisits) % 3], name);
+    audio.play(Sfx::Coin);
+    saveProfile();
+    return true;
 }
 
 bool Game::barActivate(int id) {
@@ -509,7 +543,16 @@ bool Game::barActivate(int id) {
         saveProfile();
         return true;
     }
-    if (id == W_BAR_KEEP) { barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_KEEP) {
+        barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click);
+        if (!profile.lastRunSaid && profile.lastRunCls >= 0) {   // the first time after a run, the bartender talks about it
+            barSay = lastRunComment();
+            profile.lastRunSaid = true;
+            saveProfile();
+        }
+        return true;
+    }
+    if (id == W_BAR_GIFT) return barGift();
     if (id == W_BAR_TROPHY) { barPlace = 3; focusId = -1; audio.play(Sfx::Click); return true; }
     if (id == W_BAR_DOOR) { barPlace = 4; focusId = -1; audio.play(Sfx::Door); return true; }
     if (id == W_BAR_UPGRADE) { barUpgradeTavern(); return true; }
@@ -1133,6 +1176,8 @@ void Game::drawTavern() {
         drawText(window, F("Points {0} / {1}", pts, next), HERO_PANEL.left + 100.f, HERO_PANEL.top + 92.f, 12, sf::Color(200, 190, 160));
         const bool asked = profile.mercRequest >> barMerc & 1u;
         drawButton(window, BAR_ASK_BTN, asked ? T("Message left (cancel)") : T("Ask the bartender to call them"), focused(W_BAR_ASK) || asked, true, "", 12);
+        const bool canGift = !(barGifted >> barMerc & 1u) && profile.mercPoints[barMerc] < BAR_GIFT_MAX_POINTS && profile.barFund >= BAR_GIFT_COST;
+        drawButton(window, BAR_GIFT_BTN, F("Give {0} ({1} gold from the fund)", T(BAR_GIFTS[barMerc % 4]), BAR_GIFT_COST), focused(W_BAR_GIFT), canGift, "", 12);
     } else {
         drawWrapped(window, T("Hire this hero at a campfire to meet them."), HERO_PANEL.left + 14.f, HERO_PANEL.top + 40.f, 14, 236.f, 18.f, sf::Color(190, 185, 175), 3);
     }
