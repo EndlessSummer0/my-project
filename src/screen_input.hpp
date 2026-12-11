@@ -10,9 +10,10 @@ sf::FloatRect optionArrow(int i, int direction) {
     const sf::FloatRect row = optionRow(i);
     return {row.left + row.width - 115.f + 92.f * direction - 16.f, row.top + 3.f, 32.f, 32.f};
 }
-const sf::FloatRect OPT_BACK(300.f, 420.f, 200.f, 38.f);
-const sf::FloatRect REC_BACK(410.f, 466.f, 200.f, 36.f);
-const sf::FloatRect REC_PAGE(190.f, 466.f, 200.f, 36.f);
+const sf::FloatRect UI_BACK(24.f, 466.f, 180.f, 34.f);
+const sf::FloatRect OPT_BACK(170.f, UI_BACK.top - 18.f, UI_BACK.width, UI_BACK.height);
+const sf::FloatRect REC_BACK(40.f, UI_BACK.top, UI_BACK.width, UI_BACK.height);
+const sf::FloatRect REC_PAGE(560.f, 466.f, 200.f, 36.f);
 sf::FloatRect pauseButton(int i) { return {290.f, 160.f + i * 46.f, 220.f, 38.f}; }
 sf::FloatRect charTabRect(int i) { return {60.f + i * 150.f, 58.f, 140.f, 28.f}; }
 sf::FloatRect charMinus(int i) { return {370.f, 140.f + i * 64.f, 34.f, 34.f}; }
@@ -48,7 +49,7 @@ const sf::FloatRect END_BUTTON(290.f, 440.f, 220.f, 38.f);
 constexpr int W_HOME_HEROES = 3000, W_HOME_KING = 3001, W_HOME_MEDALS = 3002, W_HOME_BACK = 3003,
               W_MEDAL_HERO = 3004, W_MEDAL_KING = 3005, W_MEDAL_PREV = 3006, W_MEDAL_NEXT = 3007, W_HERO_STORY = 3010;
 constexpr int MEDALS_PER_PAGE = 6;
-const sf::FloatRect MEDAL_PREV(24.f, 466.f, 170.f, 36.f), MEDAL_BACK(315.f, 466.f, 170.f, 36.f), MEDAL_NEXT(606.f, 466.f, 170.f, 36.f);
+const sf::FloatRect MEDAL_PREV(315.f, 466.f, 170.f, 36.f), MEDAL_BACK = UI_BACK, MEDAL_NEXT(606.f, 466.f, 170.f, 36.f);
 constexpr int REC_PER_PAGE = 6;
 constexpr int BESTIARY_PAGES = (ENEMY_KINDS + REC_PER_PAGE - 1) / REC_PER_PAGE;   // 4
 constexpr int BUILD_PAGES = (CLASS_COUNT + REC_PER_PAGE - 1) / REC_PER_PAGE;       // 2
@@ -56,7 +57,11 @@ constexpr int AWAKE_BUILD_PAGES = BUILD_PAGES;                                  
 constexpr int REC_PAGES = 1 + BESTIARY_PAGES + BUILD_PAGES + AWAKE_BUILD_PAGES;    // records, bestiary, builds, awakened builds
 sf::FloatRect recCard(int k) { return {40.f + (k % 2) * 365.f, 74.f + (k / 2) * 124.f, 355.f, 116.f}; }
 sf::FloatRect medalCard(int i) { return {40.f + (i % 2) * 365.f, 116.f + (i / 2) * 104.f, 355.f, 96.f}; }
-sf::FloatRect hubButton(int i) { return {256.f, 155.f + 58.f * i, 288.f, 46.f}; }
+sf::FloatRect hubButton(int i) {
+    if (i == 0) return {222.f, 148.f, 356.f, 58.f};
+    if (i >= 3) return {280.f, 340.f + 49.f * (i - 3), 240.f, 37.f};
+    return {256.f, 220.f + 58.f * (i - 1), 288.f, 46.f};
+}
 sf::FloatRect heroModeButton(int i) { return {96.f + 130.f * i, 317.f, 122.f, 34.f}; }
 sf::FloatRect subMenuButton(int i) { return {16.f + 129.f * i, 362.f, 124.f, 34.f}; }
 
@@ -195,6 +200,7 @@ void Game::layoutWidgets() {
         default:
             break;
     }
+    updateTutorial();
     // keep the focus on a widget that still exists
     if (focusId >= 0 && std::none_of(widgets.begin(), widgets.end(), [&](const Widget& w) { return w.id == focusId; }))
         focusId = keyboardNav && !widgets.empty() ? widgets.front().id : -1;
@@ -383,6 +389,7 @@ void Game::adjust(int id, int d) {
 }
 
 void Game::activate(int id) {
+    if (id == tutorialTarget && state == tutorialScene) tutorialTarget = -1;
     if (state == State::Medals) {
         const int count = demonMedals ? static_cast<int>(std::size(KING_MEDALS)) : ACH_COUNT;
         const int pages = (count + MEDALS_PER_PAGE - 1) / MEDALS_PER_PAGE;
@@ -628,8 +635,13 @@ void Game::handleEvent(const sf::Event& ev) {
             if (std::abs(m.x - lastMouse.x) + std::abs(m.y - lastMouse.y) > 2) {
                 lastMouse = m;
                 keyboardNav = false;
-                const Widget* w = widgetAt(window.mapPixelToCoords(m, gameView));
-                focusId = w ? w->id : -1;
+                const auto point = window.mapPixelToCoords(m, gameView);
+                const Widget* w = widgetAt(point);
+                // The skill description is part of the same hover area, but never activates a move.
+                const bool overSkillHelp = !kingActive && state == State::Battle && !itemMenu &&
+                    (focusId == W_ACT + 1 || focusId == W_ACT + 2) &&
+                    sf::FloatRect(14.f, STAGE_H + 80.f, 384.f, 34.f).contains(point);
+                if (!overSkillHelp || w) focusId = w ? w->id : -1;
             }
             break;
         }

@@ -369,12 +369,21 @@ void Game::drawBattleButtons(float y0) {
             const SkillDef& sk = info().skills[i];
             tip = std::string(T(sk.name)) + ": " + T(sk.desc) + "  " + F("({0} {1}, cooldown {2})", skillCost(i), T(resName()), skillCooldown(i));
         }
-    if (skillsLocked()) tip = F("Class skills unlock on turn {0}.", firstSkillTurn());
+    const bool skillFocus = focused(W_ACT + 1) || focused(W_ACT + 2);
+    if (skillsLocked() && skillFocus) tip = F("Class skills unlock on turn {0}.", firstSkillTurn());
     if (itemMenu) tip = T("Using an item takes your turn. Esc: back");
     if (focused(W_ITEM + C_POTION)) tip = F("Potion: heal {0} HP.", potionHeal());
     if (focused(W_ITEM + C_ETHER)) tip = F("Ether: restore 30 {0}.", T(resName()));
     if (focused(W_ITEM + C_BOMB)) tip = F("Bomb: {0} fire to the target, {1} to other foes.", bombPower(true), bombPower(false));
-    drawWrapped(window, tip, 20.f, y0 + 83.f, 12, 375.f, 14.f, sf::Color(175, 165, 150), 2);
+    if (skillFocus && !skillsLocked() && !itemMenu) {
+        const auto* term = drawGlossary(window, tip, {20.f, y0 + 83.f, 375.f, 28.f}, 12, mouse(), keyboardNav);
+        if (term) {
+            drawPanel(window, {18.f, y0 - 30.f, 378.f, 24.f});
+            drawTextFit(window, glossaryExplanation(*term), 26.f, y0 - 27.f, 12, 362.f, UI_HELP_COLOR);
+        }
+    } else {
+        drawWrappedFit(window, tip, 20.f, y0 + 83.f, UI_HELP_SIZE, 375.f, 38.f, UI_HELP_COLOR);
+    }
 
     if (itemMenu) {
         const std::string sub[CONS_COUNT] = {"x" + std::to_string(hero.cons[C_POTION]), "x" + std::to_string(hero.cons[C_ETHER]),

@@ -5,12 +5,16 @@
 
 #include "screen_input.hpp"
 #include "screen_stage.hpp"
+#include "ui_glossary.hpp"
 #include "screen_battle.hpp"
 #include "screen_menus.hpp"
 // Achievement pop-ups slide in at the top right.
 void Game::drawToasts(float) {
     if (toasts.empty()) return;
     const Toast& t = toasts.front();
+    const State scene = state == State::Paused ? pausedFrom : state;
+    if (t.context && (scene == State::Character || scene == State::Shop ||
+                      scene == State::Rest || scene == State::PerkChoice)) return;
     const float in = std::min(1.f, t.t * 4.f), out = std::min(1.f, (3.6f - t.t) * 4.f);
     const float k = std::min(in, out);
     // Grow for long translations (up to 440 wide) so the text never gets squeezed or cut off.
@@ -30,6 +34,61 @@ void Game::drawToasts(float) {
     else drawTextFit(window, t.text, x + 12.f, y + 28.f, 12, w - 24.f, sf::Color(225, 220, 210));
 }
 
+void Game::updateTutorial() {
+    if (tutorialScene != state || time >= tutorialUntil || !settings.contextTips || (state == State::Battle && itemMenu))
+        tutorialTarget = -1;
+    if (kingActive || !settings.contextTips || !runActive) return;
+    auto offer = [&](ContextTip flag, int target, const char* message) {
+        if (profile.seenTips & flag) return;
+        profile.seenTips |= flag;
+        tutorialTarget = target;
+        tutorialScene = state;
+        tutorialMessage = message;
+        tutorialUntil = time + 8.f;
+        saveProfile();
+    };
+    switch (state) {
+        case State::Battle:
+            if (!inBattle() || busy() || itemMenu || result != BattleResult::None) break;
+            if (!(profile.seenTips & TipFirstBattle))
+                offer(TipFirstBattle, W_ACT + 3, "Defend when an enemy prepares a heavy hit.");
+            else if (!skillsLocked())
+                offer(TipSkillReady, W_ACT + 1, "Your class skills are ready to use.");
+            break;
+        case State::Shop: offer(TipFirstShop, W_BUY, "Buy a potion to heal in battle."); break;
+        case State::Rest: offer(TipFirstRest, W_REST, "Rest to recover health before the next fight."); break;
+        case State::PerkChoice: offer(TipFirstPerk, W_PERK, "Compare both perks before choosing a permanent upgrade."); break;
+        default: break;
+    }
+}
+
+void Game::drawTutorial() {
+    if (kingActive || !settings.contextTips || tutorialTarget < 0 || tutorialScene != state || time >= tutorialUntil) return;
+    const auto widget = std::find_if(widgets.begin(), widgets.end(), [&](const Widget& w) { return w.id == tutorialTarget; });
+    if (widget == widgets.end()) return;
+    const auto& r = widget->r;
+    sf::RectangleShape ring({r.width + 6.f, r.height + 6.f});
+    ring.setPosition(r.left - 3.f, r.top - 3.f);
+    ring.setFillColor(NONE);
+    ring.setOutlineThickness(2.f);
+    ring.setOutlineColor(sf::Color(255, 230, 120, 210));
+    window.draw(ring);
+    sf::FloatRect label;
+    switch (state) {
+        case State::Battle:
+            if (focused(W_ACT + 1) || focused(W_ACT + 2)) return;
+            label = {18.f, 440.f, 379.f, 32.f};
+            break;
+        case State::Shop: label = {54.f, 465.f, 515.f, 24.f}; break;
+        case State::Rest: label = {30.f, 365.f, 280.f, 44.f}; break;
+        case State::PerkChoice: label = {90.f, 432.f, 620.f, 34.f}; break;
+        default: return;
+    }
+    drawPanel(window, label, sf::Color(28, 22, 26));
+    drawWrappedFit(window, T(tutorialMessage), label.left + 8.f, label.top + 4.f,
+                   UI_HELP_SIZE, label.width - 16.f, label.height - 4.f, UI_HELP_COLOR);
+}
+
 void Game::drawOverlays() {
     if (fade > 0.f) dimScreen(u8(255 * clamp01(fade)));
     if (flashWhite > 0.f) {
@@ -39,6 +98,7 @@ void Game::drawOverlays() {
         window.draw(r);
     }
     drawToasts(0.f);
+    drawTutorial();
 }
 
 void Game::drawScene(State s) {

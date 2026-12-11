@@ -1,6 +1,10 @@
 Delve or Defend - Windows build
 (formerly "Dungeon of the Demon Queen")
 
+Interface update (source commit 4c9374b)
+  Start Campaign is easier to find. Difficulty and locked choices explain their requirements.
+  Combat terms have tooltips, and first-time tips highlight the relevant controls.
+
 Double-click DelveOrDefend.exe to play. It starts in full screen.
 Press F11 (or Alt+Enter) to switch between full screen and a window.
 No DLLs or other files are needed: SFML, OpenAL (sound) and the font are all built into the exe.

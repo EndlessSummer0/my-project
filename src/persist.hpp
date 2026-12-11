@@ -173,13 +173,13 @@ void Game::saveSettings() const {
 void Game::contextTip(ContextTip tip, const char* message) {
     if (!settings.contextTips || (profile.seenTips & tip)) return;
     profile.seenTips |= tip;
-    toast(T("Tip"), T(message), sf::Color(225, 198, 136));
+    toast(T("Tip"), T(message), sf::Color(225, 198, 136), true);
     saveProfile();
 }
 
 void Game::loadProfile() {
     const auto kv = readKeyValues(PROFILE_FILE);
-    profile.seenTips = static_cast<unsigned>(getInt(kv, "seenTips", 0)) & 15u;
+    profile.seenTips = static_cast<unsigned>(getInt(kv, "seenTips", 0)) & (TipSkillReady * 2 - 1);
     profile.ach = getU64(kv, "ach") & ((1ull << ACH_COUNT) - 1);
     profile.eliteKills = std::max(0, getInt(kv, "elites", 0));
     profile.classWins = static_cast<unsigned>(getInt(kv, "wins", 0)) & ((1u << CLASS_COUNT) - 1);

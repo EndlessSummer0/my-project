@@ -66,7 +66,9 @@ void Game::drawMenu() {
         drawTitle(T("DELVE  OR  DEFEND"), 67.f, 40, sf::Color(235, 190, 90));
         const char* labels[] = {"Heroes Mode", "Demon King Mode", "Achievements", "Options", "Exit"};
         const int ids[] = {W_HOME_HEROES, W_HOME_KING, W_HOME_MEDALS, W_OPTIONS, W_QUIT};
-        for (int i = 0; i < 5; ++i) drawButton(window, hubButton(i), T(labels[i]), focused(ids[i]));
+        for (int i = 0; i < 5; ++i)
+            drawButton(window, hubButton(i), T(i == 0 ? "Start Campaign" : labels[i]), focused(ids[i]), true,
+                       i == 0 ? T("Heroes Mode") : "", i == 0 ? 23 : 16, i == 0);
         return;
     }
     if (mode == MODE_DEMON_KING) {
@@ -122,10 +124,10 @@ void Game::drawOptions() {
         }
     }
     drawButton(window, OPT_BACK, T("Back"), focused(W_OPT_BACK));
-    drawText(window, T("Left / right or click to change. Settings are saved automatically."), WIN_W / 2.f, 385.f, 11,
-             sf::Color(160, 155, 150), true);
+    drawTextFit(window, T("Left / right or click to change. Settings are saved automatically."), WIN_W / 2.f, 385.f,
+                UI_HELP_SIZE, 470.f, UI_HELP_COLOR, true);
     drawTextFit(window, F("Save folder: {0}", saveFolder()), WIN_W / 2.f, 400.f, 10, 480.f, sf::Color(130, 125, 120), true);
-    if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 464.f, 12, sf::Color(255, 150, 120), true);
+    if (muted) drawText(window, T("Sound is muted (M)"), WIN_W / 2.f, 421.f, 12, sf::Color(255, 150, 120), true);
 }
 
 // Bestiary: every monster kind with its picture, kills, weak spots and a note.
@@ -306,31 +308,31 @@ void Game::drawRecords() {
     drawText(window, T("Achievements"), 50.f, 64.f, 16, sf::Color(230, 190, 90));
     for (int i = 0; i < ACH_DAILY; ++i) {
         const bool got = profile.ach >> i & 1u;
-        const float x = 50.f + (i % 2) * 175.f, y = 88.f + (i / 2) * 58.f;
-        const sf::FloatRect r(x, y, 168.f, 52.f);
+        const float x = 50.f + (i % 2) * 190.f, y = 88.f + (i / 2) * 53.f;
+        const sf::FloatRect r(x, y, 183.f, 50.f);
         drawCard(window, r, false, true, got ? sf::Color(220, 180, 80) : sf::Color(80, 70, 60));
-        drawTextFit(window, T(ACHIEVEMENTS[i].name), x + 8.f, y + 4.f, 13, 152.f,
+        drawTextFit(window, T(ACHIEVEMENTS[i].name), x + 8.f, y + 3.f, 13, r.width - 16.f,
                     got ? sf::Color(255, 215, 100) : sf::Color(130, 125, 120));
-        drawWrapped(window, T(ACHIEVEMENTS[i].desc), x + 8.f, y + 22.f, 10, 152.f, 12.f,
-                    got ? sf::Color(210, 200, 185) : sf::Color(110, 105, 100), 2);
+        drawWrappedFit(window, T(ACHIEVEMENTS[i].desc), x + 8.f, y + 17.f, 11, r.width - 16.f, 33.f,
+                       got ? sf::Color(210, 200, 185) : sf::Color(170, 161, 151));
     }
     // high scores
-    drawText(window, T("High scores"), 420.f, 64.f, 16, sf::Color(230, 190, 90));
+    drawText(window, T("High scores"), 442.f, 64.f, 16, sf::Color(230, 190, 90));
     if (profile.scores.empty())
-        drawText(window, T("No runs yet."), 420.f, 92.f, 13, sf::Color(150, 145, 140));
+        drawText(window, T("No runs yet."), 442.f, 92.f, 13, sf::Color(150, 145, 140));
     for (int i = 0; i < static_cast<int>(profile.scores.size()); ++i) {
         const ScoreEntry& s = profile.scores[i];
         const float y = 90.f + i * 40.f;
-        drawText(window, std::to_string(i + 1) + ".", 420.f, y, 15, sf::Color(200, 190, 170));
-        drawText(window, std::to_string(s.score), 446.f, y, 15, s.won ? sf::Color(255, 215, 90) : sf::Color::White);
+        drawText(window, std::to_string(i + 1) + ".", 442.f, y, 15, sf::Color(200, 190, 170));
+        drawText(window, std::to_string(s.score), 468.f, y, 15, s.won ? sf::Color(255, 215, 90) : sf::Color::White);
         const std::string line = std::string(T(CLASSES[s.cls].name)) + "  " + F("Lv {0}", s.level) + "  " +
                                  F("Depth {0}", s.depth) + "  " + diffLabel(s.diff, s.curse) + "  " + T(MODE_NAMES[s.mode]) +
                                  (s.won ? std::string("  ") + T("WON") : "");
-        drawTextFit(window, line, 446.f, y + 18.f, 11, 300.f, sf::Color(170, 165, 155));
+        drawTextFit(window, line, 468.f, y + 18.f, 11, 278.f, sf::Color(170, 165, 155));
     }
-    drawText(window, F("Elite monsters defeated: {0}", profile.eliteKills), 420.f, 420.f, 12, sf::Color(170, 165, 155));
+    drawText(window, F("Elite monsters defeated: {0}", profile.eliteKills), 442.f, 420.f, 12, sf::Color(170, 165, 155));
     if (profile.curseUnlocked > 0)
-        drawText(window, F("Highest curse unlocked: {0} / {1}", profile.curseUnlocked, MAX_CURSE), 420.f, 438.f, 12,
+        drawText(window, F("Highest curse unlocked: {0} / {1}", profile.curseUnlocked, MAX_CURSE), 442.f, 438.f, 12,
                  sf::Color(200, 140, 255));
     drawButton(window, REC_BACK, T("Back"), focused(W_REC_BACK));
 }
@@ -383,10 +385,13 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
     drawText(window, F("{0} {1}", T(RARITY_NAMES[it.rarity]), T(SLOT_NAMES[it.slot])), x + 10.f, y + 28.f, 11,
              sf::Color(170, 165, 155));
     float ly = y + 46.f;
+    const GlossaryTerm* glossary = nullptr;
     for (int k = 0; k < STAT_COUNT; ++k) {
         const int cur = compare && compare->valid() ? compare->stat[k] : 0;
         if (!it.stat[k] && !cur) continue;
-        drawText(window, T(STAT_NAMES[k]), x + 10.f, ly, 12, sf::Color(210, 205, 195));
+        if (const auto* term = drawGlossary(window, T(STAT_NAMES[k]), {x + 10.f, ly, 130.f, 15.f}, 12, mouse(),
+                                             true))
+            glossary = term;
         drawText(window, std::to_string(it.stat[k]), x + 150.f, ly, 12, sf::Color::White);
         const int d = it.stat[k] - cur;
         if (compare && d != 0)
@@ -396,6 +401,11 @@ void Game::drawItemTooltip(const Item& it, float x, float y, const Item* compare
         if (ly > y + h - 22.f) break;
     }
     drawText(window, F("Value: {0} gold", itemValue(it)), x + 10.f, y + h - 20.f, 11, sf::Color(255, 215, 80));
+    if (glossary) {
+        const float hintY = y >= 35.f ? y - 25.f : y + h + 3.f;
+        drawPanel(window, {x, hintY, w, 22.f});
+        drawTextFit(window, glossaryExplanation(*glossary), x + 8.f, hintY + 3.f, 11, w - 16.f, UI_HELP_COLOR);
+    }
 }
 
 void Game::drawCharacter() {
@@ -584,7 +594,10 @@ void Game::drawPerkChoice() {
         drawTextFit(window, std::to_string(c + 1) + ") " + name, r.left + r.width / 2.f, r.top + 110.f, 20, r.width - 20.f,
                     foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         g_heroSkillPose = false;
-        drawWrapped(window, desc, r.left + 18.f, r.top + 145.f, 14, r.width - 36.f, 18.f, sf::Color(215, 210, 200), 4);
+        const auto* term = drawGlossary(window, desc, {r.left + 18.f, r.top + 145.f, r.width - 36.f, 57.f},
+                                        14, mouse(), keyboardNav && foc);
+        if (term) drawTextFit(window, glossaryExplanation(*term), r.left + 18.f, r.top + 207.f, 11,
+                              r.width - 36.f, UI_HELP_COLOR);
     }
     if (!perkAwake && awakePerkPending(perkTier)) {   // tell awakened heroes a second pick follows
         sf::RectangleShape plate({720.f, 28.f});
@@ -735,7 +748,8 @@ void Game::drawShop() {
     dimScreen(170);
     drawPanel(window, {40.f, 14.f, 720.f, 492.f});
     drawTitle(T("MERCHANT"), 22.f, 28, sf::Color(235, 190, 90));
-    drawText(window, F("{0} gold", hero.gold), 60.f, 64.f, 16, sf::Color(255, 215, 80));
+    if (const auto* coin = g_art.iconPic(ICON_COINBAG)) drawIcon(window, *coin, {70.f, 73.f}, 20.f);
+    drawText(window, F("{0} gold", hero.gold), 86.f, 64.f, 16, sf::Color(255, 215, 80));
     for (int i = 0; i < 4 + static_cast<int>(shopItems.size()); ++i) {
         const sf::FloatRect r = shopGood(i);
         const bool foc = focused(W_BUY + i);
@@ -787,8 +801,8 @@ void Game::drawShop() {
         const Item& it = shopItems[focusId - W_BUY - 4];
         drawItemTooltip(it, 410.f, shopGood(focusId - W_BUY).top - 20.f, &hero.equip[it.slot]);
     }
-    drawText(window, T("Items you buy go to your bag. Equip them from the character screen (C)."), 60.f, 470.f, 11,
-             sf::Color(160, 155, 150));
+    drawTextFit(window, T("Items you buy go to your bag. Equip them from the character screen (C)."),
+                60.f, 470.f, UI_HELP_SIZE, 500.f, UI_HELP_COLOR);
 }
 
 void Game::drawRest() {
@@ -822,6 +836,7 @@ void Game::drawRest() {
                  foc ? sf::Color(255, 220, 120) : sf::Color(240, 220, 180), true);
         drawTextFit(window, T("Upgrade one item"), r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
     }
+    if (const auto* heart = g_art.iconPic(ICON_HEART)) drawIcon(window, *heart, {restCard(0).left + 19.f, restCard(0).top + 19.f}, 23.f);
     drawButton(window, REST_LEAVE, T("Leave"), focused(W_REST_LEAVE), true, "", 14);
     drawMercStrip();
 }
