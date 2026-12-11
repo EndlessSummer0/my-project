@@ -249,16 +249,18 @@ prompt is the same, only the costume changes. The costume ideas are in part 8, s
 
 ## 8. Movement set for the Dual-wield Swordsman and the Monster Tamer
 
-**What I already have:** the concept sheets of both (from the visual-revision zip): the Dual-wield Swordsman (idle, attack,
-special) and the Monster Tamer (3 poses with a slime and a bat), plus the pet pictures (4 monsters, normal and awakened, idle only).
-These are concepts. What is missing is the full movement set, so the heroes can fight and walk in the game.
+**What I already have:** the concept sheets of both: the Monster Tamer (3 poses with a slime and a bat) and the Dual-wield
+Swordsman, plus the pet pictures (4 monsters, normal and awakened, idle only). The Dual-wield Swordsman has **two designs**:
+the first one (two plain long swords, in the visual-revision zip) and the **redesigned one** ("Espadas rediseñadas": a broad
+leaf-shaped silver sword with a curved bronze guard, and a slim sword with burgundy inlay and a charcoal guard). Its README says
+the redesign **replaces** the first one, so use the redesigned sheet and ignore the first. These are concepts. What is missing is the full movement set, so the heroes can fight and walk in the game.
 
 **Start line (paste first, once):**
 "I will give you two approved hero concepts and some reference heroes from my game. I need the full set of battle poses and
 walking frames of each, in the same style and size as the references. If anything is unclear, ask me before drawing. I will
 ask for one hero at a time."
 
-**Attach for each hero:** (1) its concept sheet, (2) two reference game heroes for style and size (the Archer and the Rogue:
+**Attach for each hero:** (1) its concept sheet (for the Dual-wield Swordsman: the redesigned one, `Espadas-Redisenadas.png`; the Tamer: `Concepto-Domador`), (2) two reference game heroes for style and size (the Archer and the Rogue:
 idle, attack and walk pictures).
 
 **Prompt (copy, then fill the {…} part):**
@@ -282,7 +284,7 @@ walk_{NAME}_0..5.png.
 
 | | {HERO} | {SKILL} | {NAME} |
 |---|---|---|---|
-| Dual-wield Swordsman | the dual-wield swordsman: two long swords, short red hair, dark coat with crimson trim | spinning double slash with a thin red arc | dual |
+| Dual-wield Swordsman | the dual-wield swordsman: short spiky red hair, dark armoured coat with crimson trim; in his right hand a broad leaf-shaped silver sword with a curved bronze guard, in his left hand a slim sword with burgundy inlay and a dark charcoal guard | spinning double slash with a thin red arc | dual |
 | Monster Tamer | the monster tamer: brown fur-collar coat, green scarf, a shepherd's staff with feathers | arm stretched forward, calling the pets (a green glow near the hand) | tamer |
 
 **Locked silhouette** (shown in the hero menu until unlocked): ask for each one afterwards: "the same idle picture as a flat solid
