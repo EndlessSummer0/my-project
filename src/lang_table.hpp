@@ -1551,7 +1551,7 @@ const TrEntry TR_TABLE[] = {
     {"Win Story on Easy to unlock.", {"Gana la Historia en Fácil para desbloquearla.", "Vença a História no Fácil para desbloquear.", "Gagnez l'Histoire en Facile pour la débloquer."}},
     {"Win Story on Normal to unlock.", {"Gana la Historia en Normal para desbloquearla.", "Vença a História no Normal para desbloquear.", "Gagnez l'Histoire en Normal pour la débloquer."}},
     {"Win Story on Hard to unlock.", {"Gana la Historia en Difícil para desbloquearla.", "Vença a História no Difícil para desbloquear.", "Gagnez l'Histoire en Difficile pour la débloquer."}},
-    {"Win Story on Hard, Curse {0} to unlock.", {"Gana la Historia en Difícil, Maldición {0} para desbloquearla.", "Vença a História no Difícil, Maldição {0} para desbloquear.", "Gagnez l'Histoire en Difficile, Malédiction {0} pour la débloquer."}},
+    {"Win Story on Hard, Curse {0} to unlock.", {"Gana Historia en Difícil, Maldición {0}.", "Vença a História no Difícil, Maldição {0}.", "Gagnez l’Histoire en Difficile, Malédiction {0}."}},
     {"Hero Awakening", {"Despertar de héroes", "Despertar dos heróis", "Éveil des héros"}},
     {"Not enough blessing points.", {"No tienes suficientes puntos de bendición.", "Pontos de bênção insuficientes.", "Pas assez de points de bénédiction."}},
     {"Unlock this hero first.", {"Primero desbloquea a este héroe.", "Desbloqueie este herói primeiro.", "Débloquez d'abord ce héros."}},
