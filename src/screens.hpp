@@ -23,6 +23,7 @@ const sf::FloatRect CHAR_OK(440.f, 458.f, 180.f, 36.f);
 const sf::FloatRect CHAR_RESET(240.f, 458.f, 180.f, 36.f);
 const sf::FloatRect CHAR_CLOSE(580.f, 458.f, 160.f, 36.f);
 const sf::FloatRect CHAR_POTION(380.f, 458.f, 182.f, 36.f);
+const sf::FloatRect CHAR_STASH(380.f, 418.f, 182.f, 30.f);   // bag tab: send items to the bar stash
 sf::FloatRect equipRect(int s) { return {60.f, 100.f + s * 86.f, 300.f, 78.f}; }
 sf::FloatRect bagRect(int i) { return {380.f + (i % 2) * 190.f, 100.f + (i / 2) * 64.f, 182.f, 58.f}; }
 sf::FloatRect perkViewRect(int t, int c) { return {60.f + c * 345.f, 218.f + t * 80.f, 335.f, 60.f}; }
@@ -114,6 +115,7 @@ void Game::layoutWidgets() {
                 for (int s = 0; s < SLOT_COUNT; ++s) addWidget(equipRect(s), W_EQUIP + s);
                 for (int i = 0; i < static_cast<int>(hero.bag.size()); ++i) addWidget(bagRect(i), W_BAG + i);
                 addWidget(CHAR_POTION, W_CH_POTION);
+                if (profile.barUnlocked && !kingActive) addWidget(CHAR_STASH, W_CH_STASH);
                 addWidget(CHAR_CLOSE, W_CH_OK);
             } else {
                 for (int t = 0; t < PERK_TIERS; ++t)
@@ -138,6 +140,7 @@ void Game::layoutWidgets() {
             addWidget(restCard(1), W_TRAIN);
             addWidget(restCard(2), W_SMITH_OPEN);
             addWidget(REST_LEAVE, W_REST_LEAVE);
+            if (mercOffer() >= 0) addWidget(MERC_HIRE_BTN, W_MERC_HIRE);
             break;
         case State::Blacksmith:
             for (int row = 0, shown = 0; row < SLOT_COUNT + static_cast<int>(hero.bag.size()); ++row)
@@ -270,6 +273,40 @@ bool Game::classUnlocked(int cls) const {
 }
 
 // In the Daily challenge only today's hero can be picked, even a locked one.
+bool Game::skinUnlocked(int cls, int skin) const {
+    if (skin <= 0) return true;
+    if (cls < 0 || cls >= CLASS_COUNT || !Art::skinArtReady(cls)) return false;
+    return (profile.classWins >> cls & 1u) != 0;
+}
+
+// Monster and boss skins: provisional unlock rule, one place to change it. Common monsters open after 25 kills,
+// the Dragon, the Queen and every mini-boss or boss after 3.
+int Game::monsterSkinNeed(EnemyKind k) const {
+    return k == EnemyKind::Dragon || k == EnemyKind::Queen || miniBoss(k) ? 3 : 25;
+}
+
+unsigned Game::monsterSkinMask() const {
+    unsigned mask = 0;
+    for (int i = 0; i < ENEMY_KINDS; ++i)
+        if ((profile.monSkin >> i & 1u) && Art::monsterSkinArt(static_cast<EnemyKind>(i)) && monsterSkinUnlocked(static_cast<EnemyKind>(i)))
+            mask |= 1u << i;
+    return mask;
+}
+
+// The hero whose costume should be loaded: the selected hero on the hero screen, the playing hero in a run.
+// Awakened heroes keep their awakened art; Records, Medals and the Demon King mode show the classic look.
+int Game::activeSkinClass() const {
+    int cls = -1;
+    if (state == State::Menu) {
+        if (!frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO) cls = menuClass;
+        else if (!frontMenu && heroStep == HS_SKINS && skinsTab == 0) cls = skinsSel;
+    } else if (state != State::Records && state != State::Medals && !kingActive && !hero.awakened) {
+        cls = static_cast<int>(hero.cls);
+    }
+    if (cls < 0 || cls >= CLASS_COUNT) return -1;
+    return profile.skin[cls] > 0 && skinUnlocked(cls, profile.skin[cls]) ? cls : -1;
+}
+
 bool Game::classPlayable(int cls) const {
     return daily() ? cls == dailyClass(today()) : classUnlocked(cls);
 }
@@ -300,6 +337,15 @@ void Game::startFromMenu(int cls) {
     }
     saveProfile();
     newRun(static_cast<ClassType>(cls));
+    if (mode != 2) {   // not in the Daily challenge
+        takeStashPick();
+        if (profile.drink) {   // the drink bought at the bar: a spare potion, paid from the starting purse
+            hero.gold = std::max(0, hero.gold - BAR_DRINK_GOLD);
+            ++hero.cons[C_POTION];
+            profile.drink = false;
+            saveProfile();
+        }
+    } else stashPick = -1;
 }
 
 void Game::returnToMenu() {
@@ -373,7 +419,7 @@ void Game::activate(int id) {
     if (id >= W_PLUS && id < W_PLUS + ATTR_COUNT) { addPoint(id - W_PLUS, 1); return; }
     if (id >= W_TAB && id < W_TAB + 3) { charTab = id - W_TAB; audio.play(Sfx::Click); return; }
     if (id >= W_EQUIP && id < W_EQUIP + SLOT_COUNT) { audio.play(Sfx::Click, 40.f); return; }
-    if (id >= W_BAG && id < W_BAG + BAG_SIZE) { equipFromBag(id - W_BAG); return; }
+    if (id >= W_BAG && id < W_BAG + BAG_SIZE) { if (stashSend) stashSendItem(id - W_BAG); else equipFromBag(id - W_BAG); return; }
     if (id >= W_PERKVIEW && id < W_PERKVIEW + 6) return;
     if (id >= W_PERK && id < W_PERK + 2) { choosePerk(id - W_PERK); return; }
     if (id >= W_NODE && id < W_NODE + 4) { chooseNode(id - W_NODE); return; }
@@ -419,6 +465,7 @@ void Game::activate(int id) {
         case W_CH_OK:     closeCharacter(true); break;
         case W_CH_RESET:  for (int& q : pending) q = 0; audio.play(Sfx::Click); break;
         case W_CH_POTION: usePotionExploring(); break;
+        case W_CH_STASH:  stashSend = !stashSend; audio.play(Sfx::Click); break;
         case W_SHOP_LEAVE: state = State::Exploring; audio.play(Sfx::Click); break;
         case W_SMITH_OPEN: state = State::Blacksmith; focusId = -1; break;
         case W_SMITH_BACK: state = State::Rest; focusId = -1; break;
@@ -430,6 +477,7 @@ void Game::activate(int id) {
             break;
         case W_REST:      restChoice(false); break;
         case W_TRAIN:     restChoice(true); break;
+        case W_MERC_HIRE: hireMerc(); break;
         case W_REST_LEAVE: case W_ALTAR_LEAVE: state = State::Exploring; focusId = -1; audio.play(Sfx::Click); break;
         case W_ALCHOICE_BACK:
             if (state == State::AltarChoice && altarChoice != AltarChoice::Prize) {
@@ -1272,6 +1320,7 @@ void Game::drawBattleStage() {
         drawEnemySprite(window, summon, EnemyKind::Skeleton, time);
     }
 
+    drawMercsOnStage();
     // hero
     {
         if (kingInParty() && partyScene) drawPartyFighters();
@@ -2213,6 +2262,10 @@ void Game::drawCharacter() {
         drawButton(window, CHAR_POTION, F("Drink Potion ({0})", hero.cons[C_POTION]), focused(W_CH_POTION), canDrink, "", 14);
         drawTextRight(window, F("HP {0}/{1}", hero.hp, hero.maxHp), CHAR_POTION.left - 10.f, CHAR_POTION.top + 9.f, 15,
                       hero.hp < hero.maxHp ? sf::Color(255, 140, 120) : sf::Color(120, 255, 140));
+        if (profile.barUnlocked && !kingActive)
+            drawButton(window, CHAR_STASH, stashSend ? F("Send to bar: ON ({0}/{1})", stashCount(), stashSlots())
+                                                     : F("Send to bar: off ({0}/{1})", stashCount(), stashSlots()),
+                       focused(W_CH_STASH) || stashSend, true, "", 12);
         drawButton(window, CHAR_CLOSE, T("Close"), focused(W_CH_OK), true, "", 14);
         if (focusId >= W_BAG && focusId < W_BAG + static_cast<int>(hero.bag.size())) {
             const Item& it = hero.bag[focusId - W_BAG];
@@ -2542,6 +2595,7 @@ void Game::drawRest() {
         drawTextFit(window, T("Upgrade one item"), r.left + r.width / 2.f, r.top + 142.f, 13, r.width - 20.f, sf::Color(210, 205, 195), true);
     }
     drawButton(window, REST_LEAVE, T("Leave"), focused(W_REST_LEAVE), true, "", 14);
+    drawMercStrip();
 }
 
 void Game::drawBlacksmith() {
@@ -2901,6 +2955,8 @@ void Game::draw() {
     // Records and Medals show every class, so the last run's awakened glow must not leak onto them.
     g_heroAwakened = state != State::Menu && state != State::Records && state != State::Medals && !kingActive && hero.awakened;
     g_art.loadAwakened(g_heroAwakened ? static_cast<int>(hero.cls) : -1);
+    g_art.loadSkin(activeSkinClass());
+    g_art.setMonsterSkins(monsterSkinMask());
     const State scene = state == State::Paused ? pausedFrom : state;
     unsigned awakenedMask = 0;
     const auto collectAwakened = [&](const Mob& mob) {
@@ -2982,3 +3038,4 @@ void Game::drawMedals() {
 }
 
 #include "heroes_menu.hpp"
+#include "mercenary.hpp"

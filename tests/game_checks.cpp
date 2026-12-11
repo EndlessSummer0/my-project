@@ -2777,6 +2777,231 @@ void checkAwakenedArt() {
                         [](const ArtPic& pic) { return pic.ok; }));
 }
 
+void checkSkins(Game& game) {
+    game.profile.classWins = 0;
+    game.profile.skin.fill(0);
+    assert(game.skinUnlocked(3, 0));
+    assert(!game.skinUnlocked(3, 1));                    // no win with the Mage yet
+    game.profile.classWins = 1u << 3;
+    assert(game.skinUnlocked(3, 1));
+    assert(!game.skinUnlocked(0, 1) && Art::skinArtReady(0));    // no win with the Swordsman yet
+    game.profile.classWins = (1u << CLASS_COUNT) - 1;
+    assert(game.skinUnlocked(0, 1));                              // the Swordsman's costume is embedded now
+    game.profile.skin[3] = 1;
+    game.profile.skin[7] = 1;
+    game.saveProfile();
+    game.profile.skin.fill(0);
+    game.loadProfile();
+    assert(game.profile.skin[3] == 1 && game.profile.skin[7] == 1 && game.profile.skin[4] == 0);
+    game.profile.skin.fill(0);
+    game.saveProfile();
+    game.loadProfile();
+    assert(game.profile.skin[3] == 0);
+    game.profile.classWins = 0;
+}
+
+void checkMercenaries(Game& game) {
+    // Affinity levels and the shared constants.
+    assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 3 && mercLevel(9) == 4 && mercLevel(12) == 5 && mercLevel(99) == 5);
+    // Every talk exists in all four languages for all 12 heroes.
+    for (int lang = 0; lang < LANG_COUNT; ++lang) {
+        g_lang = lang;
+        for (int c = 0; c < CLASS_COUNT; ++c)
+            for (int t = 0; t < MERC_LEVELS; ++t) {
+                const std::string text = game.mercTalkText(c, t);
+                assert(text.size() > 10 && text.find("{0}") == std::string::npos);
+            }
+    }
+    g_lang = LANG_EN;
+
+    // Mercenaries only exist in Heroes Mode on Normal and above (Hard, Curses, Escalation); never in Easy, Daily or Demon King.
+    game.kingActive = false;
+    game.mode = 0;
+    game.difficulty = 0;
+    game.newRun(ClassType::Swordsman);
+    assert(!game.mercEnabled());
+    for (int d : {1, 2, 3}) { game.difficulty = d; assert(game.mercEnabled()); }
+    game.mode = MODE_DAILY;
+    assert(!game.mercEnabled());
+    game.mode = 0;
+    game.difficulty = 1;
+    game.newRun(ClassType::Swordsman);
+
+    // Offers are deterministic, never the hero's own class, and about MERC_OFFER_PCT of campfires have one.
+    int offers = 0, found = -1;
+    game.runSeed = 12345;
+    for (int d = 1; d <= 400; ++d) {
+        game.depth = d;
+        const int c = game.mercOffer();
+        assert(c == game.mercOffer());
+        assert(c != static_cast<int>(ClassType::Swordsman) && c < CLASS_COUNT);
+        if (c >= 0) { ++offers; if (found < 0) found = d; }
+    }
+    assert(offers > 400 * MERC_OFFER_PCT / 100 - 60 && offers < 400 * MERC_OFFER_PCT / 100 + 60 && found > 0);
+    game.depth = found;
+    const int cls = game.mercOffer();
+
+    // Hiring: costs gold, one per campfire, at most MERC_MAX.
+    game.hero.gold = game.mercPrice() - 1;
+    assert(!game.hireMerc() && game.mercCount() == 0);
+    game.hero.gold = game.mercPrice() + 7;
+    assert(game.hireMerc() && game.mercCount() == 1 && game.hero.gold == 7 && game.mercs[0].cls == cls);
+    assert(game.mercOffer() < 0);                       // the same campfire offers nobody else
+    assert(game.mercs[0].hp == game.mercStats(game.mercs[0]).maxHp && game.mercStats(game.mercs[0]).maxHp > 0);
+    assert(game.mercsAlive() == 1);
+
+    // A second mercenary at another campfire; a third is never offered.
+    for (int d = found + 1; d <= 400 && game.mercCount() < 2; ++d) {
+        game.depth = d;
+        if (game.mercOffer() >= 0) { game.hero.gold = 9999; assert(game.hireMerc()); }
+    }
+    assert(game.mercCount() == MERC_MAX && game.mercs[0].cls != game.mercs[1].cls);
+    for (int d = 1; d <= 400; ++d) { game.depth = d; assert(game.mercOffer() < 0); }
+
+    // In battle: a mercenary acts after the hero, and can fall.
+    game.depth = 3;
+    game.startBattle(0);
+    game.battleIntro = 0.f;
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Ogre, false, ELITE_NONE));
+    game.foes().front().atk = 1;
+    game.foes().front().cd[0] = 10;
+    game.foes().front().hp = game.foes().front().maxHp = 100000;
+    const int foeHp = game.foes().front().hp;
+    game.battleAction(4);                               // Defend: only the mercenaries hit
+    assert(game.foes().front().hp < foeHp);
+    for (int frame = 0; frame < 240 && game.busy(); ++frame) game.update(1.f / 60.f);
+    game.damageMerc(0, 1000000, false);
+    assert(game.mercs[0].down && game.mercs[0].hp == 0 && game.mercsAlive() == 1);
+    const int hpBefore = game.foes().front().hp;
+    game.damageMerc(1, 1000000, false);
+    assert(game.mercsAlive() == 0);
+    game.turnCount = 5;
+    game.mercsAct();                                    // nobody left standing: nothing happens
+    assert(game.foes().front().hp == hpBefore);
+
+    // Resting gets them back up with half their HP.
+    game.mercsRest();
+    for (const Merc& m : game.mercs) assert(!m.down && m.hp == std::max(1, game.mercStats(m).maxHp / 2));
+    assert(game.mercsAlive() == 2);
+
+    // The run is saved with the mercenaries.
+    game.state = State::Exploring;
+    game.runActive = true;
+    game.hero.hp = std::max(1, game.hero.hp);
+    game.mercs[1].down = true;
+    game.mercs[1].hp = 0;
+    const Merc saved[2] = {game.mercs[0], game.mercs[1]};
+    const int savedDepth = game.mercHiredDepth;
+    game.saveRun();
+    game.resetMercs();
+    assert(game.mercCount() == 0);
+    assert(game.loadRun());
+    for (int i = 0; i < MERC_MAX; ++i) assert(game.mercs[i].cls == saved[i].cls && game.mercs[i].hp == saved[i].hp && game.mercs[i].down == saved[i].down);
+    assert(game.mercHiredDepth == savedDepth);
+
+    // Winning with mercenaries: affinity, the bar opens for the first time, and it survives a reload.
+    assert(!game.profile.barUnlocked);
+    const int c0 = game.mercs[0].cls;
+    game.profile.mercPoints[c0] = 0;
+    game.mercsWin();
+    assert(game.profile.barUnlocked && game.profile.mercPoints[c0] == MERC_WIN_POINTS && (game.profile.mercMet >> c0 & 1u));
+    game.profile.mercTalks[c0] = 1;
+    game.saveProfile();
+    game.profile.barUnlocked = false;
+    game.profile.mercPoints[c0] = 0;
+    game.profile.mercTalks[c0] = 0;
+    game.loadProfile();
+    assert(game.profile.barUnlocked && game.profile.mercPoints[c0] == MERC_WIN_POINTS && game.profile.mercTalks[c0] == 1);
+
+    // Affinity makes them tougher: level 5 gives more HP and attack than level 0.
+    Merc probe;
+    probe.cls = static_cast<int>(ClassType::Paladin);
+    game.profile.mercPoints[probe.cls] = 0;
+    const Game::MercStats base = game.mercStats(probe);
+    game.profile.mercPoints[probe.cls] = MERC_LEVEL_POINTS[MERC_LEVELS - 1];
+    const Game::MercStats top = game.mercStats(probe);
+    assert(top.maxHp > base.maxHp && top.atk > base.atk);
+    game.profile.mercPoints.fill(0);
+    game.profile.mercTalks.fill(0);
+    game.profile.mercMet = 0;
+    game.profile.barUnlocked = false;
+    game.resetMercs();
+
+    // The bar stash: 1 slot, 2 at affinity 3, 3 at affinity 5; send an item, save, reload, take it into a new run.
+    game.profile.mercPoints.fill(0);
+    assert(game.stashSlots() == 1);
+    game.profile.mercPoints[2] = MERC_LEVEL_POINTS[2];
+    assert(game.stashSlots() == 2);
+    game.profile.mercPoints[5] = MERC_LEVEL_POINTS[4];
+    assert(game.stashSlots() == 3);
+    game.profile.mercPoints.fill(0);
+    game.profile.stash = {};
+    game.mode = 0; game.difficulty = 1;
+    game.newRun(ClassType::Mage);
+    Item gift; gift.slot = SLOT_RING; gift.rarity = 2; gift.tier = 1; gift.stat[0] = 7;
+    game.hero.bag.push_back(gift);
+    assert(game.stashSendItem(0) && game.hero.bag.empty() && game.stashCount() == 1);
+    game.hero.bag.push_back(gift);
+    assert(!game.stashSendItem(0) && game.hero.bag.size() == 1);   // one slot only, so the second stays in the bag
+    game.saveProfile();
+    game.profile.stash = {};
+    game.loadProfile();
+    assert(game.profile.stash[0].valid() && game.profile.stash[0].rarity == 2 && game.profile.stash[0].stat[0] == 7);
+    game.newRun(ClassType::Rogue);
+    game.stashPick = 0;
+    game.takeStashPick();
+    assert(game.hero.bag.size() == 1 && !game.profile.stash[0].valid() && game.stashPick == -1);
+    game.profile.stash = {};
+
+    // A message left with the bartender: that hero is offered at the next campfire, even without the usual chance.
+    game.newRun(ClassType::Mage);
+    game.profile.mercRequest = 1u << static_cast<int>(ClassType::Samurai);
+    game.mode = 0; game.difficulty = 1; game.depth = 3;
+    assert(game.mercOffer() == static_cast<int>(ClassType::Samurai));
+    game.profile.mercRequest = 1u << static_cast<int>(ClassType::Mage);   // never offers the hero you play
+    assert(game.mercOffer() != static_cast<int>(ClassType::Mage));
+    game.profile.mercRequest = 1u << static_cast<int>(ClassType::Samurai);
+    game.hero.gold = 999;
+    assert(game.hireMerc() && game.profile.mercRequest == 0);   // hiring clears the message
+    assert(game.profile.barBell == 1u << static_cast<int>(ClassType::Samurai));   // the bar's door bell will ring for them
+    game.saveProfile();
+    game.profile.mercRequest = 5;
+    game.profile.barBell = 0;
+    game.loadProfile();
+    assert(game.profile.mercRequest == 0 && game.profile.barBell == 1u << static_cast<int>(ClassType::Samurai));
+    // The bartender, the drink and the seats in the bar.
+    game.profile.bartender = 2;
+    game.profile.drink = true;
+    game.profile.barVisits = 7;
+    game.saveProfile();
+    game.profile.bartender = 0; game.profile.drink = false; game.profile.barVisits = 0;
+    game.loadProfile();
+    assert(game.profile.bartender == 2 && game.profile.drink && game.profile.barVisits == 7);
+    game.profile.mercMet = 0b111111;
+    for (int i = 0; i < CLASS_COUNT; ++i) game.profile.mercPoints[i] = i == 4 ? 9 : 0;
+    const std::vector<int> seated = barSeated(game.profile);
+    assert(seated.size() == static_cast<std::size_t>(BAR_SEATS) && seated[0] == 4);   // the best friend sits first, four seats only
+    game.mode = 0;
+    game.difficulty = 1;
+    game.state = State::Menu;
+    game.startFromMenu(static_cast<int>(ClassType::Swordsman));
+    const int potionsWithDrink = game.hero.cons[C_POTION], goldWithDrink = game.hero.gold;
+    assert(!game.profile.drink);   // used up by the run
+    game.state = State::Menu;
+    game.startFromMenu(static_cast<int>(ClassType::Swordsman));   // the same run with no drink
+    assert(game.hero.cons[C_POTION] == potionsWithDrink - 1 && game.hero.gold == goldWithDrink + BAR_DRINK_GOLD);
+    game.profile.drink = true;
+    game.mode = 2;                 // the Daily keeps the drink for later
+    game.state = State::Menu;
+    game.startFromMenu(static_cast<int>(ClassType::Swordsman));
+    assert(game.profile.drink);
+    game.profile.drink = false;
+    game.mode = 0;
+    game.resetMercs();
+    game.profile.mercMet = 0;
+    game.profile.bartender = 0;
+}
+
 void checkAwakenedEncounters(Game& g) {
     g.kingActive = false;
     g.mode = 0;
@@ -3025,6 +3250,44 @@ void checkRoyalAwakening(Game& g) {
     g.kingAwakeningThreshold(squad[0]);
     assert(g.foeCount() == 2 && g.foes()[1].kind == EnemyKind::Ogre && g.foes()[1].alive);
     g.kingActive = false;
+    // Heroes Mode: the same tricks work on awakened enemies (Hard Curse, Infinite Escalation).
+    squad = {g.makeEnemy(EnemyKind::BoneLord, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    assert(g.kingBoneRise(0) && squad[0].hp == std::max(1, squad[0].maxHp / 2) && !g.kingBoneRise(0));
+    assert(g.kingAbsorbAwakeningWard(0, 20) == 10);
+    squad = {g.makeEnemy(EnemyKind::PitLord, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.hero.burnTurns = 0;
+    g.kingAwakeningAction(0, Intent::Attack, 8);
+    assert(g.hero.burnTurns >= 3);
+    g.hero.hp = g.hero.maxHp;
+    g.kingReflect(0, 40);
+    assert(g.hero.hp == g.hero.maxHp - 10);
+    squad = {g.makeEnemy(EnemyKind::Matriarch, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.hero.poisonTurns = 0;
+    g.kingAwakeningAction(0, Intent::Attack, 9);
+    assert(g.hero.poisonTurns >= 3);
+    squad = {g.makeEnemy(EnemyKind::OgreChief, false, ELITE_NONE)};
+    squad[0].awakened = true;
+    g.battleStartHp = {squad[0].hp};
+    squad[0].hp = squad[0].maxHp / 2;
+    g.kingAwakeningThreshold(squad[0]);
+    assert(g.foeCount() == 2 && g.foes()[1].kind == EnemyKind::Ogre);
+    // Infinite Demon King: invaders grow with every invasion won, and keep growing after the 30th.
+    g.king.dailyDay = 0;
+    g.king.escalation = false;
+    g.king.wins = KING_GOAL - 1;
+    assert(g.kingScalingPercent() == 0);
+    g.king.wins = KING_GOAL + 4;
+    assert(g.kingScalingPercent() == 5 * KING_ENDLESS_PCT);
+    g.king.escalation = true;
+    g.king.wins = 10;
+    assert(g.kingScalingPercent() == 10 * KING_ESCALATION_PCT);
+    g.king.wins = 100000;
+    assert(g.kingScalingPercent() == KING_SCALING_CAP);
+    g.king.escalation = false;
+    g.king.wins = 0;
 }
 
 int main() {
@@ -3220,6 +3483,8 @@ int main() {
     }
     checkAwakenedEncounters(game);
     checkRoyalAwakening(game);
+    checkMercenaries(game);
+    checkSkins(game);
     game.window.close();
     fs::remove_all(prefix);
     std::cout << "Game checks passed\n";

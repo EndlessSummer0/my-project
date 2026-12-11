@@ -3,6 +3,7 @@
 // (made by tools/embed_art.cpp). Without them the game falls back to the
 // shapes in sprites.hpp, so it always runs.
 #pragma once
+#include <map>
 #include <string_view>
 #include "data.hpp"
 #include "service_motion_data.hpp"
@@ -63,9 +64,16 @@ struct Art {
     static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
                                                 "martial_artist", "necromancer", "runesmith"};
     static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
+    // The Gran Salon skin is embedded for all 12 heroes.
+    static constexpr bool skinArtReady(int cls) { return cls >= 0 && cls < PAINTED_HERO_COUNT; }
 
     std::array<ArtPic, AW_COUNT> awakened;
     int awakenedClass = -1;
+    // Cosmetic hero skin (Gran Salon): one class at a time, loaded only while that hero is shown.
+    std::array<ArtPic, HERO_FRAMES> skinPose;
+    std::array<ArtPic, WALK_FRAMES> skinWalk;
+    int skinClass = -1;
+    bool skinOn(ClassType c) const { return on() && skinClass == static_cast<int>(c) && skinPose[HF_IDLE].ok; }
     ArtPic hero[PAINTED_HERO_COUNT][HERO_FRAMES];
     ArtPic walk[PAINTED_HERO_COUNT][WALK_FRAMES];
     ArtPic step[PAINTED_HERO_COUNT][WALK_FRAMES];
@@ -83,6 +91,22 @@ struct Art {
     ArtPic monster[ENEMY_KINDS];   // mini-bosses without their own picture use their base monster's
     ArtPic monPose[POSED_MONSTERS][MP_COUNT];   // only the kinds in the current battle are loaded
     unsigned posesLoaded = 0;                   // bit per monster kind
+    unsigned posesSkinned = 0;                  // which of those were loaded as skin pictures
+    // Monster and boss skins (cosmetic): kinds with painted skin art, and the ones switched on now.
+    static constexpr const char* SKIN_MON[] = {"slime", "bat", "skeleton", "lizard", "golem", "dragon", "demon", "queen", "mimic",
+                                               "slime_king", "bone_lord", "swamp_matriarch", "lich", "ogre_chief", "goblin_elder", "mimic_king"};
+    static constexpr unsigned skinArtMask() {
+        unsigned mask = 0;
+        for (const char* name : SKIN_MON)
+            for (int i = 0; i < ENEMY_KINDS; ++i) {
+                const std::string_view a = name, b = MON_NAMES[i];
+                if (a == b) mask |= 1u << i;
+            }
+        return mask;
+    }
+    static constexpr bool monsterSkinArt(EnemyKind k) { return (skinArtMask() >> static_cast<int>(k) & 1u) != 0; }
+    unsigned monSkinMask = 0;                   // bit per kind; set by setMonsterSkins()
+    ArtPic monSkinIdle[ENEMY_KINDS];            // the skin's idle picture, only for the switched-on kinds
     ArtPic prop[ART_PROP_COUNT];
     static constexpr int SMITH_FRAMES = 22;   // Blacksmith hammer animation (smith_0..21)
     ArtPic smith[SMITH_FRAMES];
@@ -91,6 +115,9 @@ struct Art {
     ArtPic node[NODE_TYPES];
     ArtPic fx[FXA_COUNT];
     ArtPic bg[THEME_COUNT];
+    ArtPic badgeEscalation;   // Infinite Escalation badge (small)
+    ArtPic portrait;          // one hero portrait at a time (256x256), loaded when a menu shows it
+    int portraitKey = -1;
     sf::Shader flashShader;
     bool shaderOk = false;
     bool loaded = false;
@@ -112,6 +139,7 @@ struct Art {
     bool on() const { return loaded && enabled; }
     const ArtPic* heroPic(ClassType c, int f) const {
         if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (skinOn(c)) return skinPose[f].ok ? &skinPose[f] : &skinPose[HF_IDLE];
         const ArtPic& p = hero[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
@@ -142,24 +170,51 @@ struct Art {
         }
 #endif
     }
+    void loadSkin(int id) {
+        if (!enabled || id < 0 || id >= PAINTED_HERO_COUNT) id = -1;
+        if (id == skinClass) return;
+        for (auto& pic : skinPose) if (pic.ok) pic = ArtPic{};
+        for (auto& pic : skinWalk) if (pic.ok) pic = ArtPic{};
+        skinClass = id;
+#ifdef DUNGEON_EMBED_ART
+        if (id < 0) return;
+        static constexpr const char* poses[HERO_FRAMES] = {"idle", "attack", "skill", "hurt", "focus", "guard", "defeated"};
+        const std::string hero = std::string("hero_") + HERO_NAMES[id] + "_gs_";
+        const std::string walkName = std::string("walk_") + HERO_NAMES[id] + "_gs_";
+        for (const auto& blob : ART_BLOBS) {
+            const std::string_view name = blob.name;
+            if (name.rfind(hero, 0) == 0) {
+                for (int f = 0; f < HERO_FRAMES; ++f)
+                    if (name.substr(hero.size()) == poses[f]) { loadPic(blob, &skinPose[f]); break; }
+            } else if (name.rfind(walkName, 0) == 0 && name.size() == walkName.size() + 1) {
+                const int n = name.back() - '0';
+                if (n >= 0 && n < WALK_FRAMES) loadPic(blob, &skinWalk[n]);
+            }
+        }
+#endif
+    }
     const ArtPic* walkPic(ClassType c, int f) const {
         if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (skinOn(c)) return skinWalk[f].ok ? &skinWalk[f] : nullptr;
         const ArtPic& p = walk[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
     const ArtPic* stepPic(ClassType c, int f) const {
-        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT || skinOn(c)) return nullptr;
         const ArtPic& p = step[static_cast<int>(c)][f];
         return on() && p.ok ? &p : nullptr;
     }
     const ArtPic* transitionPic(ClassType c, int pose, int f) const {
-        if (static_cast<int>(c) >= PAINTED_HERO_COUNT) return nullptr;
+        if (static_cast<int>(c) >= PAINTED_HERO_COUNT || skinOn(c)) return nullptr;
         const ArtPic& p = transition[static_cast<int>(c)][pose - 1][f];
         return on() && p.ok ? &p : nullptr;
     }
     bool ownMonsterPic(EnemyKind k) const { return on() && monster[static_cast<int>(k)].ok; }
     const ArtPic* monsterPic(EnemyKind k) const {
-        if (ownMonsterPic(k)) return &monster[static_cast<int>(k)];
+        if (ownMonsterPic(k)) {
+            const ArtPic& skin = monSkinIdle[static_cast<int>(k)];
+            return skin.ok ? &skin : &monster[static_cast<int>(k)];
+        }
         const ArtPic& p = monster[static_cast<int>(baseEnemy(k))];
         return on() && p.ok ? &p : nullptr;
     }
@@ -195,6 +250,44 @@ struct Art {
         return bg[theme].ok ? &bg[theme] : nullptr;
     }
 
+    // Hero portrait (normal or awakened). Only one is kept in memory; it is replaced when another is asked for.
+    const ArtPic* portraitPic(int cls, bool awake) {
+        if (!on() || cls < 0 || cls >= PAINTED_HERO_COUNT) return nullptr;
+#ifdef DUNGEON_EMBED_ART
+        const int key = cls * 2 + (awake ? 1 : 0);
+        if (portraitKey != key) {
+            portrait = ArtPic{};
+            portraitKey = key;
+            const std::string want = std::string("portrait_") + HERO_NAMES[cls] + (awake ? "_awake" : "");
+            for (const auto& blob : ART_BLOBS)
+                if (want == blob.name) { loadPic(blob, &portrait); break; }
+        }
+#endif
+        return portrait.ok ? &portrait : nullptr;
+    }
+    void freePortrait() { portrait = ArtPic{}; portraitKey = -1; }
+
+    // Pictures with no fixed slot (the bar, the seated and resting mercenaries, the bartender), loaded the first time they are
+    // asked for and dropped together by freeLazy() (when you leave the bar). At most 16 are kept.
+    std::map<std::string, ArtPic> lazy;
+    const ArtPic* lazyPic(const std::string& name) {
+        if (!on()) return nullptr;
+#ifdef DUNGEON_EMBED_ART
+        auto it = lazy.find(name);
+        if (it == lazy.end()) {
+            if (lazy.size() >= 16) lazy.clear();
+            ArtPic pic;
+            for (const auto& blob : ART_BLOBS)
+                if (name == blob.name) { loadPic(blob, &pic); break; }
+            it = lazy.emplace(name, std::move(pic)).first;
+        }
+        return it->second.ok ? &it->second : nullptr;
+#else
+        return nullptr;
+#endif
+    }
+    void freeLazy() { lazy.clear(); }
+
     ArtPic* slot(std::string_view name);
 
 #ifdef DUNGEON_EMBED_ART
@@ -220,25 +313,60 @@ struct Art {
         }
         return false;
     }
+    // Loads one picture by name into pic (pictures that have no fixed slot).
+    bool loadNamed(const std::string& name, ArtPic* pic) {
+#ifdef DUNGEON_EMBED_ART
+        for (const auto& blob : ART_BLOBS)
+            if (name == blob.name) return loadPic(blob, pic);
+#else
+        (void)name; (void)pic;
+#endif
+        return false;
+    }
+    // Switches the monster skins on or off (bit per kind). Idle pictures are loaded here; the battle poses follow in loadMonsterPoses.
+    void setMonsterSkins(unsigned mask) {
+        mask = on() ? (mask & skinArtMask()) : 0u;
+        for (int i = 0; i < ENEMY_KINDS; ++i) {
+            const bool want = mask >> i & 1u, have = monSkinIdle[i].ok;
+            if (have && !want) monSkinIdle[i] = ArtPic{};
+            else if (want && !have) {
+                if (!loadNamed(std::string("mon_") + MON_NAMES[i] + "_skin", &monSkinIdle[i])) mask &= ~(1u << i);
+            }
+        }
+        monSkinMask = mask;
+    }
     // Loads the battle poses of these monster kinds (bit per kind) and frees the others.
+    // A kind wearing a skin loads the skin's attack/special/hurt/defeated instead of the classic ones (same slots, same memory).
     void loadMonsterPoses(unsigned kinds) {
         if (!on()) kinds = 0;
+        const unsigned skinned = kinds & monSkinMask;
+        unsigned keep = posesLoaded;
         for (int i = 0; i < POSED_MONSTERS; ++i)
-            if ((posesLoaded >> i & 1u) && !(kinds >> i & 1u))
+            if ((keep >> i & 1u) && (!(kinds >> i & 1u) || ((posesSkinned ^ skinned) >> i & 1u))) {
                 for (auto& pic : monPose[i]) pic = ArtPic{};
+                keep &= ~(1u << i);
+            }
 #ifdef DUNGEON_EMBED_ART
-        const unsigned fresh = kinds & ~posesLoaded;
-        if (fresh)
+        const unsigned fresh = kinds & ~keep;
+        if (fresh) {
             for (const auto& blob : ART_BLOBS) {
                 if (!monsterPoseName(blob.name)) continue;
                 ArtPic* pic = slot(blob.name);
                 for (int id = 0; id < POSED_MONSTERS; ++id)
                     if (fresh >> id & 1u)
-                        for (const auto& frame : monPose[id])
-                            if (&frame == pic) loadPic(blob);
+                        for (int pose = 0; pose < MP_COUNT; ++pose)
+                            if (&monPose[id][pose] == pic && !((skinned >> id & 1u) && pose <= MP_DEFEATED)) loadPic(blob);
             }
+            for (int id = 0; id < ENEMY_KINDS; ++id)
+                if (fresh >> id & 1u && skinned >> id & 1u)
+                    for (int pose = MP_ATTACK; pose <= MP_DEFEATED; ++pose)
+                        if (!loadNamed(std::string("mon_") + MON_NAMES[id] + "_skin_" + MON_POSE[pose], &monPose[id][pose]))
+                            for (const auto& blob : ART_BLOBS)   // a missing skin picture falls back to the classic one
+                                if (std::string(blob.name) == std::string("mon_") + MON_NAMES[id] + "_" + MON_POSE[pose]) loadPic(blob);
+        }
 #endif
         posesLoaded = kinds;
+        posesSkinned = skinned;
     }
 
     const ArtPic* enemyAwakenedPic(EnemyKind k, bool alt, int pose) const {

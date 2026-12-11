@@ -1,0 +1,33 @@
+{
+  "canvas": [
+    256,
+    256
+  ],
+  "pivot": {
+    "x": 128,
+    "y": 231
+  },
+  "facing": "right",
+  "combat": {
+    "idle": "hero_alchemist_idle.png",
+    "attack": "hero_alchemist_attack.png",
+    "skill": "hero_alchemist_skill.png",
+    "hurt": "hero_alchemist_hurt.png",
+    "focus": "hero_alchemist_focus.png",
+    "guard": "hero_alchemist_guard.png",
+    "defeated": "hero_alchemist_defeated.png"
+  },
+  "walking": [
+    "walk_alchemist_0.png",
+    "walk_alchemist_1.png",
+    "walk_alchemist_2.png",
+    "walk_alchemist_3.png",
+    "walk_alchemist_4.png",
+    "walk_alchemist_5.png"
+  ],
+  "locked": "hero_alchemist_locked.png",
+  "fx": {
+    "attack": "fx_alchemist_red_flask.png",
+    "skill": "fx_alchemist_rainbow_arc.png"
+  }
+}

@@ -86,11 +86,28 @@ int Game::kingReduceSkillDamage(int damage) {
     return std::max(1, damage / 2);
 }
 
+// Awakened abilities also work in Heroes Mode (Hard Curse and Infinite Escalation); the state lives in
+// the enemy there (awakeBits), and in the king's bitmask in Demon King mode.
+bool Game::awakeUsed(int fi) const {
+    if (fi < 0 || fi >= foeCount()) return false;
+    return kingActive ? (king.awakeningUsed & (1u << fi)) != 0 : (foes()[fi].awakeBits & 1u) != 0;
+}
+bool Game::awakeRisen(int fi) const {
+    if (fi < 0 || fi >= foeCount()) return false;
+    return kingActive ? (king.awakeningUsed & (8u << fi)) != 0 : (foes()[fi].awakeBits & 2u) != 0;
+}
+void Game::awakeMark(int fi, bool risen) {
+    if (fi < 0 || fi >= foeCount()) return;
+    if (kingActive) king.awakeningUsed |= (1u << fi) | (risen ? 8u << fi : 0u);
+    else foes()[fi].awakeBits |= risen ? 3u : 1u;
+}
+
 int Game::kingAbsorbAwakeningWard(int fi, int damage) {
-    if (!kingActive || fi < 0 || fi >= static_cast<int>(king.awakeningWards.size())) return damage;
+    if (fi < 0 || fi >= foeCount()) return damage;
     const auto& foe = foes()[fi];
-    if (foe.kind == EnemyKind::BoneLord && foe.awakened && (king.awakeningUsed & (8u << fi)))
+    if (foe.kind == EnemyKind::BoneLord && foe.awakened && awakeRisen(fi))
         damage = std::max(1, damage / 2);   // risen Bone Lord: half damage
+    if (!kingActive || fi >= static_cast<int>(king.awakeningWards.size())) return damage;
     auto& ward = king.awakeningWards[fi];
     const int absorbed = std::min(ward, damage);
     ward -= absorbed;
@@ -98,17 +115,19 @@ int Game::kingAbsorbAwakeningWard(int fi, int damage) {
 }
 
 void Game::kingAwakeningThreshold(Enemy& defender) {
-    if (!kingActive || defender.hp <= 0 || defender.hp * 2LL > defender.maxHp) return;
+    if (defender.hp <= 0 || defender.hp * 2LL > defender.maxHp) return;
     const int slot = static_cast<int>(&defender - foes().data());
+    if (slot < 0 || slot >= foeCount()) return;
+    if (defender.kind == EnemyKind::OgreChief && defender.awakened && !awakeUsed(slot)) {
+        awakeMark(slot, false);
+        kingWarCry(slot);
+    }
+    if (!kingActive) return;
     const unsigned bit = 1u << slot;
     if (defender.kind == EnemyKind::SlimeKing && defender.awakened && !(king.awakeningUsed & bit)) {
         king.awakeningUsed |= bit;
         king.awakeningWards[slot] = std::max(1, defender.maxHp / 5);
         addLog(T("The Slime King raises an awakened ward."));
-    }
-    if (defender.kind == EnemyKind::OgreChief && defender.awakened && !(king.awakeningUsed & bit)) {
-        king.awakeningUsed |= bit;
-        kingWarCry(slot);
     }
     if (!defender.demonKing) return;
     if (king.royal[KR_QUEEN] > 0 && !(king.awakeningUsed & bit)) {
@@ -138,10 +157,10 @@ std::pair<Intent, int> Game::kingAwakenedMove(int fi) const {
 }
 
 void Game::kingAwakeningAction(int fi, Intent intent, int damage) {
-    if (!kingActive) return;
+    if (fi < 0 || fi >= foeCount()) return;
     auto& defender = foes()[fi];
     if (!defender.alive || defender.hp <= 0) return;
-    const auto opening = kingAwakenedMove(fi);
+    const auto opening = kingActive ? kingAwakenedMove(fi) : std::pair<Intent, int>{Intent::Attack, -1};
     if (opening.second >= 0 && intent == opening.first) {
         king.awakeningUsed |= 1u << fi;
         if (defender.kind == EnemyKind::Lich) {
@@ -162,25 +181,26 @@ void Game::kingAwakeningAction(int fi, Intent intent, int damage) {
         }
     }
     if (damage <= 0) return;
-    if (defender.awakened && !(king.awakeningUsed & (1u << fi))) {
+    if (defender.awakened && !awakeUsed(fi)) {
         if (defender.kind == EnemyKind::VampireLord) {
-            king.awakeningUsed |= 1u << fi;
+            awakeMark(fi, false);
             healEnemy(fi, std::max(1, damage / 2), 0.2f);
             addLog(T("The awakened Vampire Lord drinks the wound."));
         } else if (defender.kind == EnemyKind::PitLord) {
-            king.awakeningUsed |= 1u << fi;
+            awakeMark(fi, false);
             hero.burnTurns = std::max(hero.burnTurns, 3);
             hero.burnDmg = std::max(hero.burnDmg, 5);
             addLog(T("The awakened Pit Lord sets you ablaze."));
         } else if (defender.kind == EnemyKind::Matriarch) {
-            king.awakeningUsed |= 1u << fi;
-            const int victim = kingStrongestInvader();
-            Hero& poisoned = kingInParty() && victim != partyActor && victim >= 0 ? partyFighters[victim].hero : hero;
+            awakeMark(fi, false);
+            const int victim = kingActive ? kingStrongestInvader() : -1;
+            Hero& poisoned = kingActive && kingInParty() && victim != partyActor && victim >= 0 ? partyFighters[victim].hero : hero;
             poisoned.poisonTurns = std::max(poisoned.poisonTurns, 3);
             poisoned.poisonDmg = std::max(poisoned.poisonDmg, 6);
             addLog(T("The awakened Matriarch poisons the strongest invader."));
         }
     }
+    if (!kingActive) return;
     const int target = kingInParty() ? partyActor : 0;
     if (defender.kind == EnemyKind::DemonKing && defender.awakened && intent == Intent::Heavy &&
         !king.oathMarked) {
@@ -197,8 +217,8 @@ void Game::kingAwakeningAction(int fi, Intent intent, int damage) {
 // Bone Lord: the first time he would fall, he stands up again with half his HP and then takes half damage.
 bool Game::kingBoneRise(int fi) {
     auto& e = foes()[fi];
-    if (e.kind != EnemyKind::BoneLord || !e.awakened || fi >= 3 || (king.awakeningUsed & (1u << fi))) return false;
-    king.awakeningUsed |= (1u << fi) | (8u << fi);
+    if (e.kind != EnemyKind::BoneLord || !e.awakened || fi >= 3 || awakeUsed(fi)) return false;
+    awakeMark(fi, true);
     e.hp = std::max(1, e.maxHp / 2);
     e.poisonTurns = e.burnTurns = 0;
     addLog(T("The awakened Bone Lord rises again!"));
@@ -239,7 +259,7 @@ void Game::kingWarCry(int fi) {
     Enemy guard = makeEnemy(EnemyKind::Ogre, false, ELITE_NONE);
     guard.follower = true;
     guard.hp = guard.maxHp = std::max(1, guard.maxHp * 6 / 10);
-    guard.atk = ENEMIES[static_cast<int>(EnemyKind::Ogre)].atk;
+    if (kingActive) guard.atk = ENEMIES[static_cast<int>(EnemyKind::Ogre)].atk;
     if (slot == foeCount()) {
         foes().push_back(guard);
         battleStartHp.push_back(guard.hp);
@@ -247,9 +267,11 @@ void Game::kingWarCry(int fi) {
         battleStartHp[slot] += guard.maxHp;
         foes()[slot] = guard;
     }
-    if (kingBattleIds.size() > static_cast<std::size_t>(slot)) kingBattleIds[slot] = 0;
-    king.awakeningWards[slot] = 0;
-    king.awakeningUsed &= ~((1u << slot) | (8u << slot));
+    if (kingActive) {
+        if (kingBattleIds.size() > static_cast<std::size_t>(slot)) kingBattleIds[slot] = 0;
+        king.awakeningWards[slot] = 0;
+        king.awakeningUsed &= ~((1u << slot) | (8u << slot));
+    }
     chooseIntent(slot);
     addLog(T("The war cry calls an Ogre guard to the fight!"));
     burst(foeBase(slot), 30, sf::Color(255, 170, 70), 40.f, 220.f, 2.f, 4.f, 0.8f, -40.f, true);

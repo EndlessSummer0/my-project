@@ -156,7 +156,7 @@ bool Game::saveKing() {
     for (const auto& unit : king.roster) out << ' ' << unit.id << ' ' << unit.xp << ' ' << unit.evolved;
     out << '\n';
     if (king.defense28()) out << "kingDefense28 " << king.shortRestriction << ' ' << king.longRestriction << '\n';
-    out << "kingDifficulty " << king.difficulty << "\ngrid " << king.built;
+    out << "kingDifficulty " << king.difficulty << "\nkingEscalation " << (king.escalation ? 1 : 0) << "\ngrid " << king.built;
     for (int i = KING_LEGACY_ROOMS; i < KING_ROOMS; ++i)
         out << ' ' << static_cast<int>(king.slots[i].type) << ' ' << king.slots[i].upgraded << ' ' << king.kills[i];
     out << "\nroute " << king.branching << ' ' << king.previous << ' ' << king.fled << ' ' << king.bounty << ' ' << king.nextMemory;
@@ -243,6 +243,7 @@ bool Game::loadKing() {
     saved.invader = std::clamp(meta[7], 0, saved.party);
     saved.room = std::clamp(meta[8], 0, KING_ROOMS - 1);
     saved.difficulty = std::clamp(getInt(kv, "kingDifficulty", 1), 0, 2);
+    saved.escalation = getInt(kv, "kingEscalation", 0) != 0 && saved.difficulty == 2;
     const auto defense = getInts(kv, "kingDefense28");
     if (defense.size() == 2 && !kingDailySlot && saved.difficulty == 2) {
         saved.shortRestriction = std::clamp(defense[0], 0, 5);
@@ -592,6 +593,7 @@ void Game::newKing() {
     king.rule = kingNewRule;
     king.seed = static_cast<int>(std::random_device{}() & 0x7fffffffu);
     king.difficulty = difficulty = kingNewDifficulty;
+    king.escalation = kingNewEscalation && kingNewDifficulty == 2 && !kingDailySlot && difficultyOpen(ESCALATION_DIFFICULTY, 0);
     if (difficulty == 2 && !kingDailySlot) {
         const char* variant = std::getenv("DQ_HARD_DEFENSE");
         if (variant && std::string_view(variant) == "28") {
@@ -773,6 +775,18 @@ void Game::setupInvader() {
         hero.bonus[ST_ATK] = hero.bonus[ST_MAG] = 2;
     }
     deriveStats(hero);
+    if (const int pct = kingScalingPercent()) {   // infinite growth: more HP and attack for every invasion won
+        hero.bonus[ST_HP] += hero.maxHp * pct / 100;
+        hero.bonus[ST_ATK] += hero.atk * pct / 100;
+        hero.bonus[ST_MAG] += hero.mag * pct / 100;
+        deriveStats(hero);
+    }
+}
+
+int Game::kingScalingPercent() const {
+    if (king.dailyDay) return 0;
+    if (king.escalation) return std::min(KING_SCALING_CAP, king.wins * KING_ESCALATION_PCT + std::max(0, king.wins - KING_GOAL + 1) * KING_ENDLESS_PCT);
+    return std::min(KING_SCALING_CAP, std::max(0, king.wins - KING_GOAL + 1) * KING_ENDLESS_PCT);
 }
 
 void Game::advanceKing() {
@@ -1211,6 +1225,7 @@ sf::FloatRect kingTypeCard(int i) { return {24.f + 152.f * i, 181.f, 144.f, 28.f
 const sf::FloatRect KING_DAILY_BEGIN_BUTTON{448.f, 465.f, 176.f, 34.f};
 sf::FloatRect kingDailyChoice(int i) { return {92.f, 174.f + i * 70.f, 616.f, 55.f}; }
 sf::FloatRect kingPanelChoice(int i) { return {92.f, 126.f + 82.f * i, 616.f, 55.f}; }
+sf::FloatRect kingDiffChoice(int i) { return {92.f, 124.f + 64.f * i, 616.f, 52.f}; }
 sf::FloatRect kingSlotCard(int i) { return {40.f, 124.f + 84.f * i, 600.f, 70.f}; }
 sf::FloatRect kingSlotDelete(int i) { return {650.f, 139.f + 84.f * i, 110.f, 40.f}; }
 sf::FloatRect kingBattleChoice(int i) { return {110.f + 199.f * i, 428.f, 188.f, 32.f}; }
@@ -1273,7 +1288,7 @@ void Game::kingWidgets() {
             addWidget(kingAction(4), W_KING_CONFIRM);
             break;
         case State::KingDifficulty:
-            for (int i = 0; i < 3; ++i) addWidget(kingPanelChoice(i), W_KING_DIFFICULTY + i);
+            for (int i = 0; i < (difficultyOpen(ESCALATION_DIFFICULTY, 0) ? 4 : 3); ++i) addWidget(kingDiffChoice(i), W_KING_DIFFICULTY + i);
             addWidget(kingAction(0), W_KING_CANCEL);
             addWidget(kingAction(4), W_KING_CONFIRM);
             break;
@@ -1539,7 +1554,7 @@ void Game::kingActivate(int id) {
     }
     if (state == State::KingSetup) {
         if (id >= W_KING_RULE && id < W_KING_RULE + 3) kingNewRule = static_cast<KingRule>(id - W_KING_RULE);
-        if (id == W_KING_CONFIRM) { state = State::KingDifficulty; kingNewDifficulty = 1; focusId = -1; }
+        if (id == W_KING_CONFIRM) { state = State::KingDifficulty; kingNewDifficulty = 1; kingNewEscalation = false; focusId = -1; }
         if (id == W_KING_CANCEL) {
             if (kingReplaceFromStart) { readKingSlots(); state = State::KingStart; }
             else if (kingReplacing || king.phase == KingPhase::Results) state = State::KingResults;
@@ -1549,7 +1564,10 @@ void Game::kingActivate(int id) {
         return;
     }
     if (state == State::KingDifficulty) {
-        if (id >= W_KING_DIFFICULTY && id < W_KING_DIFFICULTY + 3) kingNewDifficulty = id - W_KING_DIFFICULTY;
+        if (id >= W_KING_DIFFICULTY && id < W_KING_DIFFICULTY + 4 && (id - W_KING_DIFFICULTY < 3 || difficultyOpen(ESCALATION_DIFFICULTY, 0))) {
+            kingNewEscalation = id - W_KING_DIFFICULTY == 3;
+            kingNewDifficulty = kingNewEscalation ? 2 : id - W_KING_DIFFICULTY;
+        }
         if (id == W_KING_CONFIRM) {
             kingReplaceFromStart = false;
             const bool inherit = kingNewInherit && king.lost && king.rule == KingRule::Roguelite && kingNewRule == KingRule::Roguelite;
@@ -1926,8 +1944,13 @@ void Game::drawKing() {
 
     if (state == State::KingDifficulty) {
         drawTitle(T("Choose campaign difficulty"), 86.f, 23, heading);
-        for (int i = 0; i < 3; ++i)
-            drawButton(window, kingPanelChoice(i), T(DIFFICULTIES[i].name), focused(W_KING_DIFFICULTY + i) || kingNewDifficulty == i);
+        const int choices = difficultyOpen(ESCALATION_DIFFICULTY, 0) ? 4 : 3;
+        for (int i = 0; i < choices; ++i)
+            drawButton(window, kingDiffChoice(i), T(i == 3 ? "Infinite Escalation" : DIFFICULTIES[i].name),
+                       focused(W_KING_DIFFICULTY + i) || (i == 3 ? kingNewEscalation : (kingNewDifficulty == i && !kingNewEscalation)));
+        drawTextFit(window, T(kingNewEscalation ? "Hard rules. Invaders grow stronger with every invasion you win, and it never stops."
+                                                : "After invasion 30 you can keep playing: invaders keep growing with every win."),
+                    400.f, 392.f, 13, 720.f, copy, true);
         drawButton(window, kingAction(0), T("Back"), focused(W_KING_CANCEL));
         drawButton(window, kingAction(4), T(kingReplacing ? "Replace campaign" : "Start campaign"), focused(W_KING_CONFIRM));
         return;
@@ -2260,7 +2283,8 @@ void Game::drawKing() {
                     32.f, 61.f, 14, 238.f, heading);
         const int groups = kingGroups(king.serial + 1);
         drawTextFit(window, (final ? T("Final Assault ahead · World calamity") : F("Threat: {0}", T(KING_THREATS[kingThreat()]))) +
-                    (groups > 1 ? " · " + F("{0} hero groups", groups) : std::string()), 400.f, 327.f, 15, 738.f, heading, true);
+                    (groups > 1 ? " · " + F("{0} hero groups", groups) : std::string()) +
+                    (kingScalingPercent() > 0 ? " · " + F("Invaders +{0}%", kingScalingPercent()) : std::string()), 400.f, 327.f, 15, 738.f, heading, true);
         for (int i = 0; i < kingParty(); ++i) {
             const auto m = kingPreview(i);
             std::string label = F("{0} | Lv {1} | {2}", T(CLASSES[m.cls].name), m.level, T(KING_PERSONALITIES[m.personality]));

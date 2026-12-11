@@ -5,6 +5,7 @@
 #include "audio.hpp"
 #include "sprites.hpp"
 #include "king_data.hpp"
+#include "merc_data.hpp"
 #include "sound_map.hpp"
 
 // ---------- Run-time structures ----------
@@ -72,6 +73,7 @@ struct Enemy {
     bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     int shadowHits = 0;        // Vampire Lord's Blade Shadow: hero actions left in which crits miss it
     bool summoned = false;     // the Queen has called the Demon King
+    unsigned awakeBits = 0;    // Heroes Mode awakened abilities: 1 = first-hit/half-HP trick used, 2 = Bone Lord risen
     int rallyAtk = 0;          // Ogre Chief's war cry: extra attack until the end of the round
     // battle animation
     float animOffset = 0.f, flash = 0.f, lunge = 0.f, knock = 0.f, death = 0.f;
@@ -195,6 +197,18 @@ struct Profile {
     int curseCleared = -1;                      // highest curse level won in Story on Hard (-1: none)
     int blessing = 0, blessingEarned = 0;       // blessing points to spend, and earned in total
     unsigned awakened = 0;                      // bit per class: its awakened hero was bought
+    std::array<int, CLASS_COUNT> skin{};        // chosen costume per hero (0 Classic, 1 Gran Salon)
+    unsigned monSkin = 0;                       // monster and boss skins switched on (bit per EnemyKind)
+    // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
+    std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
+    unsigned mercMet = 0;
+    bool barUnlocked = false;                   // opened by the first run won with a mercenary
+    std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
+    unsigned mercRequest = 0;                   // bit per hero: a message left with the bartender, offered at your next campfire
+    unsigned barBell = 0;                       // bit per hero: came to your campfire because you asked; the bar's door bell rings once for them
+    int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
+    bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
+    int barVisits = 0;                          // times the bar was opened (picks the rumour)
     // Starting stat upgrades bought with blessing points, per class and attribute
     // (normal heroes up to UPGRADE_MAX, awakened heroes up to AWAKEN_UPGRADE_MAX).
     std::array<std::array<int, ATTR_COUNT>, CLASS_COUNT> upgrades{}, awakeUpgrades{};
@@ -232,11 +246,11 @@ enum WidgetId {
     W_OPT_LANG = 200, W_OPT_MUSIC, W_OPT_SFX, W_OPT_SPEED, W_OPT_SHAKE, W_OPT_DISPLAY, W_OPT_TIPS, W_OPT_BACK,
     W_REC_BACK = 300, W_REC_PAGE,
     W_P_RESUME = 400, W_P_OPTIONS, W_P_MENU, W_P_EXIT,
-    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
+    W_TAB = 500, W_MINUS = 510, W_PLUS = 520, W_CH_OK = 530, W_CH_RESET, W_CH_POTION, W_CH_STASH, W_EQUIP = 540, W_BAG = 550, W_PERKVIEW = 570,
     W_PERK = 600,
     W_NODE = 700,
     W_BUY = 800, W_SELL = 820, W_SHOP_LEAVE = 840,
-    W_REST = 900, W_TRAIN, W_REST_LEAVE,
+    W_REST = 900, W_TRAIN, W_REST_LEAVE, W_MERC_HIRE = 905,
     W_ALTAR = 920, W_ALTAR_LEAVE = W_ALTAR + ALTAR_OFFERS,
     W_ALCHOICE = 930, W_ALCHOICE_BACK = 940,
     W_SMITH = 950, W_SMITH_BACK = 965, W_SMITH_OPEN, W_EVENT = 970, W_EVENT_CONTINUE = 974,
@@ -414,6 +428,11 @@ struct Game {
     int dailyOverride = 0;                       // tests set this instead of reading the clock
     int today() const;
     bool classPlayable(int cls) const;
+    int monsterSkinNeed(EnemyKind k) const;                  // kills of that monster needed to open its skin (provisional rule)
+    bool monsterSkinUnlocked(EnemyKind k) const { return profile.bestiary[static_cast<int>(k)] >= monsterSkinNeed(k); }
+    unsigned monsterSkinMask() const;                        // skins to show now: switched on, unlocked and painted
+    bool skinUnlocked(int cls, int skin) const;    // Gran Salon opens after a win with that hero (provisional rule)
+    int activeSkinClass() const;                   // the class whose costume is loaded right now (-1: none)
     bool inBattle() const { return battleMob >= 0 && battleMob < static_cast<int>(mobs.size()); }
     std::vector<Enemy>& foes() { return mobs[battleMob].squad; }
     const std::vector<Enemy>& foes() const { return mobs[battleMob].squad; }
@@ -646,8 +665,9 @@ struct Game {
     int adventureMode = 0;
     // Heroes Mode menus (heroes_menu.hpp): hub -> mode -> difficulty -> hero, plus
     // Hero Awakening and Upgrade Heroes.
-    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE };
+    enum HeroStep { HS_HUB, HS_MODE, HS_DIFF, HS_HERO, HS_AWAKEN, HS_UPGRADE, HS_BAR, HS_SKINS, HS_SECRET };
     int heroStep = HS_HUB, menuClass = 0, awakenClass = 0, upgradeClass = 0;
+    int skinsTab = 0, skinsSel = 0, secretSel = 0;   // Skins screen: 0 heroes / 1 monsters, the selected card; Secret Heroes: the selected card
     bool playAwakened = false, upgradeAwake = false;
     int medalPage = 0;
     bool difficultyOpen(int d, int c) const;
@@ -663,6 +683,8 @@ struct Game {
     void openMedals(bool demons, bool fromKing = false);
     void awardKingMedal(int medal);
     int kingNewDifficulty = 1;
+    bool kingNewEscalation = false;
+    int kingScalingPercent() const;
     bool kingNav(int dx, int dy);
     int kingHistoryPage = 0;
     bool kingEditRoom(bool build);
@@ -747,6 +769,53 @@ struct Game {
         int damageSource = 0; // Defender slot plus one, or zero if unset.
     };
     std::array<PartyFighter, 3> partyFighters{};
+
+    // ----- Mercenaries (Heroes Mode, see mercenary.hpp) -----
+    Merc mercs[MERC_MAX];
+    int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
+    float mercFlash[MERC_MAX] = {};
+    int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
+    int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
+    int barChat = 0;               // chats had this visit (rotates the bartender's lines)
+    int barPoseKind = 0;           // bartender pose: 0 idle, 1 wave, 2 pour (polish comes by itself)
+    float barPoseUntil = 0.f;      // when the wave or pour ends
+    std::string barSay;            // what the bartender just said
+    std::string barBellMsg;        // the door-bell note shown on the bar room (not saved)
+    float barBellUntil = 0.f;
+    bool barStash = false;         // bar screen shows the stash instead of the mercenaries
+    int stashSel = 0;              // stash slot selected in the bar
+    int stashThrowArm = -1;        // slot that is asked to be thrown away (press twice)
+    int stashPick = -1;            // stash slot that goes into the bag of the next run
+    bool stashSend = false;        // character screen: clicking a bag item sends it to the bar
+    int stashSlots() const;
+    int stashCount() const;
+    bool stashSendItem(int bagIndex);
+    void takeStashPick();
+    struct MercStats { int maxHp, atk, mag, def, mr; };
+    bool mercEnabled() const;
+    int mercCount() const;
+    int mercsAlive() const;
+    int mercOffer() const;
+    int mercPrice() const;
+    bool hireMerc();
+    MercStats mercStats(const Merc& m) const;
+    int mercPickAlive();
+    void mercsAct();
+    bool damageMerc(int idx, int dmg, bool magic);
+    void mercsRest();
+    void mercsWin();
+    void resetMercs();
+    void drawMercStrip();
+    void drawMercsOnStage();
+    void drawTavern();
+    void barWidgets();
+    void drawBarRoom();
+    void drawBarKeep();
+    void drawTrophies();
+    void drawBarIcon(int idx, float x, float y, float size);
+    void drawBarAmbience();
+    bool barActivate(int id);
+    std::string mercTalkText(int cls, int idx) const;
     std::array<int, 6> partyOrder{};
     std::array<int, 3> partyTargets{};
     int partyOrderSize = 0, partyCursor = 0, partyRound = 0, partyAction = 0;
@@ -812,6 +881,9 @@ struct Game {
     int kingPathRank(int path) const;
     int kingChaosBonus(int room) const;
     bool kingRevive(int foe);
+    bool awakeUsed(int foe) const;
+    bool awakeRisen(int foe) const;
+    void awakeMark(int foe, bool risen);
     bool kingBoneRise(int foe);
     void kingReflect(int foe, int dealt);
     void kingWarCry(int foe);

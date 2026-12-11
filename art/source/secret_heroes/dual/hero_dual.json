@@ -1,0 +1,32 @@
+{
+  "canvas": [
+    256,
+    256
+  ],
+  "pivot": {
+    "x": 128,
+    "y": 231
+  },
+  "facing": "right",
+  "combat": [
+    "hero_dual_idle.png",
+    "hero_dual_attack.png",
+    "hero_dual_skill.png",
+    "hero_dual_hurt.png",
+    "hero_dual_focus.png",
+    "hero_dual_guard.png",
+    "hero_dual_defeated.png"
+  ],
+  "walk": [
+    "walk_dual_0.png",
+    "walk_dual_1.png",
+    "walk_dual_2.png",
+    "walk_dual_3.png",
+    "walk_dual_4.png",
+    "walk_dual_5.png"
+  ],
+  "fx": {
+    "skill": "fx_dual_spin_arc.png"
+  },
+  "locked": "hero_dual_locked.png"
+}

@@ -36,6 +36,9 @@ constexpr const char* KING_ROOM_NAMES[] = {"Combat", "Trap", "Regeneration", "Th
 enum class KingFamily { Beast, Undead, Brute, Arcane, Fiend };
 constexpr const char* KING_FAMILIES[] = {"Beasts", "Undead", "Brutes", "Arcane", "Fiends"};
 constexpr const char* KING_FAMILY_STATS[] = {"Evasion", "HP", "Defense", "Magic damage", "Attack"};
+// Infinite growth: Infinite Escalation adds this % to every invader's HP and attack for each invasion won;
+// a normal campaign keeps growing by the smaller one for each invasion won after the 30th.
+constexpr int KING_ESCALATION_PCT = 3, KING_ENDLESS_PCT = 2, KING_SCALING_CAP = 1000;
 constexpr int KING_STOCK_LIMIT = 64, KING_GOAL = 30, KING_TURN_LIMIT = 100;
 constexpr float KING_STEP = 1.f / 60.f;
 constexpr int KING_VAULT_LIMIT = 12, KING_LOOT_LIMIT = 3, KING_HISTORY_PAGE = 5;
@@ -148,6 +151,7 @@ constexpr int kingAwakenCost(EnemyKind kind) {
 }
 
 struct KingCampaign {
+    bool escalation = false;   // Infinite Escalation (Hard rules, invaders grow with every invasion won)
     int cursedPoints = 0;
     std::array<int, KR_COUNT> royal{};
     unsigned awakeningUsed = 0;

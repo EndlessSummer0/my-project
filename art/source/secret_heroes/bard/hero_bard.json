@@ -1,0 +1,33 @@
+{
+  "canvas": [
+    256,
+    256
+  ],
+  "pivot": {
+    "x": 128,
+    "y": 231
+  },
+  "facing": "right",
+  "combat": [
+    "hero_bard_idle.png",
+    "hero_bard_attack.png",
+    "hero_bard_skill.png",
+    "hero_bard_hurt.png",
+    "hero_bard_focus.png",
+    "hero_bard_guard.png",
+    "hero_bard_defeated.png"
+  ],
+  "walk": [
+    "walk_bard_0.png",
+    "walk_bard_1.png",
+    "walk_bard_2.png",
+    "walk_bard_3.png",
+    "walk_bard_4.png",
+    "walk_bard_5.png"
+  ],
+  "fx": {
+    "attack": "fx_bard_chord.png",
+    "skill": "fx_bard_song_notes.png"
+  },
+  "locked": "hero_bard_locked.png"
+}

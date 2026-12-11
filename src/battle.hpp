@@ -292,10 +292,11 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
     if (!magic && hero.cls == ClassType::Lancer) defensePierce = std::max(defensePierce, hasPerk(2, 0) ? 45 : 25);
     defense = static_cast<int>(defense * (100LL - defensePierce) / 100);
     int dmg = std::max(1, static_cast<int>(dmgTo(a, defense) * em));
-    if (kingActive) dmg = kingAbsorbAwakeningWard(fi, kingReduceSkillDamage(dmg));
+    dmg = kingAbsorbAwakeningWard(fi, kingActive ? kingReduceSkillDamage(dmg) : dmg);
     const int dealt = std::min(e.hp, dmg);
     e.hp -= dealt;
-    if (kingActive) { kingAwakeningThreshold(e); kingReflect(fi, dealt); }
+    kingAwakeningThreshold(e);
+    kingReflect(fi, dealt);
     hero.stats.bestHit = std::max(hero.stats.bestHit, dealt);
     if (dealt >= 300) unlock(ACH_BIG_HIT);
     if (awakePerk(AP_LIFESTEAL) > 0 && dealt > 0 && hero.hp > 0) hero.hp = std::min(hero.maxHp, hero.hp + std::max(1, dealt / 10));
@@ -864,7 +865,7 @@ void Game::useConsumable(int c) {
                 if (!e.alive) continue;
                 const int d = kingAbsorbAwakeningWard(j, std::max(1, static_cast<int>(bombPower(j == targetIdx) * elemMul(e, E_FIRE))));
                 e.hp -= d;
-                if (kingActive) kingAwakeningThreshold(e);
+                kingAwakeningThreshold(e);
                 total += d;
                 floatText(foeBase(j) + sf::Vector2f(0, -16.f * foeScale(j)), std::to_string(d), ELEM_COLORS[E_FIRE], 22, 0.45f);
                 hitFx(j, 12.f, 0.45f, true);
@@ -1012,6 +1013,13 @@ void Game::battleAction(int choice) {
         return;
     }
     fixTarget();
+    mercsAct();
+    for (int i = 0; i < foeCount(); ++i) killCheck(i, 0.35f);
+    if (allFoesDead()) {
+        winBattle();
+        return;
+    }
+    fixTarget();
     if (!kingInParty()) beginEnemyPhase();
     if (!kingInParty()) actTimer += extraDelay;
 }
@@ -1059,6 +1067,10 @@ void Game::applyHeroDamage(int dmg) {
 
 // Returns false if the attack missed or was dodged.
 bool Game::damageHero(int dmg, bool canDodge, int fromFoe, bool magic) {
+    if (fromFoe >= 0 && !kingActive && mercsAlive() > 0 && chance(MERC_REDIRECT_PCT)) {   // a mercenary takes the blow
+        const int idx = mercPickAlive();
+        if (idx >= 0) return damageMerc(idx, dmg, magic);
+    }
     const sf::Vector2f p = heroEffectOrigin() + sf::Vector2f(0.f, -60.f);
     if (hero.smokeTurns > 0 && fromFoe >= 0 && chance(70)) {
         addLog(T("The attack misses you in the smoke!"));
@@ -1941,7 +1953,7 @@ void Game::foeTurn(int fi, bool projectileImpact) {
     const Intent intent = e.intent;
     const int oldHp = hero.hp;
     enemyAct(fi, projectileImpact);
-    if (kingActive) kingAwakeningAction(fi, intent, oldHp - hero.hp);
+    kingAwakeningAction(fi, intent, oldHp - hero.hp);
     if (kingActive && e.alive && hero.hp < oldHp) {
         const int rank = kingPathRank(4);
         if (rank) e.hp = std::min(e.maxHp, e.hp + (oldHp - std::max(0, hero.hp)) * (4 + 4 * rank) / 100);
@@ -1962,7 +1974,7 @@ bool Game::tickEnemyStatus(int fi) {
     if (e.poisonTurns > 0) {
         const int d = kingAbsorbAwakeningWard(fi, std::max(1, static_cast<int>(e.poisonDmg * elemMul(e, E_POISON))));
         e.hp -= d;
-        if (kingActive) kingAwakeningThreshold(e);
+        kingAwakeningThreshold(e);
         --e.poisonTurns;
         floatText(p, "-" + std::to_string(d), sf::Color(150, 255, 90), 18, 0.35f);
         burst(base, 10, sf::Color(130, 230, 80), 20.f, 60.f, 2.f, 3.f, 0.8f, -60.f);
@@ -1970,7 +1982,7 @@ bool Game::tickEnemyStatus(int fi) {
     if (e.burnTurns > 0) {
         const int d = kingAbsorbAwakeningWard(fi, std::max(1, static_cast<int>(e.burnDmg * elemMul(e, E_FIRE))));
         e.hp -= d;
-        if (kingActive) kingAwakeningThreshold(e);
+        kingAwakeningThreshold(e);
         --e.burnTurns;
         floatText(p + sf::Vector2f(0, 20), "-" + std::to_string(d), sf::Color(255, 150, 60), 18, 0.5f);
         burst(base, 12, sf::Color(255, 140, 40), 20.f, 70.f, 2.f, 3.5f, 0.7f, -120.f, true);
@@ -2008,7 +2020,7 @@ void Game::guardianRound() {
 
 // End of a full round: damage over time, timers, resource regeneration, new intents.
 void Game::endRound() {
-    if (kingActive) kingEndRoundAwakening();
+    kingEndRoundAwakening();
     for (int i = 0; i < foeCount(); ++i) {
         Enemy& e = foes()[i];
         if (!e.alive) continue;
@@ -2085,7 +2097,7 @@ void Game::loseBattle() {
 // A foe has died: XP and gold are collected now, its death animation starts after delay.
 void Game::onFoeDeath(int fi, float delay) {
     Enemy& e = foes()[fi];
-    if (!e.alive || (kingActive && (kingBoneRise(fi) || kingRevive(fi)))) return;
+    if (!e.alive || (kingBoneRise(fi) || (kingActive && kingRevive(fi)))) return;
     const EnemyStats& st = statsOf(e);
     e.alive = false;
     e.hp = 0;
@@ -2386,6 +2398,7 @@ void Game::finishBattle() {
 
 void Game::updateBattle(float dt) {
     if (battleIntro > 0.f) battleIntro = std::max(0.f, battleIntro - dt);
+    for (float& f : mercFlash) f = std::max(0.f, f - dt);
     heroLunge = std::max(0.f, heroLunge - dt);
     heroFlash = std::max(0.f, heroFlash - dt);
     auto approach = [&](float& shown, float& ghost, float target) {

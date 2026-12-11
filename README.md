@@ -34,6 +34,15 @@ Saves are kept in `%APPDATA%\DungeonOfTheDemonQueen` (the old folder name, so ol
 - **New music:** exploring, cursed altars, a warm theme for rests and shops, the Demon Queen
   (fiercer in her second phase), and a Demon King theme that grows from planning to invasion
   to the throne fight, without ever restarting. After a battle, the exploring music carries on.
+- **Mercenaries and the Bar:** at campfires (Heroes Mode, Normal and above) you can hire another
+  hero for gold. Win a run with one to open the Bar: one room where the mercenaries you know
+  sit, a bartender (man or woman) with rumours, a drink to buy and a chat, talks that grow with
+  affinity, and a stash for items you carry into the next run.
+- **Skins:** the Grand Hall costume for all 12 heroes, and a new look for 16 monsters and bosses
+  (cosmetic, unlocked by wins or kills, on or off on the Skins screen).
+- **Secret Heroes gallery:** seven new heroes are shown as silhouettes; they are not playable yet.
+- **Demon King:** eight defenders can awaken (the Bat evolves into the Vampire Lord), and Hard
+  campaigns can use Infinite Escalation.
 - **Redesigned rooms:** every zone has its own look and every room type its own furniture
   (shelves at the merchant, benches and the smith's corner at the campfire, a niche for
   treasure, a great arch for bosses, ritual marks for cursed altars), with the way between

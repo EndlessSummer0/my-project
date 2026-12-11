@@ -1,0 +1,73 @@
+{
+  "background_size": [
+    1536,
+    1024
+  ],
+  "static_scene": "bar_bg.png",
+  "for_seated_mercenaries": "bar_bg_seat_overlay.png",
+  "anchors": [
+    {
+      "slot": 1,
+      "static_seat_top_px": [
+        340,
+        675
+      ],
+      "feet_baseline_px": [
+        340,
+        774
+      ],
+      "screen_x_fraction": 0.221,
+      "design": "table stool"
+    },
+    {
+      "slot": 2,
+      "static_seat_top_px": [
+        722,
+        677
+      ],
+      "feet_baseline_px": [
+        722,
+        774
+      ],
+      "screen_x_fraction": 0.47,
+      "design": "table stool"
+    },
+    {
+      "slot": 3,
+      "static_seat_top_px": [
+        993,
+        657
+      ],
+      "feet_baseline_px": [
+        993,
+        776
+      ],
+      "screen_x_fraction": 0.646,
+      "design": "counter-side stool"
+    },
+    {
+      "slot": 4,
+      "static_seat_top_px": [
+        1296,
+        659
+      ],
+      "feet_baseline_px": [
+        1296,
+        776
+      ],
+      "screen_x_fraction": 0.844,
+      "design": "counter-side stool"
+    }
+  ],
+  "mercenary_canvas": {
+    "size_px": [
+      384,
+      384
+    ],
+    "floor_pivot_px": [
+      192,
+      336
+    ]
+  },
+  "notes": "These are suggested asset-space anchors based on visible stool tops and bottoms in bar_bg.png. Fit scale and depth before importing. Use overlay background for individual poses including stools; show the stool prop on vacant slots if needed."
+}
