@@ -27,7 +27,13 @@ static const GlossaryTerm* glossaryWord(std::string word) {
         if ((c >= 'A' && c <= 'Z') || (c >= 0xc0 && c <= 0xde && c != 0xd7)) c += 32;
     }
     const auto utf = normalized.toUtf8();
-    const std::string_view lower(reinterpret_cast<const char*>(utf.data()), utf.size());
+    std::string_view lower(reinterpret_cast<const char*>(utf.data()), utf.size());
+    if (g_lang == LANG_FR) {
+        if (const auto apostrophe = lower.rfind('\''); apostrophe != std::string_view::npos)
+            lower.remove_prefix(apostrophe + 1);
+        else if (const auto apostrophe = lower.rfind("’"); apostrophe != std::string_view::npos)
+            lower.remove_prefix(apostrophe + std::string_view("’").size());
+    }
     for (const auto& term : UI_GLOSSARY) {
         const auto forms = term.forms[g_lang];
         for (std::size_t i = 0; i < forms.size();) {
