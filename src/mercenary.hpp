@@ -115,7 +115,8 @@ void Game::mercsAct() {
         const float power = skill ? 1.8f : 0.9f;
         Enemy& e = foes()[fi];
         const int lvl = mercLevel(profile.mercPoints[m.cls]);
-        const int dmg = std::min(e.hp, std::max(1, static_cast<int>(dmgTo((magic ? st.mag : st.atk) * power, magic ? effMr(e) : effDef(e)))));
+        const int damage = std::max(1, static_cast<int>(dmgTo((magic ? st.mag : st.atk) * power, magic ? effMr(e) : effDef(e))));
+        const int dmg = std::min(e.hp, reduceQueenDamage(e, damage));
         e.hp -= dmg;
         // Animation: each mercenary acts a moment after the hero (and after the one before), then lunges or shoots.
         const float wait = 0.5f + 0.35f * i;

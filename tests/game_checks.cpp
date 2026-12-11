@@ -2681,7 +2681,7 @@ void checkNewBosses(Game& game) {
     game.battleIntro = 0.f;
     game.battleAction(4);
     assert(game.foeCount() == 2 && game.foes()[1].kind == EnemyKind::DemonKing && game.foes()[1].alive);
-    assert(game.foes()[0].hp == half + game.foes()[0].maxHp / 4 && game.foes()[0].summoned);
+    assert(game.foes()[0].hp == game.foes()[0].maxHp && game.foes()[0].summoned);
     assert(!game.foes()[0].phase2 && game.battleStartHp.size() == 2u && game.actQueue.size() == 1u);
     game.demonKingArrives();
     assert(game.foeCount() == 2);
@@ -2690,6 +2690,18 @@ void checkNewBosses(Game& game) {
     game.foes()[0].stunned = false;
     game.enemyAct(0);
     assert(game.foes()[0].phase2 && game.foeCount() == 2);
+    assert(game.queenProtected(game.foes()[0]));
+    assert(game.reduceQueenDamage(game.foes()[0], 0) == 0);
+    assert(game.reduceQueenDamage(game.foes()[0], 21) == 11);
+    assert(game.reduceQueenDamage(game.foes()[1], 21) == 21);
+    const auto savedRng = rng;
+    const int protectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false);
+    game.foes()[0].hp = game.foes()[0].maxHp;
+    game.foes()[1].alive = false;
+    game.foes()[1].hp = 0;
+    rng = savedRng;
+    const int unprotectedHit = game.heroHit(0, 1.f, E_HOLY, 0.f, false, true, false);
+    assert(unprotectedHit > 1 && protectedHit == (unprotectedHit + 1) / 2);
 
     // Damage over time can cross the threshold with a full court.
     game.foes().assign(1, game.makeEnemy(EnemyKind::Queen, false, ELITE_NONE));

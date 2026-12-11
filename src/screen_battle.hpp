@@ -294,6 +294,7 @@ void Game::drawFoePlate(const Enemy& e) {
     if (e.graveMarked) drawStatusIcon(ix, iy, T("MARKED"), 0, sf::Color(175, 150, 205));
     if (e.lastStand) drawStatusIcon(ix, iy, T("LAST STAND"), 0, sf::Color(235, 125, 115));
     if (e.phase2) drawStatusIcon(ix, iy, e.kind == EnemyKind::Dragon ? T("MAGMA FORM") : T("ENRAGED"), 0, sf::Color(255, 80, 70));
+    if (queenProtected(e)) drawStatusIcon(ix, iy, T("DMG TAKEN -50%"), 0, sf::Color(215, 170, 255));
     if (e.shieldTurns > 0) drawStatusIcon(ix, iy, "+DEF", e.shieldTurns, sf::Color(230, 225, 200));
     if (e.phaseTurns > 0) drawStatusIcon(ix, iy, T("PHASED"), e.phaseTurns, sf::Color(150, 210, 255));
     if (e.shadowHits > 0) drawStatusIcon(ix, iy, T("SHADOW"), e.shadowHits, sf::Color(235, 90, 120));

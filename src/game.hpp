@@ -541,6 +541,8 @@ struct Game {
     Enemy makeGuardianAdd(EnemyKind boss);
     void guardianRound();
     void demonKingArrives();
+    bool queenProtected(const Enemy& enemy) const;
+    int reduceQueenDamage(const Enemy& enemy, int damage) const;
     bool chooseBossIntent(int fi);
     int guardianPartner() const { return foeCount() > 1 && foes()[1].kind == EnemyKind::GoblinElder && foes()[0].kind != EnemyKind::GoblinElder ? 1 : 0; }
     void drawMystery();
