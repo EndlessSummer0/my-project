@@ -61,9 +61,10 @@ Game::MercStats Game::mercStats(const Merc& m) const {
     for (int i = 0; i < ATTR_COUNT; ++i) t.attr[i] = CLASSES[static_cast<int>(t.cls)].attrs[i] + (hero.level - 1);
     deriveStats(t);
     const int lvl = mercLevel(profile.mercPoints[std::clamp(m.cls, 0, CLASS_COUNT - 1)]);
-    const int hpPct = (lvl >= 1 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0);
-    const int atkPct = (lvl >= 2 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0);
-    return {t.maxHp * (100 + hpPct) / 100, t.atk * (100 + atkPct) / 100, t.mag * (100 + atkPct) / 100, t.def, t.mr};
+    const int hpPct = (lvl >= 1 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0) + (lvl >= 6 ? 3 : 0) + (lvl >= 8 ? 5 : 0) + (lvl >= 10 ? 5 : 0);
+    const int atkPct = (lvl >= 2 ? 3 : 0) + (lvl >= 4 ? 5 : 0) + (lvl >= 5 ? 5 : 0) + (lvl >= 7 ? 3 : 0) + (lvl >= 9 ? 5 : 0) + (lvl >= 10 ? 5 : 0);
+    const int gear = 10 * profile.mercGear[std::clamp(m.cls, 0, CLASS_COUNT - 1)];   // the armorer
+    return {t.maxHp * (100 + hpPct + gear) / 100, t.atk * (100 + atkPct + gear) / 100, t.mag * (100 + atkPct + gear) / 100, t.def, t.mr};
 }
 
 bool Game::hireMerc() {
@@ -116,16 +117,26 @@ void Game::mercsAct() {
         const int lvl = mercLevel(profile.mercPoints[m.cls]);
         const int dmg = std::min(e.hp, std::max(1, static_cast<int>(dmgTo((magic ? st.mag : st.atk) * power, magic ? effMr(e) : effDef(e)))));
         e.hp -= dmg;
-        e.hitDelay = 0.15f;
+        // Animation: each mercenary acts a moment after the hero (and after the one before), then lunges or shoots.
+        const float wait = 0.5f + 0.35f * i;
+        const ClassType ct = static_cast<ClassType>(m.cls);
+        const bool ranged = ct == ClassType::Archer || ct == ClassType::Mage || ct == ClassType::Necromancer;
+        const sf::Vector2f from = MERC_STAGE_POS[i] + sf::Vector2f(24.f, -30.f);
+        const sf::Vector2f to = foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi));
+        mercWait[i] = wait;
+        mercLunge[i] = 0.4f;
+        const float land = wait + (ranged ? 0.3f : 0.18f);
+        if (ranged) projectiles.push_back(Projectile{from, to, 0.f, 0.3f, wait + 0.05f, ct == ClassType::Archer ? ProjKind::Arrow : ct == ClassType::Mage ? ProjKind::Arcane : ProjKind::DarkOrb});
+        e.hitDelay = land;
         e.hitStrength = skill ? 3.f : 1.5f;
         e.hitHeavy = skill;
         const sf::Color col = CLASSES[m.cls].color;
-        fx(skill ? FxKind::Impact : FxKind::Slash, foeBase(fi) + sf::Vector2f(-10.f, -8.f * foeScale(fi)), col, 0.3f, 0.1f);
-        floatText(foeBase(fi) + sf::Vector2f(0.f, -16.f * foeScale(fi)), std::to_string(dmg), col, skill ? 24 : 18, 0.15f);
-        audio.cue(magic ? Sfx::Charge : Sfx::Whiff, 40.f, 0.05f);
+        fx(skill ? FxKind::Impact : FxKind::Slash, to, col, 0.3f, land);
+        floatText(foeBase(fi) + sf::Vector2f(0.f, -16.f * foeScale(fi)), std::to_string(dmg), col, skill ? 24 : 18, land + 0.05f);
+        cueLater(magic ? Sfx::Charge : Sfx::Whiff, land, 40.f);
         addLog(F(skill ? "{0} strikes {1} with a skill for {2}!" : "{0} hits {1} for {2}.", MERC_LORE[m.cls].name, foeName(e), dmg));
         m.cd = skill ? std::max(1, 3 - (lvl >= 3 ? 1 : 0)) : m.cd - 1;
-        killCheck(fi, 0.3f);
+        killCheck(fi, land + 0.1f);
     }
 }
 
@@ -227,7 +238,9 @@ void Game::drawMercsOnStage() {
         g_flash = mercFlash[i] > 0.f ? mercFlash[i] * 4.f : 0.f;
         g_alpha = m.down ? 0.5f : 1.f;
         RS rs;
-        rs.transform.translate(p).scale(2.3f, 2.3f);
+        float lunge = 0.f;
+        if (mercWait[i] <= 0.f && mercLunge[i] > 0.f) lunge = std::sin(PI * (1.f - mercLunge[i] / 0.4f)) * 70.f;
+        rs.transform.translate(p + sf::Vector2f(lunge, 0.f)).scale(2.3f, 2.3f);
         drawShadow(p + sf::Vector2f(0.f, 40.f), 22.f, 5.f);
         drawHeroSprite(window, rs, static_cast<ClassType>(m.cls), 0.f, false, time + i * 0.7f);
         g_flash = 0.f;
@@ -300,6 +313,18 @@ constexpr int BAR_ICON_COUNT = 7;   // bar_icons strip: hearts 1-5, chest, mug (
 sf::FloatRect barSeatRect(int i) { return {BAR_SEAT_PX[i] * BAR_S - 62.f, BAR_Y0 + BAR_SEAT_PY[i] * BAR_S - 150.f, 124.f, 160.f}; }
 sf::FloatRect barKeepBtn(int i) { return {520.f, 100.f + 44.f * i, 240.f, 36.f}; }
 const sf::FloatRect BAR_MAN_BTN(180.f, 300.f, 200.f, 44.f), BAR_WOMAN_BTN(420.f, 300.f, 200.f, 44.f);
+constexpr int W_BAR_DOOR = 3153, W_BAR_UPGRADE = 3154, W_BAR_DUMMY = 3155, W_BAR_DICE = 3156, W_BAR_RACK = 3157, W_BAR_GO = 3127, W_BAR_BET = 3128;
+constexpr int DICE_STAKE[3] = {50, 100, 200};
+constexpr int TRAIN_MAX_POINTS = 9;   // training alone gets a hero as far as affinity 4
+constexpr int GEAR_MAX = 3;
+constexpr int GEAR_COST[GEAR_MAX] = {200, 400, 800};
+const sf::FloatRect BAR_DOOR_RECT(505.f, 112.f, 74.f, 112.f);
+sf::FloatRect barBackRect(int i) {   // dummy, dice table, rack: the clickable areas above their feet
+    const float x[3] = {150.f, 400.f, 650.f};
+    return {x[i] - 70.f, 218.f, 140.f, 190.f};
+}
+sf::FloatRect barBetBtn(int i) { return {520.f, 214.f + 34.f * i, 240.f, 30.f}; }
+const sf::FloatRect BAR_GO_BTN(520.f, 330.f, 240.f, 38.f);
 
 // The mercenaries sitting in the room: the ones you know best, up to four.
 std::vector<int> barSeated(const Profile& p) {
@@ -329,6 +354,7 @@ void Game::barWidgets() {
         } else {
             addWidget(BAR_KEEP_RECT, W_BAR_KEEP);
             addWidget(BAR_TROPHY_RECT, W_BAR_TROPHY);
+            if (profile.barLevel >= 2) addWidget(BAR_DOOR_RECT, W_BAR_DOOR);
             const std::vector<int> seated = barSeated(profile);
             for (std::size_t i = 0; i < seated.size(); ++i) addWidget(barSeatRect(static_cast<int>(i)), W_BAR_SEAT + static_cast<int>(i));
         }
@@ -336,8 +362,21 @@ void Game::barWidgets() {
         return;
     }
     if (barPlace == 3) { addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK); return; }
+    if (barPlace == 4) {
+        for (int i = 0; i < 3; ++i) addWidget(barBackRect(i), W_BAR_DUMMY + i);
+        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        return;
+    }
+    if (barPlace == 5) {
+        if (barAct != 1) for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
+        if (barAct == 1) for (int i = 0; i < 4; ++i) addWidget(barBetBtn(i), W_BAR_BET + i);
+        else addWidget(BAR_GO_BTN, W_BAR_GO);
+        addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
+        return;
+    }
     if (barPlace == 1) {
         for (int i = 0; i < 5; ++i) addWidget(barKeepBtn(i), W_BAR_RUMOR + i);
+        addWidget(barKeepBtn(5), W_BAR_UPGRADE);
         addWidget({320.f, 466.f, 160.f, 34.f}, W_HH_BACK);
         return;
     }
@@ -346,7 +385,7 @@ void Game::barWidgets() {
         if (stashSel < stashSlots() && profile.stash[stashSel].valid()) addWidget(BAR_THROW_BTN, W_BAR_THROW);
     } else {
         for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_BAR_MERC + i);
-        for (int i = 0; i < MERC_LEVELS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
+        for (int i = 0; i < MERC_TALKS; ++i) addWidget(barTalkBtn(i), W_BAR_TALK + i);
         if (profile.mercMet >> barMerc & 1u) addWidget(BAR_ASK_BTN, W_BAR_ASK);
     }
     addWidget(BAR_MODE_BTN, W_BAR_MODE);
@@ -366,6 +405,17 @@ bool Game::barActivate(int id) {
     }
     if (id == W_BAR_KEEP) { barPoseKind = 1; barPoseUntil = time + 2.5f; barPlace = 1; barSay = T("What can I get you?"); focusId = -1; audio.play(Sfx::Click); return true; }
     if (id == W_BAR_TROPHY) { barPlace = 3; focusId = -1; audio.play(Sfx::Click); return true; }
+    if (id == W_BAR_DOOR) { barPlace = 4; focusId = -1; audio.play(Sfx::Door); return true; }
+    if (id == W_BAR_UPGRADE) { barUpgradeTavern(); return true; }
+    if (id >= W_BAR_DUMMY && id <= W_BAR_RACK && barPlace == 4) {
+        const int a = id - W_BAR_DUMMY;
+        if (profile.barLevel < a + 2) { barSay = F("Needs tavern level {0}", a + 2); audio.play(Sfx::Error); return true; }
+        barAct = a; barPlace = 5; barSay.clear(); diceOutcome = 2; focusId = -1; audio.play(Sfx::Click);
+        if (!(profile.mercMet >> barMerc & 1u)) for (int c = 0; c < CLASS_COUNT; ++c) if (profile.mercMet >> c & 1u) { barMerc = c; break; }
+        return true;
+    }
+    if (barPlace == 5 && id == W_BAR_GO) { if (barAct == 0) barTrain(); else if (barAct == 2) barArmor(); return true; }
+    if (barPlace == 5 && id >= W_BAR_BET && id < W_BAR_BET + 4) { barRollDice(id - W_BAR_BET); return true; }
     if (id >= W_BAR_SEAT && id < W_BAR_SEAT + BAR_SEATS) {
         const std::vector<int> seated = barSeated(profile);
         const std::size_t at = static_cast<std::size_t>(id - W_BAR_SEAT);
@@ -429,10 +479,11 @@ bool Game::barActivate(int id) {
         audio.play(Sfx::Click);
         return true;
     }
-    if (id >= W_BAR_TALK && id < W_BAR_TALK + MERC_LEVELS) {
+    if (id >= W_BAR_TALK && id < W_BAR_TALK + MERC_TALKS) {
         const int t = id - W_BAR_TALK;
         const int lvl = mercLevel(profile.mercPoints[barMerc]);
-        if (!(profile.mercMet >> barMerc & 1u) || lvl < t + 1) { audio.play(Sfx::Error); return true; }
+        const bool alreadyRead = profile.mercTalks[barMerc] >> t & 1;   // older profiles opened talks earlier: keep them
+        if (!(profile.mercMet >> barMerc & 1u) || (lvl < MERC_TALK_LEVEL[t] && !alreadyRead)) { audio.play(Sfx::Error); return true; }
         barTalk = t;
         audio.play(Sfx::Click);
         if (!(profile.mercTalks[barMerc] >> t & 1)) {   // the first time you read a talk: a little affinity
@@ -486,6 +537,21 @@ void Game::drawBarRoom() {
         bg.setPosition(0.f, BAR_Y0);
         window.draw(bg);
         drawBarAmbience();
+        if (profile.bartender != 0 && profile.barLevel >= 2) {   // the door to the back room (opens at tavern level 2)
+            const sf::FloatRect d = BAR_DOOR_RECT;
+            if (const ArtPic* dp = g_art.lazyPic("bar_door_back")) {
+                sf::Sprite sp(dp->tex);
+                sp.setPosition(d.left, d.top);
+                sp.setScale(d.width / dp->tex.getSize().x, d.height / dp->tex.getSize().y);
+                window.draw(sp);
+            } else {
+                window.draw(rect({d.width, d.height}, sf::Color(58, 36, 24), {d.left + d.width / 2.f, d.top + d.height / 2.f}));
+                window.draw(rect({d.width - 10.f, d.height - 8.f}, sf::Color(86, 56, 36), {d.left + d.width / 2.f, d.top + d.height / 2.f + 2.f}));
+                window.draw(circ(3.f, sf::Color(220, 180, 90), {d.left + d.width - 14.f, d.top + d.height / 2.f}));
+            }
+            if (focused(W_BAR_DOOR)) window.draw(rect({d.width, d.height}, sf::Color(255, 230, 160, 40), {d.left + d.width / 2.f, d.top + d.height / 2.f}));
+            drawTextFit(window, T("The back room"), d.left + d.width / 2.f, d.top + d.height + 2.f, 12, 90.f, sf::Color(240, 220, 170), true);
+        }
         if (profile.bartender != 0) {   // the bartender stands behind the counter: draw him, then the counter again over his legs
             const char* who = profile.bartender == 1 ? "man" : "woman";
             const char* pose = (time < barPoseUntil && barPoseKind == 1) ? "wave" : (time < barPoseUntil && barPoseKind == 2) ? "pour"
@@ -690,8 +756,205 @@ void Game::drawBarKeep() {
                                    T("Chat"), F("Stash ({0}/{1})", stashCount(), stashSlots()), T("Change bartender")};
     for (int i = 0; i < 5; ++i)
         drawButton(window, barKeepBtn(i), labels[i], focused(W_BAR_RUMOR + i), !(i == 1 && profile.drink), "", 14);
+    drawButton(window, barKeepBtn(5), profile.barLevel >= BAR_LEVELS ? F("Tavern level {0} (top)", profile.barLevel) : F("Upgrade tavern to level {0} ({1} gold)", profile.barLevel + 1, BAR_LEVEL_COST[profile.barLevel]),
+               focused(W_BAR_UPGRADE), profile.barLevel < BAR_LEVELS && profile.barFund >= BAR_LEVEL_COST[std::min(profile.barLevel, BAR_LEVELS - 1)], "", 13);
+    drawText(window, F("Tavern fund: {0} gold", groupDigits(profile.barFund)), 520.f, barKeepBtn(5).top + 42.f, 13, sf::Color(255, 220, 130));
     drawBarIcon(6, barKeepBtn(1).left + 8.f, barKeepBtn(1).top + 3.f, 30.f);   // mug
     drawBarIcon(5, barKeepBtn(3).left + 8.f, barKeepBtn(3).top + 3.f, 30.f);   // chest
+    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+}
+
+// ---------- Tavern level, the back room (dummy, dice, armorer) ----------
+// Tavern level 1 is the bar as it was; 2 opens the back room with the training dummy, 3 the dice table, 4 the armorer.
+// Fund gold comes from the end of your runs (see finishRun). Dice use their own generator, never the game's `rng`.
+
+bool Game::barUpgradeTavern() {
+    if (profile.barLevel >= BAR_LEVELS) { barSay = T("The tavern is already at its top level."); audio.play(Sfx::Error); return false; }
+    const int cost = BAR_LEVEL_COST[profile.barLevel];
+    if (profile.barFund < cost) { barSay = F("Not enough in the tavern fund ({0} gold needed).", cost); audio.play(Sfx::Error); return false; }
+    profile.barFund -= cost;
+    ++profile.barLevel;
+    const char* unlock = profile.barLevel == 2 ? "The back room is open now. A training dummy waits there." :
+                         profile.barLevel == 3 ? "The dice table is ready in the back room." : "The armorer has set up his rack in the back room.";
+    barSay = F("The tavern is now level {0}. {1}", profile.barLevel, T(unlock));
+    audio.play(Sfx::Coin);
+    saveProfile();
+    return true;
+}
+
+bool Game::barTrain() {
+    const int c = barMerc;
+    if (c < 0 || c >= CLASS_COUNT || !(profile.mercMet >> c & 1u)) { barSay = T("Pick a mercenary you have met."); audio.play(Sfx::Error); return false; }
+    if (barTrained) { barSay = T("You already trained this visit. Come back next time."); audio.play(Sfx::Error); return false; }
+    if (profile.mercPoints[c] >= TRAIN_MAX_POINTS) { barSay = F("{0} cannot get closer through training alone (affinity 4 is the limit).", MERC_LORE[c].name); audio.play(Sfx::Error); return false; }
+    ++profile.mercPoints[c];
+    barTrained = true;
+    barSay = F("{0} trains with you. +1 affinity point.", MERC_LORE[c].name);
+    audio.play(Sfx::Whiff);
+    saveProfile();
+    return true;
+}
+
+bool Game::barArmor() {
+    const int c = barMerc;
+    if (c < 0 || c >= CLASS_COUNT || !(profile.mercMet >> c & 1u)) { barSay = T("Pick a mercenary you have met."); audio.play(Sfx::Error); return false; }
+    const int g = profile.mercGear[c];
+    if (g >= GEAR_MAX) { barSay = T("Their gear is at the top level."); audio.play(Sfx::Error); return false; }
+    if (profile.barFund < GEAR_COST[g]) { barSay = F("Not enough in the tavern fund ({0} gold needed).", GEAR_COST[g]); audio.play(Sfx::Error); return false; }
+    profile.barFund -= GEAR_COST[g];
+    profile.mercGear[c] = g + 1;
+    barSay = F("{0}'s gear is now level {1}: +{2}% HP and attack.", MERC_LORE[c].name, g + 1, 10 * (g + 1));
+    audio.play(Sfx::Coin);
+    saveProfile();
+    return true;
+}
+
+// Settles one game of dice: a win pays the stake once more, a tie gives it back, a loss keeps it.
+int Game::barDice(int bet, int mine, int theirs) {
+    const bool blessing = bet == 3;
+    const int stake = blessing ? 1 : DICE_STAKE[std::clamp(bet, 0, 2)];
+    if (diceLeft <= 0) { barSay = T("No more games this visit."); audio.play(Sfx::Error); return 2; }
+    if (blessing ? (diceBlessUsed || profile.blessing < 1) : profile.barFund < stake) {
+        barSay = blessing ? T("You have no blessing point to bet, or you already bet one this visit.") : T("Not enough in the tavern fund for that bet.");
+        audio.play(Sfx::Error);
+        return 2;
+    }
+    --diceLeft;
+    if (blessing) diceBlessUsed = true;
+    const int outcome = mine > theirs ? 1 : mine < theirs ? -1 : 0;
+    int& purse = blessing ? profile.blessing : profile.barFund;
+    purse += outcome * stake;
+    if (blessing && outcome > 0) profile.blessingEarned += stake;
+    diceOutcome = outcome;
+    const std::string what = blessing ? T("blessing point") : T("gold");
+    barSay = outcome > 0 ? F("You win! +{0} {1}", stake, what) : outcome < 0 ? F("You lose. -{0} {1}", stake, what) : T("A tie. Your bet comes back.");
+    audio.play(outcome > 0 ? Sfx::Coin : outcome < 0 ? Sfx::Error : Sfx::Click);
+    saveProfile();
+    return outcome;
+}
+
+int Game::barRollDice(int bet) {
+    static std::mt19937 gen{std::random_device{}()};   // own generator: the game's `rng` stays untouched
+    std::uniform_int_distribution<int> d6(1, 6);
+    const int m0 = d6(gen), m1 = d6(gen), t0 = d6(gen), t1 = d6(gen);
+    const int before = diceLeft;
+    const int r = barDice(bet, m0 + m1, t0 + t1);
+    if (diceLeft != before) { diceMine[0] = m0; diceMine[1] = m1; diceTheirs[0] = t0; diceTheirs[1] = t1; }
+    return r;
+}
+
+static void drawDie(sf::RenderTarget& t, float x, float y, float s, int v) {
+    sf::RectangleShape r({s, s});
+    r.setPosition(x, y);
+    r.setFillColor(sf::Color(236, 228, 208));
+    r.setOutlineColor(sf::Color(70, 50, 40));
+    r.setOutlineThickness(2.f);
+    t.draw(r);
+    static const float P[7][6][2] = {{}, {{.5f, .5f}}, {{.25f, .25f}, {.75f, .75f}}, {{.25f, .25f}, {.5f, .5f}, {.75f, .75f}},
+        {{.25f, .25f}, {.75f, .25f}, {.25f, .75f}, {.75f, .75f}}, {{.25f, .25f}, {.75f, .25f}, {.5f, .5f}, {.25f, .75f}, {.75f, .75f}},
+        {{.25f, .25f}, {.75f, .25f}, {.25f, .5f}, {.75f, .5f}, {.25f, .75f}, {.75f, .75f}}};
+    const int n = v < 1 || v > 6 ? 0 : (v == 1 ? 1 : v);
+    for (int i = 0; i < n; ++i) {
+        sf::CircleShape c(s * 0.09f);
+        c.setOrigin(s * 0.09f, s * 0.09f);
+        c.setPosition(x + P[v][i][0] * s, y + P[v][i][1] * s);
+        c.setFillColor(sf::Color(40, 30, 28));
+        t.draw(c);
+    }
+}
+
+// The back room: a door back to the bar, and the three activities. Locked ones show the tavern level they need.
+void Game::drawBackRoom() {
+    const ArtPic* own = g_art.lazyPic("bar_back_bg");   // the painted room, once it exists
+    const ArtPic* bgp = own ? own : g_art.lazyPic("bg_bar");   // until then: the bar, dimmed and bluer
+    if (bgp) {
+        sf::Sprite bg(bgp->tex);
+        bg.setScale(BAR_S, BAR_S);
+        bg.setPosition(0.f, BAR_Y0);
+        if (!own) bg.setColor(sf::Color(120, 130, 190));
+        window.draw(bg);
+    } else window.draw(rect({800.f, 520.f}, sf::Color(40, 34, 46), {400.f, 260.f}));
+    drawTitle(T("The back room"), 18.f, 32, sf::Color(235, 190, 90));
+    const char* names[3] = {"Training dummy", "Dice table", "Armorer's rack"};
+    const char* pics[3] = {"bar_prop_dummy", "bar_prop_dice", "bar_prop_rack"};
+    const int need[3] = {2, 3, 4};
+    for (int i = 0; i < 3; ++i) {
+        const sf::FloatRect r = barBackRect(i);
+        const bool open = profile.barLevel >= need[i];
+        const float footX = r.left + r.width / 2.f, footY = r.top + r.height + 14.f;
+        if (const ArtPic* p = g_art.lazyPic(pics[i])) {
+            sf::Sprite sp(p->tex);
+            sp.setOrigin(p->anchor);
+            sp.setScale(0.72f, 0.72f);
+            sp.setPosition(footX, footY);
+            sp.setColor(open ? (focused(W_BAR_DUMMY + i) ? sf::Color(255, 245, 210) : sf::Color::White) : sf::Color(70, 70, 90, 200));
+            window.draw(sp);
+        }
+        drawTextFit(window, T(names[i]), footX, footY + 6.f, 14, 160.f, open ? sf::Color(240, 225, 190) : sf::Color(150, 150, 165), true);
+        if (!open) drawTextFit(window, F("Needs tavern level {0}", need[i]), footX, footY + 24.f, 12, 160.f, sf::Color(200, 150, 120), true);
+    }
+    drawText(window, F("Tavern level {0}   Fund: {1} gold", profile.barLevel, groupDigits(profile.barFund)), 400.f, 62.f, 14, sf::Color(255, 220, 130), true);
+    drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
+}
+
+// One screen for the three activities: barAct 0 dummy, 1 dice, 2 armorer.
+void Game::drawBarActivity() {
+    static const char* titles[3] = {"Training dummy", "Dice table", "Armorer's rack"};
+    drawTitle(T(titles[barAct]), 18.f, 32, sf::Color(235, 190, 90));
+    drawText(window, F("Fund: {0} gold", groupDigits(profile.barFund)) + (barAct == 1 ? "    " + F("Blessing points: {0}", profile.blessing) : std::string()),
+             28.f, 54.f, 14, sf::Color(255, 220, 130));
+    if (barAct != 1) {
+        for (int i = 0; i < CLASS_COUNT; ++i) {
+            const sf::FloatRect r = heroCard(i);
+            const bool met = profile.mercMet >> i & 1u;
+            drawCard(window, r, focused(W_BAR_MERC + i) || barMerc == i, met, CLASSES[i].color);
+            if (met) {
+                RS rs;
+                rs.transform.translate(r.left + 24.f, r.top + 30.f).scale(1.1f, 1.1f);
+                drawHeroSprite(window, rs, static_cast<ClassType>(i), 0.f, false, time + i);
+                drawText(window, MERC_LORE[i].name, r.left + 52.f, r.top + 4.f, 15, CLASSES[i].color);
+                const std::string sub = barAct == 0 ? F("Affinity {0} / {1}", mercLevel(profile.mercPoints[i]), MERC_LEVELS)
+                                                    : F("Gear level {0} / {1}", profile.mercGear[i], GEAR_MAX);
+                drawText(window, sub, r.left + 52.f, r.top + 26.f, 11, sf::Color(205, 200, 190));
+            } else {
+                drawText(window, "???", r.left + 16.f, r.top + 12.f, 16, sf::Color(130, 125, 120));
+            }
+        }
+    }
+    drawCard(window, {508.f, 70.f, 264.f, 308.f}, false, true, sf::Color(150, 110, 60));
+    if (barAct == 0) {
+        const int c = barMerc;
+        const bool ok = c >= 0 && (profile.mercMet >> c & 1u) && !barTrained && profile.mercPoints[c] < TRAIN_MAX_POINTS;
+        drawWrapped(window, T("Train with the dummy: one mercenary gains 1 affinity point, once per visit, up to affinity 4."), 520.f, 82.f, 13, 240.f, 17.f, sf::Color(215, 205, 185), 5);
+        drawButton(window, BAR_GO_BTN, barTrained ? T("Trained today") : T("Train"), focused(W_BAR_GO), ok, "", 15);
+    } else if (barAct == 2) {
+        const int c = barMerc;
+        const int g = c >= 0 ? profile.mercGear[c] : 0;
+        drawWrapped(window, T("The armorer improves a mercenary's gear for good: +10% HP and attack per level, 3 levels."), 520.f, 82.f, 13, 240.f, 17.f, sf::Color(215, 205, 185), 5);
+        const bool ok = c >= 0 && (profile.mercMet >> c & 1u) && g < GEAR_MAX && profile.barFund >= GEAR_COST[std::min(g, GEAR_MAX - 1)];
+        drawButton(window, BAR_GO_BTN, g >= GEAR_MAX ? T("Top level") : F("Upgrade gear ({0} gold)", GEAR_COST[g]), focused(W_BAR_GO), ok, "", 15);
+    } else {
+        drawWrapped(window, F("Roll two dice against {0}. Win and you gain the stake, lose and it is gone, tie and it comes back. Games left this visit: {1}", profile.bartender == 1 ? "Garrick" : "Marla", diceLeft),
+                    520.f, 82.f, 13, 240.f, 17.f, sf::Color(215, 205, 185), 6);
+        for (int i = 0; i < 4; ++i) {
+            const bool ok = diceLeft > 0 && (i == 3 ? (!diceBlessUsed && profile.blessing >= 1) : profile.barFund >= DICE_STAKE[i]);
+            drawButton(window, barBetBtn(i), i == 3 ? T("Bet 1 blessing point") : F("Bet {0} gold", DICE_STAKE[i]), focused(W_BAR_BET + i), ok, "", 14);
+        }
+        if (diceOutcome != 2) {
+            drawText(window, T("You"), 120.f, 150.f, 14, sf::Color(235, 220, 190), true);
+            drawText(window, profile.bartender == 1 ? "Garrick" : "Marla", 330.f, 150.f, 14, sf::Color(235, 220, 190), true);
+            for (int k = 0; k < 2; ++k) { drawDie(window, 80.f + 44.f * k, 180.f, 36.f, diceMine[k]); drawDie(window, 290.f + 44.f * k, 180.f, 36.f, diceTheirs[k]); }
+            drawText(window, std::to_string(diceMine[0] + diceMine[1]), 120.f, 232.f, 22, sf::Color(255, 235, 170), true);
+            drawText(window, std::to_string(diceTheirs[0] + diceTheirs[1]), 330.f, 232.f, 22, sf::Color(255, 235, 170), true);
+        } else if (const ArtPic* p = g_art.lazyPic("bar_prop_dice")) {
+            sf::Sprite sp(p->tex);
+            sp.setOrigin(p->anchor);
+            sp.setScale(0.9f, 0.9f);
+            sp.setPosition(230.f, 330.f);
+            window.draw(sp);
+        }
+    }
+    drawWrappedFit(window, barSay, 28.f, 396.f, 14, 450.f, 60.f, sf::Color(240, 228, 200));
     drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));
 }
 
@@ -699,6 +962,8 @@ void Game::drawTavern() {
     if (barPlace == 0) { drawBarRoom(); return; }
     if (barPlace == 1) { drawBarKeep(); return; }
     if (barPlace == 3) { drawTrophies(); return; }
+    if (barPlace == 4) { drawBackRoom(); return; }
+    if (barPlace == 5) { drawBarActivity(); return; }
     drawTitle(T("The Bar"), 18.f, 32, sf::Color(235, 190, 90));
     drawButton(window, BAR_MODE_BTN, barStash ? T("Mercenaries") : F("Stash ({0}/{1})", stashCount(), stashSlots()), focused(W_BAR_MODE), true, "", 14);
     if (barStash) {
@@ -734,7 +999,7 @@ void Game::drawTavern() {
             drawText(window, T(CLASSES[i].name), r.left + 52.f, r.top + 26.f, 11, sf::Color(200, 195, 185));
             const int ml = mercLevel(profile.mercPoints[i]);
             drawTextRight(window, std::to_string(ml) + "/" + std::to_string(MERC_LEVELS), r.left + r.width - 8.f, r.top + 14.f, 13, sf::Color(255, 215, 110));
-            if (ml >= 1) drawBarIcon(ml - 1, r.left + r.width - 50.f, r.top + 9.f, 22.f);
+            if (ml >= 1) drawBarIcon((ml - 1) / 2, r.left + r.width - 50.f, r.top + 9.f, 22.f);
         } else {
             drawText(window, "???", r.left + 16.f, r.top + 12.f, 16, sf::Color(130, 125, 120));
             drawText(window, T("Not met yet"), r.left + 70.f, r.top + 16.f, 12, sf::Color(130, 125, 120));
@@ -751,16 +1016,16 @@ void Game::drawTavern() {
         drawText(window, T(CLASSES[barMerc].name), HERO_PANEL.left + 100.f, HERO_PANEL.top + 48.f, 13, sf::Color(205, 200, 190));
         const int next = lvl < MERC_LEVELS ? MERC_LEVEL_POINTS[lvl] : pts;
         drawText(window, F("Affinity {0} / {1}", lvl, MERC_LEVELS), HERO_PANEL.left + 100.f, HERO_PANEL.top + 72.f, 13, sf::Color(255, 215, 110));
-        if (lvl >= 1) drawBarIcon(lvl - 1, HERO_PANEL.left + 214.f, HERO_PANEL.top + 66.f, 24.f);
+        if (lvl >= 1) drawBarIcon((lvl - 1) / 2, HERO_PANEL.left + 214.f, HERO_PANEL.top + 66.f, 24.f);
         drawText(window, F("Points {0} / {1}", pts, next), HERO_PANEL.left + 100.f, HERO_PANEL.top + 92.f, 12, sf::Color(200, 190, 160));
         const bool asked = profile.mercRequest >> barMerc & 1u;
         drawButton(window, BAR_ASK_BTN, asked ? T("Message left (cancel)") : T("Ask the bartender to call them"), focused(W_BAR_ASK) || asked, true, "", 12);
     } else {
         drawWrapped(window, T("Hire this hero at a campfire to meet them."), HERO_PANEL.left + 14.f, HERO_PANEL.top + 40.f, 14, 236.f, 18.f, sf::Color(190, 185, 175), 3);
     }
-    for (int i = 0; i < MERC_LEVELS; ++i) {
-        const bool open = met && lvl >= i + 1;
-        drawButton(window, barTalkBtn(i), open ? F("Talk {0}", i + 1) : F("Talk {0} (affinity {1})", i + 1, i + 1),
+    for (int i = 0; i < MERC_TALKS; ++i) {
+        const bool open = met && (lvl >= MERC_TALK_LEVEL[i] || (profile.mercTalks[barMerc] >> i & 1));
+        drawButton(window, barTalkBtn(i), open ? F("Talk {0}", i + 1) : F("Talk {0} (affinity {1})", i + 1, MERC_TALK_LEVEL[i]),
                    focused(W_BAR_TALK + i) || barTalk == i, open, "", 13);
     }
     if (met && barTalk >= 0) {
@@ -768,9 +1033,10 @@ void Game::drawTavern() {
                     BAR_TALK_AREA.left, BAR_TALK_AREA.top, 14, BAR_TALK_AREA.width, 18.f, sf::Color(235, 225, 205), 4);
     } else {
         const char* lines[MERC_LEVELS] = {"Affinity 1: +3% HP", "Affinity 2: +3% attack", "Affinity 3: skill ready 1 round sooner",
-                                          "Affinity 4: +5% HP and attack", "Affinity 5: +5% HP and attack (gear upgrade and awakening: coming)"};
+                                          "Affinity 4: +5% HP and attack", "Affinity 5: +5% HP and attack", "Affinity 6: +3% HP",
+                                          "Affinity 7: +3% attack", "Affinity 8: +5% HP", "Affinity 9: +5% attack", "Affinity 10: +5% HP and attack"};
         for (int i = 0; i < MERC_LEVELS; ++i)
-            drawText(window, T(lines[i]), BAR_TALK_AREA.left + 6.f, BAR_TALK_AREA.top + 14.f * i, 12,
+            drawText(window, T(lines[i]), BAR_TALK_AREA.left + 6.f + (i / 5) * 360.f, BAR_TALK_AREA.top + 14.f * (i % 5), 12,
                      lvl >= i + 1 ? sf::Color(255, 220, 130) : sf::Color(150, 145, 140));
     }
     drawButton(window, {320.f, 466.f, 160.f, 34.f}, T("Back"), focused(W_HH_BACK));

@@ -1,5 +1,5 @@
 """Imports the tavern art of the V4 batch: the boss trophy plaques (one atlas, 3x4 of 128 px plus the Mimic King in a fifth row) and the bartenders'
-laugh / offer-mug poses. The props (dice table, training dummy, weapon rack, pets) stay in art/source/bar/tavern_v4/ for later.
+laugh / offer-mug poses. The back-room props (dice table, training dummy, weapon rack) are imported as bar_prop_*; the pets stay in art/source/bar/tavern_v4/ for later.
 Safe to run again. Run from the project folder: python3 art/tools/add_tavern_v4.py"""
 import os
 from PIL import Image
@@ -21,5 +21,9 @@ put('bar_trophies', atlas.quantize(256, method=Image.FASTOCTREE, dither=Image.NO
 for who in ('man', 'woman'):
     for pose in ('laugh', 'offer_mug'):
         put('bartender_%s_%s' % (who, pose), Image.open(SRC + 'bartender_%s_%s.png' % (who, pose)).convert('RGBA'), 128.0, 232.0)
+for name, src in (('bar_prop_dice', 'bar_dice_card_table'), ('bar_prop_dummy', 'tavern_sparring_dummy'), ('bar_prop_rack', 'bar_upgrade_weapon_rack'), ('bar_prop_spar_rack', 'tavern_sparring_rack')):
+    im = Image.open(SRC + src + '.png').convert('RGBA')
+    box = im.getchannel('A').getbbox()
+    put(name, im, im.width / 2.0, float(box[3]))   # anchor: middle of the feet (bottom edge of the drawing)
 old = [l for l in open(MAN).read().splitlines() if l.split(' ')[0] not in lines]
 open(MAN, 'w').write('\n'.join(old + list(lines.values())) + '\n')

@@ -1609,16 +1609,19 @@ void Game::foePictureFx(int fi) {
             f.size = 46.f * foeScale(fi);
             f.dur = 0.7f;
             break;
-        case FoeFxPlace::Breath: {   // painted pointing right, flame widening away from the mouth
+        case FoeFxPlace::Breath: {   // the picture's +x points at the hero and the flame must widen away from the mouth
             const float s = foeScale(fi);
-            const sf::Vector2f mouth = foePos(fi) + sf::Vector2f(-20.f * s, -13.f * s);
+            // The Magma dragon is lower and longer, so its mouth sits further left and lower than the Red Dragon's.
+            const sf::Vector2f mouth = foePos(fi) + (slot == MAGMA_POSES ? sf::Vector2f(-32.5f * s, -3.5f * s) : sf::Vector2f(-20.f * s, -13.f * s));
             f.pos = (mouth + hero) * 0.5f;
             const sf::Vector2f d = hero - mouth;
             f.size = std::hypot(d.x, d.y) * 1.05f;
             f.rot = std::atan2(d.y, d.x) * 180.f / PI;
-            f.dur = 0.55f;
-            f.delay = 0.f;
-            f.mirror = slot == MAGMA_POSES;   // the Magma breath was painted the other way round
+            // Same window as the painted attack pose (screen_battle.hpp shows it from 12% to 90% of the action):
+            // the flame starts when the mouth opens and is gone when the pose ends.
+            f.delay = 0.12f * e.actionDuration;
+            f.dur = 0.78f * e.actionDuration;
+            f.mirror = slot != MAGMA_POSES;   // the Magma breath is painted with its tip at the mouth; the Fire breath the other way round
             break;
         }
     }
@@ -2399,6 +2402,10 @@ void Game::finishBattle() {
 void Game::updateBattle(float dt) {
     if (battleIntro > 0.f) battleIntro = std::max(0.f, battleIntro - dt);
     for (float& f : mercFlash) f = std::max(0.f, f - dt);
+    for (int i = 0; i < MERC_MAX; ++i) {
+        if (mercWait[i] > 0.f) mercWait[i] = std::max(0.f, mercWait[i] - dt);
+        else mercLunge[i] = std::max(0.f, mercLunge[i] - dt);
+    }
     heroLunge = std::max(0.f, heroLunge - dt);
     heroFlash = std::max(0.f, heroFlash - dt);
     auto approach = [&](float& shown, float& ghost, float target) {

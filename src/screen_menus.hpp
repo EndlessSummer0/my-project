@@ -1107,10 +1107,12 @@ void Game::drawEnd() {
     if (won && !classUnlockNotice.empty()) notes.push_back({classUnlockNotice, sf::Color(142, 235, 165)});
     if (won && !curseUnlockNotice.empty()) notes.push_back({curseUnlockNotice, sf::Color(200, 140, 255)});
     if (won && !blessingNotice.empty()) notes.push_back({blessingNotice, sf::Color(255, 215, 110)});
+    if (!fundNotice.empty()) notes.push_back({fundNotice, sf::Color(235, 190, 120)});
     if (notes.empty() && daily())
         notes.push_back({F("Today's best: {0} (tries: {1})", groupDigits(profile.dailyBest), profile.dailyTries), sf::Color(120, 200, 255)});
     if (notes.empty() && !profile.scores.empty() && profile.scores.front().score == runScore(won))
         notes.push_back({T("New high score!"), alpha(sf::Color(255, 230, 120), 0.6f + 0.4f * std::sin(time * 5.f))});
+    if (notes.size() > 3) notes.resize(3);   // the end button sits right below
     const float noteStep = notes.size() > 2 ? 17.f : 22.f;
     for (std::size_t i = 0; i < notes.size(); ++i)
         drawTextFit(window, notes[i].first, WIN_W / 2.f, 386.f + i * noteStep, notes.size() > 1 ? 14 : 15, 700.f, notes[i].second, true);

@@ -201,11 +201,13 @@ struct Profile {
     unsigned monSkin = 0;                       // monster and boss skins switched on (bit per EnemyKind)
     // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
     std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
+    std::array<int, CLASS_COUNT> mercGear{};    // armorer level 0..3 per hero (+10% HP and attack each)
     unsigned mercMet = 0;
     bool barUnlocked = false;                   // opened by the first run won with a mercenary
     std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
     unsigned mercRequest = 0;                   // bit per hero: a message left with the bartender, offered at your next campfire
     unsigned barBell = 0;                       // bit per hero: came to your campfire because you asked; the bar's door bell rings once for them
+    int barFund = 0, barLevel = 1;              // tavern fund (gold kept from your runs) and tavern level 1..4
     int bartender = 0;                          // who tends the bar: 0 not chosen yet, 1 man, 2 woman
     bool drink = false;                         // a drink bought at the bar: your next run starts with a spare potion
     int barVisits = 0;                          // times the bar was opened (picks the rumour)
@@ -351,7 +353,7 @@ struct Game {
     // effects and messages
     float time = 0.f;
     std::deque<std::string> log;
-    std::string classUnlockNotice, curseUnlockNotice, blessingNotice;
+    std::string classUnlockNotice, curseUnlockNotice, blessingNotice, fundNotice;
     std::string endText;
     std::vector<Particle> particles, ambient;
     std::vector<FloatText> texts;
@@ -463,6 +465,7 @@ struct Game {
             float rot = 0.f);
     void playLater(Sfx s, float delay) { pendingSfx.emplace_back(delay, s); }
     void updateAmbience(float dt);
+    void secretCue(int i);
     void cueLater(Sfx s, float delay, float volume = 80.f) { if (s != Sfx::Count) pendingCues.push_back({delay, s, volume}); }
     void setPose(Pose p, float dur, bool skill = false) { heroPose = p; heroPoseT = 0.f; heroPoseDur = dur; heroPoseSkill = skill; heroSkillIndex = -1; }
     void clearEffects();
@@ -774,6 +777,7 @@ struct Game {
     Merc mercs[MERC_MAX];
     int mercHiredDepth = -1;       // the campfire depth where the last mercenary was hired (one offer per fire)
     float mercFlash[MERC_MAX] = {};
+    float mercWait[MERC_MAX] = {}, mercLunge[MERC_MAX] = {};   // attack animation: wait, then a lunge (or a shot)
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
     int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
     int barChat = 0;               // chats had this visit (rotates the bartender's lines)
@@ -811,6 +815,17 @@ struct Game {
     void barWidgets();
     void drawBarRoom();
     void drawBarKeep();
+    void drawBackRoom();
+    void drawBarActivity();
+    bool barTrain();                       // the training dummy: +1 affinity, once per visit
+    bool barArmor();                       // the armorer: one more gear level for barMerc
+    bool barUpgradeTavern();               // spend fund gold on the next tavern level
+    int barDice(int bet, int mine, int theirs);   // settle a game (bet 0-2 = 50/100/200 fund gold, 3 = 1 blessing point); returns -1 lose, 0 tie, 1 win
+    int barRollDice(int bet);              // roll two dice each and settle
+    int barAct = 0;                        // activity screen: 0 dummy, 1 dice, 2 armorer
+    bool barTrained = false;               // trained this visit
+    int diceLeft = 3; bool diceBlessUsed = false;   // games left this visit, the one blessing bet used
+    int diceMine[2] = {1, 1}, diceTheirs[2] = {1, 1}, diceOutcome = 2;   // last roll (2 = none yet)
     void drawTrophies();
     void drawBarIcon(int idx, float x, float y, float size);
     void drawBarAmbience();

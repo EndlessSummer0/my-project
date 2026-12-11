@@ -9,11 +9,17 @@ constexpr int BAR_DRINK_GOLD = 10;     // a drink at the bar: taken from the nex
 constexpr int MERC_MAX = 2;            // hired at the same time
 constexpr int MERC_OFFER_PCT = 40;     // chance that a campfire has a mercenary resting by it
 constexpr int MERC_REDIRECT_PCT = 30;  // chance that an enemy attack hits a mercenary instead of you
-constexpr int MERC_LEVELS = 5;         // affinity levels (each opens a talk)
+constexpr int MERC_LEVELS = 10;        // affinity levels (bonuses); every even level opens a talk
+constexpr int MERC_TALKS = 5;          // talks per hero
 constexpr int MERC_WIN_POINTS = 2;     // affinity for a won run with the mercenary
 constexpr int MERC_TALK_POINTS = 1;    // affinity for reading a new talk the first time
-// Points needed to reach affinity level 1..5.
-constexpr int MERC_LEVEL_POINTS[MERC_LEVELS] = {2, 4, 6, 9, 12};
+// Points needed to reach affinity level 1..10 (levels 1-5 are the original ones, so older profiles keep their bonuses).
+constexpr int MERC_LEVEL_POINTS[MERC_LEVELS] = {2, 4, 6, 9, 12, 16, 20, 25, 31, 38};
+// Affinity level that opens talk 1..5.
+constexpr int MERC_TALK_LEVEL[MERC_TALKS] = {2, 4, 6, 8, 10};
+constexpr int BAR_FUND_PCT = 20;       // share of the gold left at the end of a run that goes to the tavern fund
+constexpr int BAR_LEVELS = 4;          // tavern levels
+constexpr int BAR_LEVEL_COST[BAR_LEVELS] = {0, 300, 700, 1200};   // fund gold to reach level 1..4
 
 const sf::FloatRect MERC_STRIP(48.f, 424.f, 704.f, 62.f);       // campfire: the mercenary offer
 const sf::FloatRect MERC_HIRE_BTN(580.f, 436.f, 160.f, 38.f);
