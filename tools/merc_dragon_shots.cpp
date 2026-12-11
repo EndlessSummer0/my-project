@@ -23,6 +23,6 @@ int main(int argc, char** argv) {
     printf("dragon hp %d -> %d, log lines:\n", hp0, g.foes()[0].hp);
     for (auto& l : g.log) printf("  %s\n", l.c_str());
     g.foes()[0].intent = Intent::Heavy; g.enemyAct(0, false); { const float D = g.foes()[0].actionDuration; run(0.06f * 0 + 0.06f); snap("m_fire_a"); run(0.12f * D); snap("m_fire"); run(0.7f * D); snap("m_fire_end"); run(0.2f); snap("m_fire_gone"); }
-    fprintf(stderr, "state %d foes %d result %d\n", (int)g.state, (int)g.foeCount(), (int)g.result); if (g.foeCount() == 0 || g.state != State::Battle) return 3; g.foes()[0].phase2 = true; run(1.f); g.foes()[0].intent = Intent::Heavy; g.enemyAct(0, false); { const float D = g.foes()[0].actionDuration; run(0.06f); snap("g_a"); run(0.12f * D); snap("g_b"); run(0.35f * D); snap("g_c"); run(0.35f * D); snap("g_d"); run(0.3f); snap("g_e"); }
+    fprintf(stderr, "state %d foes %d result %d\n", (int)g.state, (int)g.foeCount(), (int)g.result); if (g.foeCount() == 0 || g.state != State::Battle) return 3; g.foes()[0].phase2 = true; fprintf(stderr, "foePos %f %f scale %f\n", g.foePos(0).x, g.foePos(0).y, g.foeScale(0)); run(1.f); g.foes()[0].intent = Intent::Heavy; g.enemyAct(0, false); { const float D = g.foes()[0].actionDuration; run(0.06f); snap("g_a"); run(0.12f * D); snap("g_b"); run(0.35f * D); snap("g_c"); run(0.35f * D); snap("g_d"); run(0.3f); snap("g_e"); }
     return 0;
 }

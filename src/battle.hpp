@@ -1611,7 +1611,8 @@ void Game::foePictureFx(int fi) {
             break;
         case FoeFxPlace::Breath: {   // the picture's +x points at the hero and the flame must widen away from the mouth
             const float s = foeScale(fi);
-            const sf::Vector2f mouth = foePos(fi) + sf::Vector2f(-20.f * s, -13.f * s);
+            // The Magma dragon is lower and longer, so its mouth sits further left and lower than the Red Dragon's.
+            const sf::Vector2f mouth = foePos(fi) + (slot == MAGMA_POSES ? sf::Vector2f(-32.5f * s, -3.5f * s) : sf::Vector2f(-20.f * s, -13.f * s));
             f.pos = (mouth + hero) * 0.5f;
             const sf::Vector2f d = hero - mouth;
             f.size = std::hypot(d.x, d.y) * 1.05f;
