@@ -1162,7 +1162,8 @@ int Game::enemyRawDamage(const Enemy& e, float mult, bool magic) const {
     const bool belowHalf = 2LL * e.hp < e.maxHp;
     const double surge = belowHalf && e.kind == EnemyKind::OgreChief ? 1.30 : belowHalf && e.lastStand ? 1.35 : 1.0;
     const double a = static_cast<double>(e.atk + e.rallyAtk + (kingActive && magic ? e.kingMagic + (e.demonKing ? kingPerkStrength(1) : 0) : 0)) * mult * surge * (e.weakTurns > 0 ? 0.7 : 1.0);
-    const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef()));
+    const double royalBonus = royalFury(e) ? 1.30 : !kingActive && e.royalPowerTurns > 0 ? 1.20 : 1.0;
+    const double damage = std::max(a * 0.25, a - (magic ? heroMr() : heroDef())) * royalBonus;
     return static_cast<int>(std::clamp(damage, 1.0, static_cast<double>(std::numeric_limits<int>::max() - 2)));
 }
 
@@ -1866,9 +1867,24 @@ void Game::enemyAct(int fi, bool projectileImpact) {
 }
 
 bool Game::queenProtected(const Enemy& enemy) const {
-    if (kingActive || enemy.kind != EnemyKind::Queen || !enemy.summoned) return false;
+    if (kingActive) return false;
+    if (enemy.kind == EnemyKind::DemonKing) return std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) {
+        return foe.kind == EnemyKind::Queen && foe.summoned && foe.alive && foe.hp > 0;
+    });
+    if (enemy.kind != EnemyKind::Queen || !enemy.summoned) return false;
     return std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) {
         return foe.kind == EnemyKind::DemonKing && foe.alive && foe.hp > 0;
+    });
+}
+
+bool Game::royalFury(const Enemy& enemy) const {
+    if (kingActive || !enemy.alive || (enemy.kind != EnemyKind::Queen && enemy.kind != EnemyKind::DemonKing)) return false;
+    const bool called = enemy.kind == EnemyKind::Queen ? enemy.summoned :
+        std::any_of(foes().begin(), foes().end(), [](const Enemy& foe) { return foe.kind == EnemyKind::Queen && foe.summoned; });
+    if (!called) return false;
+    const EnemyKind partner = enemy.kind == EnemyKind::Queen ? EnemyKind::DemonKing : EnemyKind::Queen;
+    return std::any_of(foes().begin(), foes().end(), [partner](const Enemy& foe) {
+        return foe.kind == partner && !foe.alive;
     });
 }
 
@@ -1898,6 +1914,9 @@ void Game::demonKingArrives() {
     foes()[qi].summoned = true;
     Enemy king = makeEnemy(EnemyKind::DemonKing, false, ELITE_NONE);
     king.cd[0] = king.cd[1] = 1;
+    king.royalPowerTurns = 3;
+    king.royalPowerFresh = true;
+    foes()[qi].royalPowerTurns = 3;
     if (slot == foeCount()) {
         foes().push_back(king);
         battleStartHp.push_back(king.hp);
@@ -2067,6 +2086,10 @@ void Game::endRound() {
     for (Enemy& e : foes()) {
         if (!e.alive) continue;
         for (int& c : e.cd) if (c > 0) --c;
+        // The Queen can still attack in the round she summons the King; that
+        // counts as her first empowered turn. The King starts next round.
+        if (e.royalPowerFresh) e.royalPowerFresh = false;
+        else if (e.royalPowerTurns > 0) --e.royalPowerTurns;
     }
     if (!kingActive) {
         guardianRound();

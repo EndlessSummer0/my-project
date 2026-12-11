@@ -1548,6 +1548,8 @@ const TrEntry TR_TABLE[] = {
     {"Magma form!", {"¡Forma de magma!", "Forma de magma!", "Forme de magma !"}},
     {"The King fully heals and shields the Queen!", {"¡El Rey cura por completo y protege a la Reina!", "O Rei cura por completo e protege a Rainha!", "Le Roi soigne entièrement et protège la Reine !"}},
     {"DMG TAKEN -50%", {"DAÑO RECIBIDO -50%", "DANO RECEBIDO -50%", "DÉGÂTS SUBIS -50%"}},
+    {"DAMAGE +20%", {"DAÑO +20%", "DANO +20%", "DÉGÂTS +20%"}},
+    {"FURY +30%", {"FURIA +30%", "FÚRIA +30%", "FUREUR +30%"}},
     {"DEMON KING", {"REY DEMONIO", "REI DEMÔNIO", "ROI DÉMON"}},
     {"Win Story on Easy to unlock.", {"Gana la Historia en Fácil para desbloquearla.", "Vença a História no Fácil para desbloquear.", "Gagnez l'Histoire en Facile pour la débloquer."}},
     {"Win Story on Normal to unlock.", {"Gana la Historia en Normal para desbloquearla.", "Vença a História no Normal para desbloquear.", "Gagnez l'Histoire en Normal pour la débloquer."}},

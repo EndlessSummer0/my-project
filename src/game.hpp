@@ -73,6 +73,8 @@ struct Enemy {
     bool stunned = false, frozen = false, phase2 = false, stolen = false, follower = false, cursed = false;
     int shadowHits = 0;        // Vampire Lord's Blade Shadow: hero actions left in which crits miss it
     bool summoned = false;     // the Queen has called the Demon King
+    int royalPowerTurns = 0;   // shared damage bonus for three completed rounds after his arrival
+    bool royalPowerFresh = false; // summoned after the Queen's phase began; skip this round's timer tick
     unsigned awakeBits = 0;    // Heroes Mode awakened abilities: 1 = first-hit/half-HP trick used, 2 = Bone Lord risen
     int rallyAtk = 0;          // Ogre Chief's war cry: extra attack until the end of the round
     // battle animation
@@ -542,6 +544,7 @@ struct Game {
     void guardianRound();
     void demonKingArrives();
     bool queenProtected(const Enemy& enemy) const;
+    bool royalFury(const Enemy& enemy) const;
     int reduceQueenDamage(const Enemy& enemy, int damage) const;
     bool chooseBossIntent(int fi);
     int guardianPartner() const { return foeCount() > 1 && foes()[1].kind == EnemyKind::GoblinElder && foes()[0].kind != EnemyKind::GoblinElder ? 1 : 0; }
