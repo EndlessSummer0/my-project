@@ -75,3 +75,10 @@ The rule lives in one function, `Game::skinUnlocked`.
 - **Stash:** during a run an item can be sent to the bar's stash. 1 slot at the start, a 2nd at affinity 3 and a 3rd at affinity 5 (any mercenary). The bartender does not hand the item over: at the start of a new run the player **picks one stashed item** on the hero screen and it goes into the backpack.
 - **Hiring from the bar:** you leave the bartender a message that you want a mercenary. That mercenary is then offered at a campfire in your **next run**. A mercenary not requested can also still be offered by chance, as now.
 - Art needed: bar background (4 seats), bar furniture, bartender man and woman (4 poses and a portrait each), mercenary seated pose x12. See `art/ART_PROMPTS_9.md`.
+
+## Decision: Dual-wield Swordsman design
+
+The user chose the **second design** ("Espadas rediseñadas"): a broad leaf-shaped silver sword with a curved bronze guard in
+one hand and a slim sword with burgundy inlay and a charcoal guard in the other. It replaces the first design (two plain long
+swords). Concept pictures: `Espadas-Redisenadas.png` (rest, crossed attack, sweeping special). The movement set is requested in
+`art/ART_PROMPTS_9.md`, section 8.
