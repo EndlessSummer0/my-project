@@ -194,3 +194,53 @@ Send two files if you can:
 2. The same picture with the counter drawn once more on top (no changes), only if it is easy. If not, skip it, the game handles that part.
 
 Seat positions I will use (fractions of the width, feet at about 75% down): 0.22, 0.47, 0.65, 0.84. Keep the floor clear around those places.
+
+---
+
+## 7. Monster skins: the 4 missing poses of the 7 pilot creatures
+
+You already drew the idle pose of 7 skins (Slime, Bat, Skeleton, Mimic, Dragon, Bone Lord, Queen). Each one still needs
+**attack, special, hurt and defeated**. Do one creature per message.
+
+**Start line (paste first, once):**
+"I will send you skin concepts for game monsters. For each one I attach the finished skin idle picture and the game's
+normal poses. Draw the missing poses in the SAME costume. If anything is unclear, ask me before drawing. I will ask you
+for one creature at a time."
+
+**What to attach for each creature (all are in the game / from your pilot zips):**
+1. The skin idle you already made (`mon_<kind>_skin_concept_idle.png`).
+2. The game's normal pictures of that monster: `mon_<kind>` (idle) and its four poses
+   `mon_<kind>_attack`, `_special`, `_hurt`, `_defeated`.
+
+**Prompt (copy, then fill the two {…} parts):**
+
+```
+Use the skin idle picture (first attachment) as the design: same costume, colours, props and silhouette details.
+Use the game's normal poses (the other attachments) as the reference for the pose, size, body position and feet height.
+Draw FOUR new pictures of this creature in the skin costume: ATTACK, SPECIAL, HURT and DEFEATED.
+- Same body proportions, same size and same feet height as the game's normal poses, so that I can swap them in.
+- These four action poses face LEFT (the skin idle faces RIGHT, as the game's idle does).
+- Keep the costume pieces attached and readable in every pose (nothing disappears, no new items).
+- Poses: {POSES}
+- Transparent background, no text, no frames, no shadow, no floor.
+Give me ONE sheet: 4 equal square cells in one row, in this order: attack, special, hurt, defeated.
+Each cell the same size as the game's normal pose pictures. Also give each pose as its own PNG if you can.
+```
+
+**{POSES} for each creature (paste the matching line):**
+
+| Creature (skin) | {POSES} |
+|---|---|
+| Slime (Amber terrarium) | attack: body squashes back then stretches forward; special: swells up and wobbles; hurt: flattens, jelly ripples; defeated: melted into a flat puddle, the amber glass cracked |
+| Bat (Crimson tapestry wing) | attack: wings fold back, dives forward; special: wings spread wide, spinning; hurt: tumbles back, wings crumple; defeated: on its back, wings limp |
+| Skeleton (Shipwreck guardian) | attack: sword arm pulls back and swings; special: raises the bones overhead; hurt: bones rattle apart a little, leans back; defeated: in a pile of bones, costume on top |
+| Mimic (Clockmaker's chest) | attack: lid opens wide, tongue lashes; special: chest rattles and shakes, gears show; hurt: lid slams, jolts back; defeated: lid hanging open, gears spilled, tongue out |
+| Dragon (Obsidian and dusk) | attack: head back, bites forward; special: chest swells, breath; hurt: rears, wings flare; defeated: collapsed on the ground, wings spread |
+| Bone Lord (Keeper of night relics) | attack: weapon swings across; special: raises the relic overhead, glow; hurt: staggers back; defeated: kneeling then fallen, relics scattered |
+| Queen (Night stained-glass queen) | attack: staff swings, cape flares; special: arms raised, dark rings; hurt: staggers, crown tilts; defeated: fallen to her knees, crown rolled aside |
+
+**File names to save:** `mon_<kind>_skin_attack.png`, `_skin_special.png`, `_skin_hurt.png`, `_skin_defeated.png`
+(`<kind>` = slime, bat, skeleton, mimic, dragon, bone_lord, queen).
+
+**Before the other creatures (8 more monsters and the other bosses):** tell me first if you want skins for all of them. The
+prompt is the same, only the costume changes. The costume ideas are in part 8, section 2e.
