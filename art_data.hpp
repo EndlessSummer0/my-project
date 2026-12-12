@@ -1433,5 +1433,9 @@ static const ArtBlob ART_BLOBS[] = {
     {"walk_swordsman_fr_3", ART_1422, 17253, 97.81, 206.37, 0.2, 17},
     {"walk_swordsman_fr_4", ART_1423, 17097, 90.29, 193.48, 0.2, 17},
     {"walk_swordsman_fr_5", ART_1424, 17539, 94.59, 202.07, 0.2, 17},
+    {"bg_bar_back", ART_1425, 371149, 768, 512, 1, 0},
+    {"bg_bar_l2", ART_1426, 357726, 768, 512, 1, 0},
+    {"bg_bar_l4", ART_1427, 436806, 768, 512, 1, 0},
+    {"bar_door_back", ART_1428, 15574, 96, 248, 1, 0},
 };
-static const int ART_BLOB_COUNT = 1425;
+static const int ART_BLOB_COUNT = 1429;

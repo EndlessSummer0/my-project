@@ -1424,3 +1424,7 @@ walk_swordsman_fr_2 91.36 197.78 0.20000 17
 walk_swordsman_fr_3 97.81 206.37 0.20000 17
 walk_swordsman_fr_4 90.29 193.48 0.20000 17
 walk_swordsman_fr_5 94.59 202.07 0.20000 17
+bg_bar_back 768.0 512.0 1.00000 0.0
+bg_bar_l2 768.0 512.0 1.00000 0.0
+bg_bar_l4 768.0 512.0 1.00000 0.0
+bar_door_back 96.0 248.0 1.00000 0.0

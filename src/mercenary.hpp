@@ -426,10 +426,10 @@ constexpr int DICE_STAKE[3] = {50, 100, 200};
 constexpr int TRAIN_MAX_POINTS = 9;   // training alone gets a hero as far as affinity 4
 constexpr int GEAR_MAX = 3;
 constexpr int GEAR_COST[GEAR_MAX] = {200, 400, 800};
-const sf::FloatRect BAR_DOOR_RECT(505.f, 112.f, 74.f, 112.f);
+const sf::FloatRect BAR_DOOR_RECT(500.f, 112.f, 84.f, 112.f);   // 192x256 picture, same shape
 sf::FloatRect barBackRect(int i) {   // dummy, dice table, rack: the clickable areas above their feet
-    const float x[3] = {150.f, 400.f, 650.f};
-    return {x[i] - 70.f, 218.f, 140.f, 190.f};
+    const float x[3] = {226.f, 398.f, 591.f};   // the three floor spots of the painted room (feet at about y 388)
+    return {x[i] - 70.f, 184.f, 140.f, 190.f};
 }
 sf::FloatRect barBetBtn(int i) { return {520.f, 214.f + 34.f * i, 240.f, 30.f}; }
 const sf::FloatRect BAR_GO_BTN(520.f, 330.f, 240.f, 38.f);
@@ -673,7 +673,10 @@ static void drawBartenderFigure(sf::RenderTarget& t, float x, float y, float k, 
 }
 
 void Game::drawBarRoom() {
-    const ArtPic* bgp = g_art.lazyPic("bg_bar");
+    // The main bar gets richer with the tavern level: 2-3 the second picture, 4 the third. Only the one shown is loaded.
+    const ArtPic* bgp = (profile.barLevel >= 4 ? g_art.lazyPic("bg_bar_l4") : nullptr);
+    if (!bgp && profile.barLevel >= 2) bgp = g_art.lazyPic("bg_bar_l2");
+    if (!bgp) bgp = g_art.lazyPic("bg_bar");
     auto box = [&](float x, float y, float w, float h, sf::Color c) {
         sf::RectangleShape r({w, h});
         r.setPosition(x, y);
@@ -1021,7 +1024,7 @@ static void drawDie(sf::RenderTarget& t, float x, float y, float s, int v) {
 
 // The back room: a door back to the bar, and the three activities. Locked ones show the tavern level they need.
 void Game::drawBackRoom() {
-    const ArtPic* own = g_art.lazyPic("bar_back_bg");   // the painted room, once it exists
+    const ArtPic* own = g_art.lazyPic("bg_bar_back");   // the painted back room
     const ArtPic* bgp = own ? own : g_art.lazyPic("bg_bar");   // until then: the bar, dimmed and bluer
     if (bgp) {
         sf::Sprite bg(bgp->tex);
