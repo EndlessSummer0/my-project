@@ -398,8 +398,8 @@ void Game::drawBattleButtons(float y0) {
             const int t = i - 1;
             std::string name = i == 0 ? std::string(T("You")) : "", sub2;
             if (i == 0) sub2 = std::to_string(hero.hp) + "/" + std::to_string(hero.maxHp);
-            else if (mercValid(t)) { name = MERC_LORE[mercs[t].cls].name; sub2 = std::to_string(mercs[t].hp) + "/" + std::to_string(mercStats(mercs[t]).maxHp); }
-            else if (mercs[t].cls >= 0) { name = MERC_LORE[mercs[t].cls].name; sub2 = T("DOWN"); }
+            else if (mercValid(t)) { name = companionName(t); sub2 = std::to_string(mercs[t].hp) + "/" + std::to_string(mercStats(mercs[t]).maxHp); }
+            else if (mercs[t].occupied()) { name = companionName(t); sub2 = T("DOWN"); }
             drawButton(window, BATTLE_RECTS[i], name.empty() ? std::string("-") : std::to_string(i + 1) + " " + name,
                        canAct && focused(W_ITEM + i), canAct && potionTargetOk(t), sub2, 14);
         }

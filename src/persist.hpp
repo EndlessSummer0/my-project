@@ -192,7 +192,7 @@ void Game::loadProfile() {
     const auto records = getInts(kv, "kingRecords");
     // Monsters come first, then the hero classes. Profiles saved with fewer monster
     // kinds (19 before the Vampire Lord and friends) keep their hero rows.
-    const int savedKinds = static_cast<int>(records.size()) / 3 - CLASS_COUNT;
+    const int savedKinds = static_cast<int>(records.size()) / 3 - ORIGINAL_CLASS_COUNT;
     const int monsterRows = savedKinds > 0 && savedKinds < ENEMY_KINDS ? savedKinds : ENEMY_KINDS;
     for (int row = 0; row < static_cast<int>(profile.kingRecords.size()); ++row) {
         const int from = row < ENEMY_KINDS ? (row < monsterRows ? row : -1) : row - ENEMY_KINDS + monsterRows;
@@ -239,6 +239,7 @@ void Game::loadProfile() {
     profile.blessing = bl.size() > 0 ? std::clamp(bl[0], 0, 100000000) : 0;
     profile.blessingEarned = bl.size() > 1 ? std::clamp(bl[1], 0, 100000000) : profile.blessing;
     profile.awakened = static_cast<unsigned>(getInt(kv, "awakened", 0)) & ((1u << CLASS_COUNT) - 1);
+    profile.secretUnlock = static_cast<unsigned>(getInt(kv, "secretUnlock", 0));
     {
         const std::vector<int> sk = getInts(kv, "skins");
         for (int i = 0; i < CLASS_COUNT; ++i)
@@ -247,18 +248,18 @@ void Game::loadProfile() {
     profile.monSkin = static_cast<unsigned>(getInt(kv, "monSkins", 0)) & Art::skinArtMask();
     {
         const std::vector<int> mp = getInts(kv, "mercPoints"), mt = getInts(kv, "mercTalks");
-        for (int i = 0; i < CLASS_COUNT; ++i) {
+        for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) {
             profile.mercPoints[i] = i < static_cast<int>(mp.size()) ? std::clamp(mp[i], 0, 99) : 0;
             profile.mercTalks[i] = i < static_cast<int>(mt.size()) ? std::clamp(mt[i], 0, (1 << MERC_TALKS) - 1) : 0;
         }
-        profile.mercMet = static_cast<unsigned>(getInt(kv, "mercMet", 0)) & ((1u << CLASS_COUNT) - 1);
+        profile.mercMet = static_cast<unsigned>(getInt(kv, "mercMet", 0)) & ((1u << ORIGINAL_CLASS_COUNT) - 1);
         profile.barUnlocked = getInt(kv, "bar", 0) != 0;
-        profile.mercRequest = static_cast<unsigned>(getInt(kv, "mercReq", 0)) & ((1u << CLASS_COUNT) - 1);
-        profile.barBell = static_cast<unsigned>(getInt(kv, "barBell", 0)) & ((1u << CLASS_COUNT) - 1);
+        profile.mercRequest = static_cast<unsigned>(getInt(kv, "mercReq", 0)) & ((1u << ORIGINAL_CLASS_COUNT) - 1);
+        profile.barBell = static_cast<unsigned>(getInt(kv, "barBell", 0)) & ((1u << ORIGINAL_CLASS_COUNT) - 1);
         profile.bartender = std::clamp(getInt(kv, "bartender", 0), 0, 2);
         {
             const std::vector<int> mg = getInts(kv, "mercGear");
-            for (int i = 0; i < CLASS_COUNT; ++i) profile.mercGear[i] = i < static_cast<int>(mg.size()) ? std::clamp(mg[i], 0, 3) : 0;
+            for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) profile.mercGear[i] = i < static_cast<int>(mg.size()) ? std::clamp(mg[i], 0, 3) : 0;
         }
         profile.barFund = std::clamp(getInt(kv, "barFund", 0), 0, 9999999);
         profile.barLevel = std::clamp(getInt(kv, "barLevel", 1), 1, BAR_LEVELS);
@@ -314,6 +315,7 @@ void Game::saveProfile() const {
     out << "curseCleared " << profile.curseCleared << '\n';
     out << "blessing " << profile.blessing << ' ' << profile.blessingEarned << '\n';
     out << "awakened " << profile.awakened << '\n';
+    out << "secretUnlock " << profile.secretUnlock << '\n';
     out << "skins";
     for (int v : profile.skin) out << ' ' << v;
     out << '\n';
@@ -361,9 +363,19 @@ void Game::saveRun() {
     out << "curseDepth " << (curseDepthBalance ? 1 : 0) << ' ' << (veteranCurseRun ? 1 : 0)
         << ' ' << (storyAwakenedTrial ? 1 : 0) << '\n';
     out << "awakened " << (hero.awakened ? 1 : 0) << '\n';
+    if (hero.cls == ClassType::Tamer) out << "tamerHits " << tamerHitSerial << '\n';
     if (mercCount() > 0 || mercHiredDepth >= 0) {
         out << "mercs " << mercHiredDepth;
-        for (const Merc& m : mercs) out << ' ' << m.cls << ' ' << m.hp << ' ' << (m.down ? 1 : 0) << ' ' << m.cd;
+        for (const Merc& m : mercs) out << ' ' << (m.isPet() ? -1 : m.cls) << ' ' << (m.isPet() ? 0 : m.hp) << ' ' << (m.down ? 1 : 0) << ' ' << m.cd;
+        out << '\n';
+    }
+    bool hasPets = false;
+    for (const Merc& m : mercs) hasPets = hasPets || m.isPet();
+    if (hasPets) {
+        out << "pets";
+        for (const Merc& m : mercs)
+            out << ' ' << (m.isPet() ? m.petKind : -1) << ' ' << (m.petAwakened ? 1 : 0) << ' '
+                << m.hp << ' ' << (m.down ? 1 : 0) << ' ' << m.cd;
         out << '\n';
     }
     if (daily()) out << "daily " << dailyDay << "\n";
@@ -534,6 +546,7 @@ bool Game::loadRun() {
     }
     h.awakened = getInt(kv, "awakened", 0) != 0;   // older saves: a normal hero
     hero = h;
+    tamerHitSerial = std::clamp(getInt(kv, "tamerHits", 0), 0, 1000000);
     resetMercs();
     {
         const std::vector<int> mv = getInts(kv, "mercs");   // older saves have none
@@ -541,7 +554,7 @@ bool Game::loadRun() {
             mercHiredDepth = mv[0];
             for (int i = 0; i < MERC_MAX; ++i) {
                 const int c = mv[1 + 4 * i];
-                if (c < 0 || c >= CLASS_COUNT || c == static_cast<int>(hero.cls)) continue;
+                if (c < 0 || c >= ORIGINAL_CLASS_COUNT || c == static_cast<int>(hero.cls)) continue;
                 mercs[i].cls = c;
                 mercs[i].hp = std::max(0, mv[2 + 4 * i]);
                 mercs[i].down = mv[3 + 4 * i] != 0;
@@ -549,10 +562,21 @@ bool Game::loadRun() {
             }
         }
     }
+    {
+        const std::vector<int> pv = getInts(kv, "pets");
+        if (pv.size() == 5 * MERC_MAX) for (int i = 0; i < MERC_MAX; ++i) {
+            const int at = 5 * i, kind = pv[at];
+            if (kind < 0 || kind >= 4 || hero.cls != ClassType::Tamer) continue;
+            mercs[i] = Merc{}; mercs[i].cls = -2; mercs[i].petKind = kind;
+            mercs[i].petAwakened = pv[at + 1] != 0;
+            mercs[i].hp = std::max(0, pv[at + 2]); mercs[i].down = pv[at + 3] != 0;
+            mercs[i].cd = std::clamp(pv[at + 4], 0, 9);
+        }
+    }
     g_art.loadHeroMotion(hero.cls);
     deriveStats(hero);
     hero.hp = std::clamp(hv[5], 1, hero.maxHp);
-    for (Merc& m : mercs) if (m.cls >= 0) m.hp = std::min(m.hp, mercStats(m).maxHp);
+    for (Merc& m : mercs) if (m.occupied()) m.hp = std::min(m.hp, mercStats(m).maxHp);
     hero.mp = std::clamp(hv[6], 0, hero.maxMp);
     if (static_cast<int>(path.size()) != depth + 1) {
         path.resize(depth + 1, static_cast<int>(NodeType::Fight));

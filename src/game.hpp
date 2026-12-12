@@ -146,7 +146,7 @@ struct Projectile {
 };
 
 // Short-lived drawn effects: weapon slashes, claw marks, shock rings, light beams...
-enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble, Thrust, Picture };
+enum class FxKind { Slash, Cross, Ring, Beam, Claw, Bite, Impact, Shards, Rune, Bubble, Thrust, Picture, PetCall };
 struct Fx {
     FxKind kind;
     sf::Vector2f pos;
@@ -195,7 +195,7 @@ struct Profile {
     int bestStoryWin = -1;
     std::vector<ScoreEntry> scores;
     int demonKingBest = 0;
-    std::array<std::array<int, 3>, ENEMY_KINDS + CLASS_COUNT> kingRecords{};
+    std::array<std::array<int, 3>, ENEMY_KINDS + ORIGINAL_CLASS_COUNT> kingRecords{};
     int kingDailyDay = 0, kingDailyBest = 0, kingDailyTries = 0;
     std::uint64_t kingMedals = 0;
     int difficulty = 1, mode = 0, relic = 0;
@@ -205,11 +205,12 @@ struct Profile {
     int curseCleared = -1;                      // highest curse level won in Story on Hard (-1: none)
     int blessing = 0, blessingEarned = 0;       // blessing points to spend, and earned in total
     unsigned awakened = 0;                      // bit per class: its awakened hero was bought
+    unsigned secretUnlock = 0;                   // secret hero unlocks; old profiles start with none
     std::array<int, CLASS_COUNT> skin{};        // chosen costume per hero (0 Classic, 1 Gran Salon)
     unsigned monSkin = 0;                       // monster and boss skins switched on (bit per EnemyKind)
     // Mercenaries (Heroes Mode): affinity points per hero, talks already read (bit per talk), heroes hired once.
-    std::array<int, CLASS_COUNT> mercPoints{}, mercTalks{};
-    std::array<int, CLASS_COUNT> mercGear{};    // armorer level 0..3 per hero (+10% HP and attack each)
+    std::array<int, ORIGINAL_CLASS_COUNT> mercPoints{}, mercTalks{};
+    std::array<int, ORIGINAL_CLASS_COUNT> mercGear{};    // armorer level 0..3 per original hero (+10% HP and attack each)
     unsigned mercMet = 0;
     bool barUnlocked = false;                   // opened by the first run won with a mercenary
     std::array<Item, 3> stash{};                // items kept in the bar between runs (slots open with affinity)
@@ -426,7 +427,10 @@ struct Game {
     bool awakeActive() const { return hero.awakened && !kingActive; }
     bool awakePerkPending(int t) const { return awakeActive() && hero.level >= PERK_LEVELS[t] && hero.aperk[t] < 0; }
     std::string awakePerkText(int t, int c) const;   // "Name - what it does" for awakened perk option c of tier t
-    int skillCost(int i) const { return awakePerk(AP_CHEAP) > 0 ? info().skills[i].cost * 7 / 10 : info().skills[i].cost; }
+    int skillCost(int i) const {
+        const int base = info().skills[i].cost;
+        return awakePerk(AP_CHEAP) > 0 ? base * 7 / 10 : std::max(0, base - (hero.cls == ClassType::Tamer && hasPerk(1, 1) ? 4 : 0));
+    }
     int skillCooldown(int i) const {
         const int cd = info().skills[i].cooldown;
         if (!awakeActive()) return cd;
@@ -765,7 +769,7 @@ struct Game {
     int kingBookCategory = 0, kingBookFamily = 0, kingBookSort = 0, kingBookPage = 0;
     struct KingBookEntry { int id, family, price, evolve; };
     static constexpr int KING_BOOK_PAGE = 6;
-    std::array<KingBookEntry, ENEMY_KINDS + CLASS_COUNT> kingBookEntries{};
+    std::array<KingBookEntry, ENEMY_KINDS + ORIGINAL_CLASS_COUNT> kingBookEntries{};
     int kingBookCount = 0;
     int kingBookPages() const { return std::max(1, (kingBookCount + KING_BOOK_PAGE - 1) / KING_BOOK_PAGE); }
     bool kingBookSeen(int id) const;
@@ -817,6 +821,8 @@ struct Game {
     bool mercGuard[MERC_MAX] = {};     // braced against the coming blow (this round only)
     bool potionPick = false;           // item menu: choosing who drinks the potion
     int potionTarget = -1;             // -1 the hero, 0.. a mercenary (set while the potion is used)
+    bool petCommand = false;           // Tamer's Pack Command applies to the companions' next action
+    int tamerHitSerial = 0;            // deterministic tame checks; never consumes the game RNG
     float mercWait[MERC_MAX] = {}, mercLunge[MERC_MAX] = {};   // attack animation: wait, then a lunge (or a shot)
     int barMerc = 0, barTalk = -1; // bar screen: the hero shown, the talk being read
     int barPlace = 0;              // bar screen: 0 the room, 1 talking to the bartender, 2 a mercenary or the stash
@@ -843,14 +849,18 @@ struct Game {
     int mercPrice() const;
     bool hireMerc();
     MercStats mercStats(const Merc& m) const;
+    std::string companionName(int idx) const;
     int mercPickAlive();
-    bool mercValid(int idx) const { return idx >= 0 && idx < MERC_MAX && mercs[idx].cls >= 0 && !mercs[idx].down && mercs[idx].hp > 0; }
+    bool mercValid(int idx) const { return idx >= 0 && idx < MERC_MAX && mercs[idx].occupied() && !mercs[idx].down && mercs[idx].hp > 0; }
     int pickFoeAim(int fi) const;
     void aimFoes();
     std::string aimLabel(const Enemy& e) const;
     bool mercHurt() const;
     int mostHurtMerc() const;
     int mercPotionHeal(int idx) const;
+    bool tameableEnemy(const Enemy& foe) const;
+    bool tameEnemy(int foe, bool activeSkill);
+    void checkTamerUnlock();
     bool potionTargetOk(int t) const;
     void mercsAct();
     bool damageMerc(int idx, int dmg, bool magic);

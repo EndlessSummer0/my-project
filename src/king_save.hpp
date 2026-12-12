@@ -77,6 +77,7 @@ bool Game::saveKing() {
         << ' ' << king.plague << ' ' << king.festival << ' ' << king.treasureMap;
     out << "\nkingEventItem " << itemToStr(king.eventItem) << "\nkingEntered " << king.entered
         << "\nkingLootTaken " << king.lootTaken << "\nkingGroup " << king.group << '\n';
+    out << "kingTamerLosses " << king.tamerDefenderLosses << '\n';
     out << "kingFinal " << king.speed << ' ' << king.previousEvent << ' ' << king.rulerStage << ' ' << king.curseExtra
         << ' ' << king.totalKilled << ' ' << king.totalFled << ' ' << king.totalItems << ' ' << king.totalDP
         << ' ' << king.finalAssault << ' ' << king.completed << ' ' << king.showVictory;
@@ -111,6 +112,7 @@ bool Game::loadKing() {
     if (getInt(kv, "version", 0) != 1 || meta.size() != 11 || rooms.size() != 2 * KING_LEGACY_ROOMS ||
         kills.size() != KING_LEGACY_ROOMS || status.size() != 12 || units.size() % 5 || units.size() / 5 > KING_ROSTER_LIMIT) return false;
     KingCampaign saved;
+    saved.tamerDefenderLosses = std::clamp(getInt(kv, "kingTamerLosses", -1), -1, 1000000);
     const auto daily = getInts(kv, "kingDaily");
     if (kingDailySlot && daily.size() != 2) return false;
     if (kingDailySlot) {

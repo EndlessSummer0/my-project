@@ -30,10 +30,14 @@ const sf::FloatRect MERC_STRIP(48.f, 424.f, 704.f, 62.f);       // campfire: the
 const sf::FloatRect MERC_HIRE_BTN(580.f, 436.f, 160.f, 38.f);
 
 struct Merc {
-    int cls = -1;        // ClassType, -1 = empty slot
+    int cls = -1;        // ClassType, -1 = empty, -2 = Tamer pet
+    int petKind = -1;    // EnemyKind index for a tamed Slime, Bat, Skeleton or Lizard
+    bool petAwakened = false;
     int hp = 0;          // current HP (maxHp follows the hero's level)
     bool down = false;   // fallen in a fight; gets up at the next campfire rest
     int cd = 0;          // rounds until the next skill
+    bool isPet() const { return cls == -2 && petKind >= 0 && petKind < 4; }
+    bool occupied() const { return cls >= 0 || isPet(); }
 };
 
 inline int mercLevel(int points) {
@@ -49,7 +53,7 @@ struct MercLore {
     const char* talk[3][LANG_COUNT];   // [origin, dream, secret][en, es, pt, fr]
 };
 
-const MercLore MERC_LORE[CLASS_COUNT] = {
+const MercLore MERC_LORE[ORIGINAL_CLASS_COUNT] = {
     {"Roland", {
         {"I was a guard at a gate nobody attacked. One day I got bored and walked in.",
          "Yo vigilaba una puerta que nadie atacaba. Un día me aburrí y entré.",

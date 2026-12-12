@@ -264,7 +264,7 @@ unsigned dailyHash(unsigned x) {
     return x;
 }
 unsigned dailySeed(int day) { return dailyHash(static_cast<unsigned>(day)) | 1u; }
-int dailyClass(int day) { return static_cast<int>(dailyHash(static_cast<unsigned>(day) * 31u + 7u) % CLASS_COUNT); }
+int dailyClass(int day) { return static_cast<int>(dailyHash(static_cast<unsigned>(day) * 31u + 7u) % ORIGINAL_CLASS_COUNT); }
 std::string dailyDateText(int day) {
     char buf[16];
     std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", day / 10000, day / 100 % 100, day % 100);
@@ -304,6 +304,8 @@ void Game::newRun(ClassType c) {
     const ClassStats& s = CLASSES[static_cast<int>(c)];
     hero = Hero{};
     resetMercs();
+    tamerHitSerial = 0;
+    petCommand = false;
     fountainLoss = 0;
     shrineCurse = false;
     hero.cls = c;
@@ -881,8 +883,9 @@ void Game::usePotionExploring() {
         --hero.cons[C_POTION];
         ++hero.stats.potions;
         const int was = m.hp;
-        m.hp = std::min(mercStats(m).maxHp, m.hp + mercPotionHeal(hurt));
-        addLog(F("{0} drinks a potion (+{1} HP).", MERC_LORE[m.cls].name, m.hp - was));
+        if (m.down && m.isPet()) { m.down = false; m.hp = std::max(1, mercStats(m).maxHp / 2); }
+        else m.hp = std::min(mercStats(m).maxHp, m.hp + mercPotionHeal(hurt));
+        addLog(F("{0} drinks a potion (+{1} HP).", companionName(hurt), m.hp - was));
         floatText(hero.pos + sf::Vector2f(0, -25), "+" + std::to_string(m.hp - was), sf::Color(110, 255, 120));
         audio.play(Sfx::Heal);
         return;

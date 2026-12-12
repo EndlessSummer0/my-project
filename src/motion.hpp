@@ -63,6 +63,7 @@ const MotionCycle& heroSkillMotion(ClassType cls, int skill) {
         {{.50f, 10.f, 1.f, 9.f, .10f}, {.40f, -4.f, -2.f, -11.f, .03f}}, // Martial Artist
         {{.46f, 2.f, 4.f, -8.f, -.09f}, {.42f, -2.f, 1.f, -4.f, .07f}}, // Necromancer
         {{.50f, 7.f, 4.f, 21.f, .12f}, {.42f, 1.f, -2.f, -6.f, .10f}}, // Runesmith
+        {{.38f, 4.f, 3.f, 7.f, .03f}, {.36f, 1.f, 2.f, -4.f, -.02f}}, // Tamer
     };
     static const auto cycles = [] {
         std::array<std::array<MotionCycle, 2>, CLASS_COUNT> clips{};

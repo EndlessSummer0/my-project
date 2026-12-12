@@ -186,6 +186,7 @@ const BuildTip BUILD_TIPS[CLASS_COUNT] = {
     {DEX, CON, ATTR_COUNT, "Attack for Tiger, Defend for Crane. Flowing Counter punishes big hits."},
     {INT, CON, ATTR_COUNT, "Grave Touch marks foes for Bones. Skeletons grow with Magic Power."},
     {STR, CON, ATTR_COUNT, "Attack builds Strike runes, Defend builds Guard runes. Spend them in pairs."},
+    {INT, CON, DEX, "Weakened common monsters can join your pack. Keep a free companion slot for Tame; Pack Command strengthens their next attack."},
 };
 // A longer guide for each class (Hero builds pages).
 const char* const BUILD_GUIDES[CLASS_COUNT] = {
@@ -201,6 +202,7 @@ const char* const BUILD_GUIDES[CLASS_COUNT] = {
     "Attack to enter Tiger stance (more damage), Defend for Crane (more defense). Flowing Counter punishes warned big hits.",
     "Grave Touch marks foes; marked kills give Bone charges. Spend them on skeletons or Bone Ward. Skeletons grow with Magic Power.",
     "Attacks build Strike runes, Defend builds Guard runes. Rune Break spends Strike runes, Mirror Sigil spends Guard runes.",
+    "Tame weakened Slimes, Bats, Skeletons or Lizards. Your two companion slots are shared with hired mercenaries. Rest revives fallen pets; a potion can revive one in battle.",
 };
 
 // Awakened builds (Records): the awakened perk to take at levels 3, 6 and 9, and how to play.
@@ -218,6 +220,7 @@ const AwakeBuild AWAKE_BUILDS[CLASS_COUNT] = {
     {{1, 1, 1}, "Palm Strike weakens the foe in any stance and Flowing Counter adds a shield. Iron Fist boosts basic attacks; Mirror Stance returns damage."},
     {{1, 1, 0}, "Raised skeletons stay 2 more turns. Bone Rush readies Raise Skeleton sooner, Soul Harvest heals on each kill and Bone Armor shields you."},
     {{1, 1, 1}, "Rune Break counts one extra rune. Rune Hammer boosts the attacks that build runes, and Quick Etching makes skills cheaper."},
+    {{0, 1, 1}, "Your pets scale with your level. Tame weak common monsters when a slot is free, then use Pack Command to strengthen their next strike."},
 };
 
 void Game::drawAwakeBuilds() {

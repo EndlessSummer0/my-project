@@ -229,6 +229,7 @@ void Game::newKing() {
         returned.insert(returned.end(), king.recovered.begin(), king.recovered.end());
     }
     king = KingCampaign{};
+    king.tamerDefenderLosses = kingDailySlot ? -1 : 0;
     king.recovered = std::move(returned);
     kingFillVault();
     king.rule = kingNewRule;
@@ -320,7 +321,7 @@ int Game::kingLevelFor(int threat) const {
 }
 
 ClassType Game::kingClass(int serial, int invader) const {
-    return static_cast<ClassType>((serial - 1 + invader * 5 + CLASS_COUNT) % CLASS_COUNT);
+    return static_cast<ClassType>((serial - 1 + invader * 5 + ORIGINAL_CLASS_COUNT) % ORIGINAL_CLASS_COUNT);
 }
 
 int Game::kingPathRank(int path) const {
@@ -574,7 +575,7 @@ KingMemory Game::kingPreview(int index, int offset) const {
     if (king.dailyDay) {
         const unsigned roll = dailyHash(static_cast<unsigned>(king.seed) + 317u * serial + 59u * index);
         const int threat = serial >= 10 ? 4 : serial >= 6 ? 2 : serial >= 3 ? 1 : 0;
-        const int cls = roll % CLASS_COUNT;
+        const int cls = roll % ORIGINAL_CLASS_COUNT;
         const int level = std::max(1, 1 + threat + (serial - 1) / 4 - (threat >= 2 ? 3 : threat == 1 ? 2 : 0));
         return {0, cls, level + (serial == 10 && index == 2 ? 2 : 0), static_cast<int>((roll / 19u) % 5),
                 static_cast<int>((roll / 87u) % 3), 0, 0};
@@ -600,7 +601,7 @@ KingMemory Game::kingPreview(int index, int offset) const {
 }
 
 const char* kingHeroName(const KingMemory& memory) {
-    constexpr const char* names[CLASS_COUNT][3] = {
+    constexpr const char* names[ORIGINAL_CLASS_COUNT][3] = {
         {"Alden","Rowan","Garrick"},{"Willow","Ash","Briar"},{"Brann","Eira","Tor"},
         {"Iris","Orin","Elara"},{"Rook","Nessa","Vale"},{"Lucan","Aurelia","Cedric"},
         {"Haru","Ren","Akira"},{"Alba","Perrin","Ivo"},{"Nyra","Tarin","Selene"},
@@ -985,6 +986,7 @@ bool Game::kingChooseEvent(int choice) {
             case KingEvent::Spy: king.scoutUntil = king.serial + 3; break;
             case KingEvent::Ritual: {
                 auto& unit = king.roster[kingRitualTarget()];
+                if (king.tamerDefenderLosses >= 0) ++king.tamerDefenderLosses;
                 unit.hp = 0;
                 unit.recovery = 1;
                 king.xp = std::min(180, king.xp + 20);
@@ -1214,7 +1216,7 @@ void Game::refreshKingBestiary() {
     }
     include(static_cast<int>(EnemyKind::Queen), static_cast<int>(KingFamily::Fiend), 0, -1);
     include(static_cast<int>(EnemyKind::DemonKing), static_cast<int>(KingFamily::Fiend), 0, -1);
-    for (int i = 0; i < CLASS_COUNT; ++i) include(ENEMY_KINDS + i, -1, 0, -1);
+    for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) include(ENEMY_KINDS + i, -1, 0, -1);
     std::sort(kingBookEntries.begin(), kingBookEntries.begin() + kingBookCount, [&](const KingBookEntry& a, const KingBookEntry& b) {
         if (kingBookSeen(a.id) != kingBookSeen(b.id)) return kingBookSeen(a.id);
         if (kingBookSeen(a.id)) {

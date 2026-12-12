@@ -79,10 +79,10 @@ int monsterPoseSlot(EnemyKind k, bool alt = false) {
 
 struct Art {
     static constexpr const char* HERO_NAMES[] = {"swordsman", "archer", "berserker", "mage", "rogue", "paladin", "samurai", "lancer", "spellblade",
-                                                "martial_artist", "necromancer", "runesmith"};
+                                                "martial_artist", "necromancer", "runesmith", "tamer"};
     static constexpr int PAINTED_HERO_COUNT = sizeof(HERO_NAMES) / sizeof(HERO_NAMES[0]);
     // The Gran Salon skin is embedded for all 12 heroes.
-    static constexpr bool skinArtReady(int cls) { return cls >= 0 && cls < PAINTED_HERO_COUNT; }
+    static constexpr bool skinArtReady(int cls) { return cls >= 0 && cls < ORIGINAL_CLASS_COUNT; }
 
     std::array<ArtPic, AW_COUNT> awakened;
     int awakenedClass = -1;

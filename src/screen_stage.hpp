@@ -165,6 +165,20 @@ void Game::drawFx() {
                 window.draw(sp, r2);
                 break;
             }
+            case FxKind::PetCall: {
+                const ArtPic* pic = g_art.lazyPic("fx_tamer_pet_call");
+                if (!pic) break;
+                sf::Sprite sprite(pic->tex);
+                sprite.setOrigin(pic->anchor);
+                const sf::Vector2u size = pic->tex.getSize();
+                const float scale = f.size / static_cast<float>(std::max(size.x, size.y)) * (0.8f + 0.2f * p);
+                sprite.setScale(scale, scale);
+                sprite.setColor(sf::Color(255, 255, 255, u8(255 * a * g_alpha)));
+                RS spriteRs(sf::BlendAlpha);
+                spriteRs.transform.translate(f.pos);
+                window.draw(sprite, spriteRs);
+                break;
+            }
             case FxKind::Bubble: {
                 const float r = 70.f * (0.8f + 0.2f * std::min(1.f, p * 4.f));
                 window.draw(circ(r, alpha(f.col, 0.18f * a), {0.f, 0.f}, alpha(f.col, 0.8f * a), 2.f, {0.75f, 1.f}), rs);

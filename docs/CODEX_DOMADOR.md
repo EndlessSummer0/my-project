@@ -62,5 +62,17 @@ run; the other 6 stay silhouettes with the current text. Costume (skins) are out
   before. `tools/playthrough_test.cpp` still passes, plus a Tamer run to the first boss with a pet, saving and
   reloading at every room.
 - Screenshots (4 languages) of: gallery with the Tamer unlocked, hero screen, battle with 2 pets, taming, perk screen.
+
+## Codex implementation report (2026-12-12)
+
+Implemented on `codex/domador`, based on `main` at `b41a8408bc1d5cd80b65049b961cc37753d553a7`.
+
+- Appended Tamer at class index 12. The original 12 remain the mercenary and Demon King pools; profile arrays for class progression grow with zero defaults, while mercenary arrays and King records remain on the original 12. The secret unlock is a new optional profile key, so an old profile stays locked unless it already meets the Slime route.
+- Added the Tamer class data, skills, perks, awakening, build descriptions, walk/combat motion and a Secret Heroes gallery entry. The other six secret heroes remain unavailable. Tamer is not part of the skin selector.
+- Added up to two pets shared with mercenary slots. Active Tame requires an eligible weakened common monster and a free slot; passive Tame uses a private deterministic hash rather than the game RNG. Pets reuse the mercenary combat, guarding, targeting, potion and rest paths. Their save data is in an optional `pets` line; old `mercs` data remains readable and unchanged.
+- Added `art/tools/add_tamer.py` and 38 generated runtime pictures. Re-running the script kept the manifest hash unchanged. Rebuilt the split embedded art (`1307` pictures, `23,919,123` source bytes).
+- Added focused `checkTamer` coverage for unlocks, eligible/ineligible targets, shared slots, passive RNG isolation, recovery, persistence and translations. Added Spanish, Portuguese and French strings.
+
+Checks: `tests/game_checks.cpp` and `tools/playthrough_test.cpp` both compiled successfully with C++17/SFML 2.6.1. Runtime checks could not start: both terminate before tests with `Failed to open X11 display`; this environment has no X server/virtual display. Therefore the test suite did **not** print `Game checks passed`, the scripted Tamer playthrough and requested screenshots were not run, and Windows/controller/audio checks remain unverified. No player ZIP was built or replaced. The separate `docs/CODEX_HEROES_SECRETOS.md` task remains gated on this branch being merged, per its instructions.
 - A short report: what changed, what was measured, what is untested (Windows run, controller, phone, audio by ear),
   and the questions you want me to answer.

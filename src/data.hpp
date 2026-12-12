@@ -3,8 +3,9 @@
 #include "lang.hpp"
 
 // ---------- Classes ----------
-enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, MartialArtist, Necromancer, Runesmith, Count };
+enum class ClassType { Swordsman, Archer, Berserker, Mage, Rogue, Paladin, Samurai, Lancer, Spellblade, MartialArtist, Necromancer, Runesmith, Tamer, Count };
 constexpr int CLASS_COUNT = static_cast<int>(ClassType::Count);
+constexpr int ORIGINAL_CLASS_COUNT = static_cast<int>(ClassType::Tamer); // mercenaries and Demon King invaders stay on the original 12
 constexpr int SKIN_COUNT = 2;   // costumes per hero: 0 Classic, 1 Gran Salon
 constexpr const char* SKIN_NAMES[SKIN_COUNT] = {"Classic", "Grand Hall"};
 constexpr int STARTER_CLASS_COUNT = static_cast<int>(ClassType::Mage);
@@ -145,6 +146,13 @@ const ClassStats CLASSES[CLASS_COUNT] = {
       {{"Bright Mirror", "Reflect 75% of first absorbed hit instead of 50%"}, {"Steel Seal", "Mirror Sigil adds 10% max HP to its barrier"}},
       {{"Quick Forging", "Start each battle with one Strike and one Guard rune"}, {"Forge Plate", "Gain 5 Defense and 5 Magic Res"}}},
      false, 4, false, {6, 2, 2, 6}, 76, 3, 0, 5, 3, 4, 3, sf::Color(199, 166, 102), W_RUNE_HAMMER, true},
+    {"Tamer", "A companion fights beside you. Tame weakened common monsters", "Bonded Strike",
+     {{"Tame", "Tame a weakened Slime, Bat, Skeleton or Lizard below 25% HP. Bosses cannot be tamed", 8, 3},
+      {"Pack Command", "Your pets strike together. Cooldown 4 turns", 10, 4}},
+     {{{"Gentle Hand", "Tame monsters below 35% HP"}, {"Pack Instinct", "Pets deal 15% more damage"}},
+      {{"Shared Guard", "Pets gain 3 Defense and 3 Magic Res"}, {"Quick Bond", "Tame costs 4 less Stamina"}},
+      {{"Loyal Pack", "Pets recover 10% max HP after a battle"}, {"Alpha's Order", "Pack Command deals 35% more damage"}}},
+     false, 4, true, {3, 5, 3, 5}, 68, 2, 1, 3, 3, 7, 8, sf::Color(117, 180, 118), W_DAGGER, false},
 };
 
 // ---------- Monsters ----------
@@ -250,7 +258,7 @@ constexpr int MAX_CURSE = 10;
 // Winning Story on Hard with a curse gives blessing points: score / 100, plus 25% per
 // curse level above the first (so every curse level gives more than the one before).
 // What each skill gains when the hero is awakened (see useSkill, `aw`).
-const char* const AWAKEN_SKILLS[12][2] = {
+const char* const AWAKEN_SKILLS[CLASS_COUNT][2] = {
     {"Always stuns", "Heals 15% more and adds a small shield"},
     {"Fires 2 more arrows", "The poison spreads to every foe"},
     {"Costs half the HP and always heals you", "Weakens every foe for 1 more turn"},
@@ -263,6 +271,7 @@ const char* const AWAKEN_SKILLS[12][2] = {
     {"Weakens the foe in any stance", "Also gives a shield"},
     {"The skeleton stays 2 more turns", "Bigger shield"},
     {"Counts one extra rune", "Bigger shield"},
+    {"Tames below 35% HP", "Pets strike harder and brace together"},
 };
 // Awakened heroes also pick one awakened perk at each perk level (3, 6, 9), after the normal choice:
 // option 0 is a stat perk, option 1 changes how the hero fights. Kinds marked {0} name one of the class skills.
@@ -280,7 +289,7 @@ const char* const AWAKE_PERK_DESCS[AP_COUNT] = {
 // Which class skill a kind names in its text ({0}), or -1.
 inline int awakePerkSkill(AwakePerk k) { return k == AP_SKILL1 || k == AP_CD1 ? 0 : k == AP_SKILL2 || k == AP_CD2 ? 1 : -1; }
 struct AwakePerkDef { const char* name; AwakePerk kind; };
-const AwakePerkDef AWAKE_PERKS[12][3][2] = {
+const AwakePerkDef AWAKE_PERKS[CLASS_COUNT][3][2] = {
     {{{"Knight's Resolve", AP_GUARD}, {"Crushing Blow", AP_SKILL1}}, {{"Blessed Blade", AP_SKILL}, {"Battle Breath", AP_CD2}},
      {{"Steel Heart", AP_SHIELD}, {"Headsman", AP_EXECUTE}}},
     {{{"Hawk's Gaze", AP_CRIT}, {"Quick Draw", AP_EARLY}}, {{"Wind Step", AP_DODGE}, {"Barbed Volley", AP_SKILL1}},
@@ -305,10 +314,12 @@ const AwakePerkDef AWAKE_PERKS[12][3][2] = {
      {{"Bone Armor", AP_SHIELD}, {"Death Mark", AP_EXECUTE}}},
     {{{"Stone Skin", AP_GUARD}, {"Rune Hammer", AP_BASIC}}, {{"Rune Mastery", AP_SKILL}, {"Rune Overload", AP_SKILL1}},
      {{"Forge Heart", AP_HP}, {"Quick Etching", AP_CHEAP}}},
+    {{{"Beast Bond", AP_HP}, {"Pack Power", AP_POWER}}, {{"Kindred Guard", AP_GUARD}, {"Swift Command", AP_EARLY}},
+     {{"Pack's Fury", AP_SKILL}, {"Tamer's Instinct", AP_LIFESTEAL}}},
 };
 // How many awakened perks of this kind the hero has picked (awakened, past the perk level, option chosen).
 inline int awakePerkCount(bool awakened, int cls, int level, const int* choice, AwakePerk kind) {
-    if (!awakened || cls < 0 || cls >= 12) return 0;
+    if (!awakened || cls < 0 || cls >= CLASS_COUNT) return 0;
     int n = 0;
     for (int t = 0; t < 3; ++t)
         if (level >= PERK_LEVELS[t] && choice[t] >= 0 && choice[t] < 2 && AWAKE_PERKS[cls][t][choice[t]].kind == kind) ++n;
