@@ -91,7 +91,8 @@ void checkClassUnlocks(Game& game) {
     finish(ESCALATION_DIFFICULTY, 1, false);
     assert(!game.classUnlocked(static_cast<int>(ClassType::Necromancer)));
     finish(ESCALATION_DIFFICULTY, 0, true);
-    for (int cls = 0; cls < CLASS_COUNT; ++cls) assert(game.classUnlocked(cls));
+    for (int cls = 0; cls < ORIGINAL_CLASS_COUNT; ++cls) assert(game.classUnlocked(cls));
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Tamer)));
 
     // Prior versions did not record a persistent best Story win field.
     writeFile(PROFILE_FILE, "scores 2000 12 0 1 0 6 1\n");
@@ -2824,10 +2825,10 @@ void checkMercenaries(Game& game) {
     // Affinity levels and the shared constants.
     assert(mercLevel(0) == 0 && mercLevel(1) == 0 && mercLevel(2) == 1 && mercLevel(8) == 3 && mercLevel(9) == 4 && mercLevel(12) == 5 && mercLevel(16) == 6 && mercLevel(37) == 9 && mercLevel(38) == 10 && mercLevel(99) == 10);
     assert(MERC_TALK_LEVEL[MERC_TALKS - 1] == MERC_LEVELS);
-    // Every talk exists in all four languages for all 12 heroes.
+    // Every mercenary talk exists in all four languages for the original 12 heroes.
     for (int lang = 0; lang < LANG_COUNT; ++lang) {
         g_lang = lang;
-        for (int c = 0; c < CLASS_COUNT; ++c)
+        for (int c = 0; c < ORIGINAL_CLASS_COUNT; ++c)
             for (int t = 0; t < MERC_TALKS; ++t) {
                 const std::string text = game.mercTalkText(c, t);
                 assert(text.size() > 10 && text.find("{0}") == std::string::npos);
@@ -3498,6 +3499,95 @@ void checkRoyalAwakening(Game& g) {
     g.king.wins = 0;
 }
 
+void checkTamer(Game& game) {
+    assert(CLASS_COUNT == ORIGINAL_CLASS_COUNT + 1);
+    game.kingActive = false;
+    game.mode = 0;
+    game.difficulty = 1;
+    game.profile = Profile{};
+    assert(!game.classUnlocked(static_cast<int>(ClassType::Tamer)));
+    game.profile.secretUnlock = 1;
+    assert(game.classUnlocked(static_cast<int>(ClassType::Tamer)));
+    game.newRun(ClassType::Tamer);
+    assert(game.hero.cls == ClassType::Tamer && game.skillCost(0) == CLASSES[static_cast<int>(ClassType::Tamer)].skills[0].cost);
+
+    // Active Tame only accepts a weakened, supported, non-boss enemy and does not count it as a kill.
+    game.state = State::Battle;
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Slime, false, ELITE_NONE));
+    game.foes()[0].hp = std::max(1, game.foes()[0].maxHp / 5);
+    game.targetIdx = 0;
+    const int killsBefore = game.hero.kills;
+    assert(game.useSkill(0));
+    assert(!game.foes()[0].alive && game.mercCount() == 1 && game.mercs[0].isPet());
+    assert(game.mercs[0].petKind == static_cast<int>(EnemyKind::Slime) && game.hero.kills == killsBefore);
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Dragon, false, ELITE_NONE));
+    game.foes()[0].hp = 1;
+    assert(!game.tameableEnemy(game.foes()[0]) && !game.tameEnemy(0, true));
+
+    // A free companion slot is required. A pet and a mercenary can share the two slots without replacing either.
+    game.mercs[1] = Merc{};
+    game.mercs[1].cls = static_cast<int>(ClassType::Mage);
+    game.mercs[1].hp = game.mercStats(game.mercs[1]).maxHp;
+    const Merc pair[2] = {game.mercs[0], game.mercs[1]};
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Bat, false, ELITE_NONE));
+    game.foes()[0].hp = 1;
+    assert(game.mercCount() == 2 && !game.tameEnemy(0, true));
+    assert(game.mercs[0].isPet() && game.mercs[1].cls == static_cast<int>(ClassType::Mage));
+
+    // Deterministic passive tame uses a private seed hash and never consumes the battle RNG.
+    game.resetMercs();
+    game.foes().assign(1, game.makeEnemy(EnemyKind::Lizard, false, ELITE_NONE));
+    game.foes()[0].hp = std::max(1, game.foes()[0].maxHp / 5);
+    game.tamerHitSerial = 0; game.turnCount = 2; game.depth = 3;
+    auto succeeds = [&](unsigned seed) {
+        unsigned h = seed ^ (static_cast<unsigned>(game.depth + 1) * 0x9e3779b9u) ^ 0x85ebca6bu ^
+                     static_cast<unsigned>(game.turnCount * 0xc2b2ae35u);
+        h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15;
+        return h % 100u < 25u;
+    };
+    unsigned tameSeed = 1;
+    while (!succeeds(tameSeed)) ++tameSeed;
+    game.runSeed = tameSeed;
+    rng.seed(88123); const auto nextRng = rng(); rng.seed(88123);
+    assert(game.tameEnemy(0, false) && game.mercs[0].petKind == static_cast<int>(EnemyKind::Lizard));
+    assert(rng() == nextRng);
+
+    // A Potion revives a fallen pet; a rest revives it at half HP. Both retain the shared slots.
+    game.mercs[0].down = true; game.mercs[0].hp = 0;
+    assert(game.potionTargetOk(0));
+    game.potionTarget = 0; game.useConsumable(C_POTION); game.potionTarget = -1;
+    assert(!game.mercs[0].down && game.mercs[0].hp == game.mercStats(game.mercs[0]).maxHp / 2);
+    game.mercs[0].down = true; game.mercs[0].hp = 0;
+    game.mercsRest();
+    assert(!game.mercs[0].down && game.mercs[0].hp == game.mercStats(game.mercs[0]).maxHp / 2);
+
+    // Save/load preserves both pet-specific data and the mercenary schema; an old run without pets defaults empty.
+    game.mercs[0].petAwakened = true;
+    game.tamerHitSerial = 19;
+    game.state = State::Exploring; game.runActive = true; game.hero.hp = std::max(1, game.hero.hp);
+    game.saveRun();
+    game.resetMercs();
+    assert(game.loadRun());
+    assert(game.mercs[0].isPet() && game.mercs[0].petAwakened && game.mercs[0].petKind == static_cast<int>(EnemyKind::Lizard));
+    assert(game.mercs[1].cls == static_cast<int>(ClassType::Mage) && game.tamerHitSerial == 19);
+    game.resetMercs(); game.saveRun();
+    assert(game.loadRun() && game.mercCount() == 0);
+
+    // Existing profiles stay locked; the Slime route opens the gallery entry after 100 recorded kills.
+    writeFile(PROFILE_FILE, "wins 0\n");
+    game.loadProfile();
+    assert(game.profile.secretUnlock == 0 && !game.classUnlocked(static_cast<int>(ClassType::Tamer)));
+    game.profile.bestiary[static_cast<int>(EnemyKind::Slime)] = 100;
+    game.checkTamerUnlock();
+    assert(game.classUnlocked(static_cast<int>(ClassType::Tamer)) && (game.profile.secretUnlock & 1u));
+    for (int lang = 0; lang < LANG_COUNT; ++lang) {
+        g_lang = lang;
+        assert(std::string(T(CLASSES[static_cast<int>(ClassType::Tamer)].name)).size() > 3);
+        assert(std::string(T(CLASSES[static_cast<int>(ClassType::Tamer)].skills[0].name)).size() > 2);
+    }
+    g_lang = LANG_EN;
+}
+
 int main() {
     auto prefix = (fs::temp_directory_path() / "dungeon-game-checks.XXXXXX").string();
     if (!mkdtemp(prefix.data()) || setenv("XDG_DATA_HOME", prefix.c_str(), 1) != 0) {
@@ -3692,6 +3782,7 @@ int main() {
     checkAwakenedEncounters(game);
     checkRoyalAwakening(game);
     checkMercenaries(game);
+    checkTamer(game);
     checkSkins(game);
     game.window.close();
     fs::remove_all(prefix);

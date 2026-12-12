@@ -271,6 +271,8 @@ void Game::openOptions(State from) {
 
 bool Game::classUnlocked(int cls) const {
     if (cls < 0 || cls >= CLASS_COUNT) return false;
+    if (cls == static_cast<int>(ClassType::Tamer))
+        return (profile.secretUnlock & 1u) != 0 || profile.bestiary[static_cast<int>(EnemyKind::Slime)] >= 100;
     // The last three also open after a Story win on Hard, Curse 5 (Escalation itself needs Curse 10).
     if (cls >= HARD_CLASS_END && profile.curseCleared >= LATE_CLASS_CURSE) return true;
     return profile.bestStoryWin >= classUnlockDifficulty(cls);
@@ -316,6 +318,7 @@ bool Game::classPlayable(int cls) const {
 }
 
 const char* classUnlockHint(int cls) {
+    if (cls == static_cast<int>(ClassType::Tamer)) return T("Defeat 100 Slimes or win a Demon King campaign without losing a defender");
     if (cls >= HARD_CLASS_END) return T("Win Story on Hard, Curse 5");
     return T(cls < NORMAL_CLASS_END ? "Win Story on Normal or higher" : "Win Story on Hard or higher");
 }
@@ -419,7 +422,7 @@ void Game::activate(int id) {
     if (id >= W_SMITH && id < W_SMITH + SLOT_COUNT + BAG_SIZE) { smithUpgrade(id - W_SMITH); return; }
     if (id >= W_EVENT && id < W_EVENT + 3) { chooseMystery(id - W_EVENT); return; }
     if (id >= W_ALCHOICE && id < W_ALCHOICE + BAG_SIZE) { chooseAltarOption(id - W_ALCHOICE); return; }
-    if (id >= W_CLASS && id < W_CLASS + CLASS_COUNT) { startFromMenu(id - W_CLASS); return; }
+    if (id >= W_CLASS && id < W_CLASS + ORIGINAL_CLASS_COUNT) { startFromMenu(id - W_CLASS); return; }
     if (id >= W_MINUS && id < W_MINUS + ATTR_COUNT) { addPoint(id - W_MINUS, -1); return; }
     if (id >= W_PLUS && id < W_PLUS + ATTR_COUNT) { addPoint(id - W_PLUS, 1); return; }
     if (id >= W_TAB && id < W_TAB + 3) { charTab = id - W_TAB; audio.play(Sfx::Click); return; }
@@ -560,7 +563,7 @@ void Game::onKey(sf::Keyboard::Key k) {
     if (k == K::Escape) { onBack(); return; }
     switch (state) {
         case State::Menu:
-            if (!frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO && digit >= 1 && digit <= CLASS_COUNT)
+            if (!frontMenu && mode != MODE_DEMON_KING && heroStep == HS_HERO && digit >= 1 && digit <= ORIGINAL_CLASS_COUNT)
                 startFromMenu(digit - 1);
             break;
         case State::Battle:

@@ -316,6 +316,7 @@ int Game::heroHit(int fi, float mult, Elem el, float delay, bool sound, bool mag
         cueLater(foeHurtSfx(e.kind), delay + 0.1f, 55.f);
     }
     hitFx(fi, crit ? 10.f : 4.f, delay, crit || em > 1.f);
+    if (e.hp > 0 && hero.cls == ClassType::Tamer && tameableEnemy(e)) tameEnemy(fi, false);
     return dealt;
 }
 
@@ -820,6 +821,24 @@ bool Game::useSkill(int idx) {
                 audio.cue(Sfx::RuneHum, 60.f);
             }
             return true;
+        case ClassType::Tamer:
+            if (idx == 0) {
+                if (!tameEnemy(fi, true)) {
+                    addLog(T("Tame only works on a weakened Slime, Bat, Skeleton or Lizard, with a free companion slot."));
+                    audio.play(Sfx::Error);
+                    return false;
+                }
+                setPose(Pose::Cast, 0.55f, true);
+                fx(FxKind::Rune, at, sf::Color(130, 220, 150), 0.55f, 0.12f);
+                return true;
+            }
+            if (mercsAlive() == 0) { addLog(T("You need a living pet for Pack Command.")); audio.play(Sfx::Error); return false; }
+            petCommand = true;
+            setPose(Pose::Cast, 0.5f, true);
+            fx(FxKind::Rune, heroEffectOrigin(), sf::Color(130, 220, 150), 0.55f, 0.12f);
+            addLog(T("Pack Command! Your pets attack together."));
+            audio.cue(Sfx::Roar, 60.f);
+            return true;
         case ClassType::Count:
             break;
     }
@@ -834,12 +853,13 @@ int Game::bombPower(bool primary) const {
 void Game::useConsumable(int c) {
     switch (c) {
         case C_POTION: {
-            if (potionTarget >= 0 && mercValid(potionTarget)) {   // a mercenary drinks it
+            if (potionTarget >= 0 && potionTargetOk(potionTarget)) {   // a companion drinks it; a potion can revive a pet
                 Merc& m = mercs[potionTarget];
                 const int before = m.hp;
-                m.hp = std::min(mercStats(m).maxHp, m.hp + mercPotionHeal(potionTarget));
+                if (m.down && m.isPet()) { m.down = false; m.hp = std::max(1, mercStats(m).maxHp / 2); }
+                else m.hp = std::min(mercStats(m).maxHp, m.hp + mercPotionHeal(potionTarget));
                 const sf::Vector2f at = MERC_STAGE_POS[potionTarget] + sf::Vector2f(0.f, -70.f);
-                addLog(F("{0} drinks a potion (+{1} HP).", MERC_LORE[m.cls].name, m.hp - before));
+                addLog(F("{0} drinks a potion (+{1} HP).", companionName(potionTarget), m.hp - before));
                 floatText(at, "+" + std::to_string(m.hp - before), sf::Color(110, 255, 120), 22);
                 burst(at + sf::Vector2f(0.f, 70.f), 30, sf::Color(120, 255, 140), 20.f, 80.f, 2.f, 4.f, 1.f, -90.f, true);
                 audio.play(Sfx::Heal);
@@ -2205,6 +2225,7 @@ void Game::onFoeDeath(int fi, float delay) {
                                    (cursed(CU_GOLD) ? 0.75f : 1.f));
     ++hero.kills;
     ++profile.bestiary[static_cast<int>(e.kind)];
+    checkTamerUnlock();
     if (hero.cls == ClassType::Necromancer && e.graveMarked) {
         classCombat.bones = std::min(3, classCombat.bones + 1);
         if (hasPerk(1, 1)) hero.mp = std::min(hero.maxMp, hero.mp + 4);
@@ -2227,11 +2248,11 @@ void Game::onFoeDeath(int fi, float delay) {
 // Achievements for defeating a monster (outside the Demon King mode).
 void Game::killAchievements(const Enemy& e) {
     using K = EnemyKind;
-    static const K CLASS_BOSS[CLASS_COUNT] = {K::Queen, K::Dragon, K::GoblinElder, K::Dragon, K::VampireLord, K::Lich,
+    static const K CLASS_BOSS[ORIGINAL_CLASS_COUNT] = {K::Queen, K::Dragon, K::GoblinElder, K::Dragon, K::VampireLord, K::Lich,
                                               K::DemonKing, K::ForgeTitan, K::Dragon, K::OgreChief, K::BoneLord, K::MimicKing};
     const int c = static_cast<int>(hero.cls);
     const bool magma = e.kind == K::Dragon && e.phase2;
-    if (e.kind == CLASS_BOSS[c] && (hero.cls != ClassType::Mage || magma)) unlock(static_cast<Ach>(ACH_CLASS_BOSS + c));
+    if (c < ORIGINAL_CLASS_COUNT && e.kind == CLASS_BOSS[c] && (hero.cls != ClassType::Mage || magma)) unlock(static_cast<Ach>(ACH_CLASS_BOSS + c));
     if (e.kind == K::VampireLord) unlock(ACH_VAMPIRE);
     if (e.kind == K::GoblinElder) unlock(ACH_ELDER);
     if (e.kind == K::MimicKing) unlock(ACH_MIMIC_KING);
@@ -2308,6 +2329,8 @@ void Game::settleAltarTrial() {
 
 void Game::winBattle() {
     if (kingInParty()) { result = BattleResult::Won; return; }
+    if (hero.cls == ClassType::Tamer && hasPerk(2, 0))
+        for (Merc& m : mercs) if (m.isPet() && !m.down) m.hp = std::min(mercStats(m).maxHp, m.hp + std::max(1, mercStats(m).maxHp / 10));
     bool boss = false;
     int count = 0;
     for (const Enemy& e : foes()) { boss = boss || statsOf(e).boss; ++count; }

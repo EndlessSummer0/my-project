@@ -322,12 +322,16 @@ void Game::finishKingBattle() {
         else {
             auto unit = std::find_if(king.roster.begin(), king.roster.end(), [&](const KingDefender& u) { return u.id == kingBattleIds[i]; });
             if (unit == king.roster.end()) continue;
+            const bool newlyLost = unit->hp > 0 && !unit->recovery && foe.hp <= 0;
             unit->hp = std::min(kingDefenderMax(*unit), std::max(0, foe.hp));
             const int previousMax = kingDefenderMax(*unit);
             unit->xp = std::min(48, unit->xp + 3 + (stopped && i == kingKiller ? 6 : 0));
             if (stopped && i == kingKiller) { ++unit->kills; kingRecord(static_cast<int>(foe.kind), 1); }
             if (!unit->hp) kingRecord(static_cast<int>(foe.kind), 2);
-            if (!unit->hp) unit->recovery = 2;
+            if (!unit->hp) {
+                unit->recovery = 2;
+                if (newlyLost && king.tamerDefenderLosses >= 0) ++king.tamerDefenderLosses;
+            }
             else unit->hp += kingDefenderMax(*unit) - previousMax;
         }
     }
@@ -421,6 +425,11 @@ void Game::finishInvasion(bool won) {
     if (won) king.kingHp = std::min(kingMaxHp(), king.kingHp + (kingMaxHp() - oldMax) + 18 + 2 * king.level());
     king.showVictory = won && king.finalAssault && !king.completed;
     if (king.showVictory) king.completed = true;
+    if (king.showVictory && !king.dailyDay && king.tamerDefenderLosses == 0 && !(profile.secretUnlock & 1u)) {
+        profile.secretUnlock |= 1u;
+        saveProfile();
+        toast(T("Secret hero unlocked!"), T("The Monster Tamer is ready in Secret Heroes."), sf::Color(150, 230, 140));
+    }
     king.earned = kingReward();
     king.dp += king.earned;
     king.totalDP = std::min(100000000, king.totalDP + king.earned);

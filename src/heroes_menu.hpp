@@ -77,7 +77,7 @@ const sf::FloatRect HERO_PANEL(508.f, 70.f, 264.f, 308.f);
 const sf::FloatRect HH_AWAKE_TOGGLE(520.f, 256.f, 150.f, 30.f), HH_CURSE_VETERAN(675.f, 256.f, 85.f, 30.f), HH_RELIC(520.f, 292.f, 240.f, 34.f), HH_RUN(520.f, 332.f, 240.f, 40.f);
 sf::FloatRect hhBottom(int i) { return {28.f + 162.f * i, 390.f, 152.f, 34.f}; }
 const sf::FloatRect HH_BACK_BOTTOM = UI_BACK, HH_RIGHT_BOTTOM(596.f, 466.f, 180.f, 34.f);
-sf::FloatRect awakenCard(int i) { return {24.f + (i % 4) * 190.f, 92.f + (i / 4) * 96.f, 182.f, 90.f}; }
+sf::FloatRect awakenCard(int i) { return {22.f + (i % 5) * 151.f, 90.f + (i / 5) * 88.f, 144.f, 82.f}; }
 const sf::FloatRect HH_BUY(574.f, 386.f, 202.f, 34.f);
 sf::FloatRect upgradeHero(int i) { return {24.f + (i % 2) * 172.f, 84.f + (i / 2) * 50.f, 166.f, 46.f}; }
 const sf::FloatRect HH_UP_MODE(384.f, 84.f, 392.f, 32.f);
@@ -124,7 +124,7 @@ void Game::heroesWidgets() {
             addWidget(HH_BACK_BOTTOM, W_HH_BACK);
             break;
         case HS_HERO:
-            for (int i = 0; i < CLASS_COUNT; ++i) addWidget(heroCard(i), W_CLASS + i);
+            for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) addWidget(heroCard(i), W_CLASS + i);
             if (!daily() && (profile.awakened >> menuClass & 1u)) addWidget(HH_AWAKE_TOGGLE, W_HH_AWAKE_TOGGLE);
             if (veteranCurseAvailable()) addWidget(HH_CURSE_VETERAN, W_CURSE_VETERAN);
             addWidget(HH_RELIC, W_RELIC);
@@ -143,7 +143,7 @@ void Game::heroesWidgets() {
         case HS_SKINS:
             for (int t = 0; t < 2; ++t) addWidget(skinTab(t), W_SK_TAB + t);
             if (skinsTab == 0) {
-                for (int i = 0; i < CLASS_COUNT; ++i) addWidget(skinHeroCard(i), W_SK_CARD + i);
+                for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) addWidget(skinHeroCard(i), W_SK_CARD + i);
                 addWidget(SKIN_COSTUME_BTN, W_SK_COSTUME);
             } else {
                 for (int i = 0; i < static_cast<int>(skinMonsterList().size()); ++i) addWidget(skinMonsterCard(i), W_SK_CARD + i);
@@ -270,7 +270,7 @@ bool Game::heroesActivate(int id) {
             }
             return false;
         case HS_HERO:
-            if (id >= W_CLASS && id < W_CLASS + CLASS_COUNT) {
+            if (id >= W_CLASS && id < W_CLASS + ORIGINAL_CLASS_COUNT) {
                 const int cls = id - W_CLASS;
                 if (!classPlayable(cls)) { startFromMenu(cls); return true; }   // plays the error and keeps focus
                 if (cls == menuClass) { startFromMenu(cls); return true; }      // a second click starts
@@ -291,7 +291,7 @@ bool Game::heroesActivate(int id) {
             if (id == W_HH_AWAKE_TOGGLE) { playAwakened = !playAwakened; if (!playAwakened) veteranCursePick = false; audio.play(Sfx::Click); return true; }
             if (id == W_CURSE_VETERAN && veteranCurseAvailable()) { veteranCursePick = !veteranCursePick; audio.play(Sfx::Click); return true; }
             if (id == W_HH_SKINS) {
-                heroStep = HS_SKINS; skinsTab = 0; skinsSel = std::clamp(menuClass, 0, CLASS_COUNT - 1); focusId = -1;
+                heroStep = HS_SKINS; skinsTab = 0; skinsSel = std::clamp(menuClass, 0, ORIGINAL_CLASS_COUNT - 1); focusId = -1;
                 audio.play(Sfx::Click);
                 return true;
             }
@@ -299,9 +299,9 @@ bool Game::heroesActivate(int id) {
             return false;   // W_RELIC goes to the normal handler
         case HS_SKINS:
             if (id >= W_SK_TAB && id < W_SK_TAB + 2) { skinsTab = id - W_SK_TAB; focusId = -1; audio.play(Sfx::Click); return true; }
-            if (skinsTab == 0 && id >= W_SK_CARD && id < W_SK_CARD + CLASS_COUNT) { skinsSel = id - W_SK_CARD; audio.play(Sfx::Click); return true; }
+            if (skinsTab == 0 && id >= W_SK_CARD && id < W_SK_CARD + ORIGINAL_CLASS_COUNT) { skinsSel = id - W_SK_CARD; audio.play(Sfx::Click); return true; }
             if (skinsTab == 0 && id == W_SK_COSTUME) {
-                const int sel = std::clamp(skinsSel, 0, CLASS_COUNT - 1);
+                const int sel = std::clamp(skinsSel, 0, ORIGINAL_CLASS_COUNT - 1);
                 const int next = (profile.skin[sel] + 1) % SKIN_COUNT;
                 if (skinUnlocked(sel, next)) { profile.skin[sel] = next; saveProfile(); audio.play(Sfx::Click); }
                 else {
@@ -330,7 +330,14 @@ bool Game::heroesActivate(int id) {
             }
             return false;
         case HS_SECRET:
-            if (id >= W_SEC_CARD && id < W_SEC_CARD + SECRET_COUNT) { secretSel = id - W_SEC_CARD; audio.play(Sfx::Click); secretCue(secretSel); return true; }
+            if (id >= W_SEC_CARD && id < W_SEC_CARD + SECRET_COUNT) {
+                secretSel = id - W_SEC_CARD; audio.play(Sfx::Click); secretCue(secretSel);
+                if (secretSel == 1 && classUnlocked(static_cast<int>(ClassType::Tamer))) {
+                    menuClass = static_cast<int>(ClassType::Tamer); playAwakened = profile.awakened >> menuClass & 1u;
+                    heroStep = HS_HERO; g_art.loadHeroMotion(ClassType::Tamer); focusId = -1;
+                }
+                return true;
+            }
             return false;
         case HS_AWAKEN:
             if (id >= W_HH_AW_HERO && id < W_HH_AW_HERO + CLASS_COUNT) {
@@ -463,7 +470,7 @@ void Game::drawHeroesMenu() {
         }
         case HS_HERO: {
             drawTitle(T("Choose your hero"), 18.f, 32, sf::Color(235, 190, 90));
-            for (int i = 0; i < CLASS_COUNT; ++i) {
+            for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) {
                 const ClassStats& c = CLASSES[i];
                 const sf::FloatRect r = heroCard(i);
                 const bool foc = focused(W_CLASS + i) || i == menuClass;
@@ -528,7 +535,7 @@ void Game::drawHeroesMenu() {
                 drawButton(window, hhBottom(3), has ? std::string(T("Take: ")) + T(itemName(profile.stash[stashPick])) : std::string(T("Take from the bar: none")),
                            focused(W_HH_STASH) || has, true, "", 12);
             }
-            const int fc = focusId >= W_CLASS && focusId < W_CLASS + CLASS_COUNT ? focusId - W_CLASS : sel;
+            const int fc = focusId >= W_CLASS && focusId < W_CLASS + ORIGINAL_CLASS_COUNT ? focusId - W_CLASS : sel;
             const ClassStats& c = CLASSES[fc];
             if (focusId == W_RELIC) tip = daily() ? T("The Daily challenge always uses Normal and no relic.")
                                                   : std::string(T(RELICS[relic].desc)) + "  -  " + T("Unlock more relics with achievements.");
@@ -554,7 +561,7 @@ void Game::drawHeroesMenu() {
                 drawButton(window, skinTab(t), T(t == 0 ? "Heroes" : "Monsters"), focused(W_SK_TAB + t) || t == skinsTab, true, "", 14);
             if (skinsTab == 0) {
                 const int sel = std::clamp(skinsSel, 0, CLASS_COUNT - 1);
-                for (int i = 0; i < CLASS_COUNT; ++i) {
+                for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) {
                     const sf::FloatRect r = skinHeroCard(i);
                     drawCard(window, r, focused(W_SK_CARD + i) || i == sel, true, i == sel ? sf::Color(255, 215, 120) : sf::Color(150, 115, 65));
                     heroFigure(i, {r.left + 22.f, r.top + r.height / 2.f + 3.f}, 0.75f, false, false, false);
@@ -615,21 +622,24 @@ void Game::drawHeroesMenu() {
             for (int i = 0; i < SECRET_COUNT; ++i) {
                 const sf::FloatRect r = secretCard(i);
                 const bool sel = i == secretSel;
+                const bool open = i == 1 && classUnlocked(static_cast<int>(ClassType::Tamer));
                 drawCard(window, r, focused(W_SEC_CARD + i) || sel, true, sel ? sf::Color(200, 170, 255) : sf::Color(110, 90, 150));
-                if (const ArtPic* p = g_art.lazyPic(std::string("secret_") + SECRET_HEROES[i].id + "_locked")) {
+                if (const ArtPic* p = g_art.lazyPic(open ? "hero_tamer_idle" : std::string("secret_") + SECRET_HEROES[i].id + "_locked")) {
                     RS rs;
                     rs.transform.translate(r.left + r.width / 2.f, r.top + 92.f).scale(1.7f, 1.7f);
                     drawPic(window, *p, rs, {0.f, 0.f}, -1.f, 1.f, sf::Color::White);
                 } else drawText(window, "?", r.left + r.width / 2.f, r.top + 40.f, 44, sf::Color(150, 130, 190), true);
                 drawTextFit(window, T(SECRET_HEROES[i].name), r.left + r.width / 2.f, r.top + 100.f, 14, r.width - 12.f, sf::Color(220, 205, 245), true);
-                drawLock(window, {r.left + 13.f, r.top + 13.f});
-                drawTextFit(window, T("Locked"), r.left + r.width / 2.f, r.top + 120.f, 11, r.width - 12.f, sf::Color(170, 150, 195), true);
+                if (!open) drawLock(window, {r.left + 13.f, r.top + 13.f});
+                drawTextFit(window, open ? T("Unlocked") : T("Locked"), r.left + r.width / 2.f, r.top + 120.f, 11, r.width - 12.f,
+                            open ? sf::Color(150, 230, 150) : sf::Color(170, 150, 195), true);
             }
             const int hot = focusId >= W_SEC_CARD && focusId < W_SEC_CARD + SECRET_COUNT ? focusId - W_SEC_CARD : secretSel;
             const SecretHero& sh = SECRET_HEROES[std::clamp(hot, 0, SECRET_COUNT - 1)];
-            drawWrappedFit(window, std::string(T(sh.name)) + ": " + F("Planned unlock: {0}", T(sh.hint)), 28.f, 392.f, 14, 744.f, 38.f,
+            const bool tamerOpen = hot == 1 && classUnlocked(static_cast<int>(ClassType::Tamer));
+            drawWrappedFit(window, std::string(T(sh.name)) + ": " + (tamerOpen ? std::string(T("Unlocked")) : F("Planned unlock: {0}", T(sh.hint))), 28.f, 392.f, 14, 744.f, 38.f,
                            sf::Color(225, 212, 245));
-            drawWrappedFit(window, T("These heroes are not playable yet. Each one will be added in a later update."), 28.f, 432.f, 12, 744.f, 28.f,
+            drawWrappedFit(window, T("The Monster Tamer is playable. The other secret heroes are planned for later updates."), 28.f, 432.f, 12, 744.f, 28.f,
                            sf::Color(170, 160, 150));
             drawButton(window, HH_BACK_BOTTOM, T("Back"), focused(W_HH_BACK));
             return;
@@ -637,7 +647,7 @@ void Game::drawHeroesMenu() {
         case HS_AWAKEN: {
             drawTitle(T("Hero Awakening"), 18.f, 34, sf::Color(255, 215, 110));
             drawBlessing(window, profile.blessing, 62.f);
-            for (int i = 0; i < CLASS_COUNT; ++i) {
+                for (int i = 0; i < ORIGINAL_CLASS_COUNT; ++i) {
                 const sf::FloatRect r = awakenCard(i);
                 const bool owned = profile.awakened >> i & 1u;
                 const bool open = classUnlocked(i);

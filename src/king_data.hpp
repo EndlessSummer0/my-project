@@ -197,6 +197,7 @@ struct KingCampaign {
     Item eventItem;
     int speed = 1, previousEvent = -1, rulerStage = 0, curseExtra = 0;
     int totalKilled = 0, totalFled = 0, totalItems = 0, totalDP = 0;
+    int tamerDefenderLosses = -1; // -1 for legacy or Daily saves with no trustworthy history
     std::array<int, KING_ROOMS> roomDamage{};
     int retiredBestId = 0, retiredBestKills = 0;
     EnemyKind retiredBestKind = EnemyKind::Slime;
